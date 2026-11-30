@@ -535,6 +535,13 @@ async function customersByIds(ids) {
   return new Map((await repo.findCustomersByIds(ids)).map((c) => [c.id, customerDto(c)]));
 }
 
+// BRN-01: the branch a super admin books for must exist and be open.
+async function getOpenBranch(id) {
+  const branch = await repo.findBranch(id);
+  if (!branch || !branch.active) throw fieldError('branchId', MSG.branchClosed);
+  return branch;
+}
+
 // The full name of an account, for the audit log (FR-ADM-01). kind: 'STAFF' | 'CUSTOMER'. Null if it is gone.
 async function accountName(kind, id) {
   const account = kind === 'STAFF' ? await repo.findStaffById(id) : await repo.findCustomerById(id);
@@ -542,6 +549,7 @@ async function accountName(kind, id) {
 }
 
 module.exports = {
+  getOpenBranch,
   accountName,
   createCustomerByStaff,
   getCustomer,

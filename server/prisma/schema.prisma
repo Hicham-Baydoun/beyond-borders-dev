@@ -153,7 +153,8 @@ model Branch {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  staff StaffUser[]
+  staff    StaffUser[]
+  bookings Booking[]
 
   @@map("branch")
 }
@@ -264,6 +265,9 @@ model Booking {
   channel           BookingChannel
   createdByStaffId  Int?
   createdByStaff    StaffUser?     @relation("BookingCreatedBy", fields: [createdByStaffId], references: [id])
+  // BRN-01: the branch that made it; null for online bookings (reports show them as "Online").
+  branchId          Int?
+  branch            Branch?        @relation(fields: [branchId], references: [id])
   status            BookingStatus  @default(PENDING)
   pricePerPerson    Decimal        @db.Decimal(10, 2) // frozen at creation (BR-01)
   totalPrice        Decimal        @db.Decimal(10, 2)
@@ -284,6 +288,7 @@ model Booking {
 
   @@index([departureId, status])
   @@index([customerId])
+  @@index([branchId, createdAt])
   @@map("booking")
 }
 

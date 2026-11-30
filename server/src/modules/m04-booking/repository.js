@@ -33,7 +33,7 @@ const createBooking = (tx, data, travelers) =>
   tx.booking.create({ data: { ...data, travelers: { create: travelers } }, include: { travelers: true } });
 
 // "Created by" on agent bookings (FR-BKG-07) reads the staff member's name.
-const detailInclude = { travelers: { orderBy: { id: 'asc' } }, createdByStaff: { select: { id: true, fullName: true } } };
+const detailInclude = { travelers: { orderBy: { id: 'asc' } }, createdByStaff: { select: { id: true, fullName: true } }, branch: { select: { id: true, name: true } } };
 const findByReference = (reference) => prisma.booking.findUnique({ where: { reference }, include: detailInclude });
 const findById = (id) => prisma.booking.findUnique({ where: { id }, include: detailInclude });
 
@@ -53,25 +53,29 @@ async function lockById(tx, id) {
 
 // ---------- Lists ----------
 
-const listInclude = { _count: { select: { travelers: true } }, createdByStaff: { select: { fullName: true } } };
+const listInclude = { _count: { select: { travelers: true } }, createdByStaff: { select: { fullName: true } }, branch: { select: { id: true, name: true } } };
 
 // FR-BKG-05 / FR-CUS-03: every status, newest first.
 const listByCustomer = (customerId) => prisma.booking.findMany({ where: { customerId }, include: listInclude, orderBy: { createdAt: 'desc' } });
 
 // Staff list: optional status, reference and customers; newest first.
-function listForStaff({ status, reference, customerIds, customerId, take = 100 }) {
+// branch: undefined = every branch; a number = that branch plus online bookings (BRN-01, branch staff);
+// { only: id | null } = exactly that branch, or only online bookings (a super admin's filter).
+function listForStaff({ status, reference, customerIds, customerId, branch, take = 100 }) {
   const who = [];
   if (reference) who.push({ reference });
   if (customerIds) who.push({ customerId: { in: customerIds } });
+  const scope = branch === undefined ? {} : typeof branch === 'number' ? { OR: [{ branchId: branch }, { branchId: null }] } : { branchId: branch.only };
   return prisma.booking.findMany({
-    where: { ...(status && { status }), ...(customerId && { customerId }), ...(who.length && { OR: who }) },
+    where: { AND: [{ ...(status && { status }), ...(customerId && { customerId }), ...(who.length && { OR: who }) }, scope] },
     include: listInclude,
     orderBy: { createdAt: 'desc' },
     take,
   });
 }
 
-const findManyByIds = (ids) => prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, status: true, customerId: true, departureId: true } });
+const findManyByIds = (ids) =>
+  prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, status: true, customerId: true, departureId: true, branchId: true, branch: { select: { name: true } } } });
 
 async function countByCustomer(ids) {
   if (!ids.length) return new Map();

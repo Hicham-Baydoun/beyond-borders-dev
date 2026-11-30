@@ -5,8 +5,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { useBranches } from '../../lib/useBranches.js';
 import { formatRange } from '../../lib/format.js';
-import { Alert, Button, Input, Spinner, formatPrice, useToast } from '../../components/ui';
+import { Alert, Button, Input, Select, Spinner, formatPrice, useToast } from '../../components/ui';
 import { BookingForm } from '../booking/Book.jsx';
 import { CustomerDialog, useCustomerSearch } from './Customers.jsx';
 
@@ -101,6 +102,9 @@ export default function NewBooking() {
   const [customer, setCustomer] = useState(null);
   const [departure, setDeparture] = useState(null);
   const [problem, setProblem] = useState(null);
+  // BRN-01: head office books for a branch; branch staff always book for their own.
+  const { isSuper, branches } = useBranches();
+  const [branchId, setBranchId] = useState('');
 
   // From a customer's record: start with that customer.
   const preset = params.get('customer');
@@ -138,10 +142,22 @@ export default function NewBooking() {
         </Step>
       )}
 
-      {customer && departure && (
+      {customer && departure && isSuper && (
+        <Select
+          label="Branch this booking is for"
+          className="max-w-sm"
+          required
+          value={branchId}
+          onChange={(e) => setBranchId(e.target.value)}
+          options={[{ value: '', label: 'Choose a branch' }, ...branches.filter((b) => b.active).map((b) => ({ value: String(b.id), label: b.name }))]}
+        />
+      )}
+
+      {customer && departure && (!isSuper || branchId) && (
         <Step number={3} title="Travelers">
           <BookingForm
-            key={`${customer.id}-${departure.id}`}
+            key={`${customer.id}-${departure.id}-${branchId}`}
+            branchId={branchId ? Number(branchId) : undefined}
             departure={departure}
             initialCount={1}
             customerId={customer.id}

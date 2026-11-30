@@ -31,13 +31,13 @@ export function TravelerFields({ form, index, passportHint }) {
 
 // Also used by the agent's New booking page (FR-BKG-07): with customerId the booking is made for that customer,
 // and onBooked receives the API answer instead of going to the customer's booking page.
-export function BookingForm({ departure, initialCount, customerId, onBooked, holdNote }) {
+export function BookingForm({ departure, initialCount, customerId, branchId, onBooked, holdNote }) {
   const navigate = useNavigate();
   const count = Math.min(Math.max(initialCount, 1), Math.min(MAX_TRAVELERS, departure.placesLeft));
   const travelersInit = Array.from({ length: count }, () => ({ ...blankTraveler }));
   const form = useApiForm(
     customerId ? agentBookingCreateSchema : bookingCreateSchema,
-    customerId ? { customerId, departureId: departure.id, travelers: travelersInit } : { departureId: departure.id, travelers: travelersInit },
+    customerId ? { customerId, ...(branchId && { branchId }), departureId: departure.id, travelers: travelersInit } : { departureId: departure.id, travelers: travelersInit },
   );
   const [travelerCount, setTravelerCount] = useState(count);
   const maxCount = Math.min(MAX_TRAVELERS, departure.placesLeft);

@@ -179,7 +179,7 @@ test('accounts: plain passwords, mixed-case emails and agents without a branch',
   const plainPw = await f.customer({ passwordHash: 'Travel#2027' });
   const upper = await f.customer();
   await prisma.customer.update({ where: { id: upper.id }, data: { email: upper.email.replace(/^r/, 'R') } });
-  const agent = await f.staff('AGENT');
+  const agent = await f.staff('AGENT', { branchId: null }); // deliberately without a branch
   const admin = await f.staff('SUPER_ADMIN');
 
   expect((await check('password-hashes')).samples).toContainEqual({ kind: 'customer', id: plainPw.id });

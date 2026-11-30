@@ -32,6 +32,8 @@ const bookingCreate = z.object({
 // FR-BKG-07: an agent books for a customer they chose. Same checks as online.
 const agentBookingCreate = bookingCreate.extend({
   customerId: z.coerce.number({ invalid_type_error: 'Choose the customer.' }).int().positive('Choose the customer.'),
+  // BRN-01: only a super admin sends it (head office has no branch); everyone else books for their own branch.
+  branchId: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number({ invalid_type_error: 'Choose the branch.' }).int().positive('Choose the branch.').optional()),
 });
 
 // FR-BKG-05: the same travelers (by id) with corrected details. The count can't change.

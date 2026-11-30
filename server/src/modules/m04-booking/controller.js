@@ -18,7 +18,7 @@ function cancelMessage({ quote, refund }) {
 
 module.exports = {
   list: handle(async (req, res) => {
-    const bookings = isCustomer(req) ? await service.listMine(req.user) : await service.listForStaff(req.query);
+    const bookings = isCustomer(req) ? await service.listMine(req.user) : await service.listForStaff(req.user, req.query);
     res.json({ bookings });
   }),
 
