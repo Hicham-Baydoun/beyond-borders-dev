@@ -1,14 +1,15 @@
 // M10 Reports: turns HTTP requests into service calls.
 const { handle } = require('../../lib/http');
 const service = require('./service');
+const { send } = require('./export');
 
 module.exports = {
   cancellations: handle(async (req, res) => {
-    res.json({ report: await service.cancellations(req.user, req.query) });
+    send(res, await service.cancellations(req.user, req.query), req.query.format, 'Cancellations');
   }),
 
   sales: handle(async (req, res) => {
-    res.json({ report: await service.sales(req.user, req.query) });
+    send(res, await service.sales(req.user, req.query), req.query.format, 'Sales');
   }),
 
   overview: handle(async (req, res) => {

@@ -20,6 +20,8 @@ const reportQuery = z
     from: day('Choose the first day of the period.'),
     to: day('Choose the last day of the period.'),
     branchId: z.union([z.literal('online'), z.coerce.number().int().positive()]).optional(),
+    // FR-REP-03: the same report as a download.
+    format: z.enum(['json', 'csv', 'pdf'], { errorMap: () => ({ message: 'Export as csv or pdf.' }) }).optional(),
   })
   .refine((q) => q.to >= q.from, { path: ['to'], message: 'The end date must be after the start date.' });
 const salesQuery = reportQuery.and(z.object({ groupBy: z.enum(['day', 'month', 'destination'], { errorMap: () => ({ message: 'Group by day, month or destination.' }) }).default('month') }));
