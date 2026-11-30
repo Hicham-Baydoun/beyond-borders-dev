@@ -226,6 +226,31 @@ async function updateDeparture(id, data, actor) {
   return departureDto(d, d.totalPlaces - taken);
 }
 
+// ---------- FR-CAT-05: cancel a departure ----------
+// Every Pending or Confirmed booking on it is cancelled by the agency with a 100% refund of what was paid, the
+// same way it was paid (card through the gateway, cash or transfer as a Pending refund for an agent). Customers
+// are emailed (M8). Running it again finishes any booking a failure left behind.
+
+Object.assign(MSG, {
+  departureLeft: 'This departure has already left, so it can no longer be cancelled.',
+});
+
+async function departureCancelPreview(id) {
+  const d = await repo.findDeparture(id);
+  if (!d) throw notFound(MSG.departureNotFound);
+  return { departure: departureDto(d), bookings: await bookings().bookingsOnDeparture(id) };
+}
+
+async function cancelDeparture(id, reason, actor) {
+  const d = await repo.findDeparture(id);
+  if (!d) throw notFound(MSG.departureNotFound);
+  if (d.status === 'DEPARTED' || (d.status === 'OPEN' && day(d.departureDate) <= agencyToday())) throw conflict(MSG.departureLeft);
+  const cancelled = d.status === 'CANCELLED' ? d : await repo.cancelDeparture(id, reason);
+  const results = await bookings().cancelForDeparture(id, cancelled.cancelReason ?? reason, actor);
+  emit(Events.DEPARTURE_CANCELLED, { actor, entity: 'departure', entityId: id, reason: cancelled.cancelReason ?? reason, bookings: results.map((r) => r.reference) });
+  return { departure: departureDto(cancelled), bookings: results };
+}
+
 // ---------- Prices and promotions (FR-CAT-04, BR-01) ----------
 
 async function assertNoOverlap(packageId, p, exceptId) {
@@ -305,6 +330,8 @@ async function getDepartures(ids) {
 const markDeparted = (today = agencyToday()) => repo.markDeparted(today);
 
 module.exports = {
+  departureCancelPreview,
+  cancelDeparture,
   getDepartures,
   markDeparted,
   listDestinations,

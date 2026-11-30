@@ -18,3 +18,10 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 - Admin pages: `/admin/catalog` and `/admin/catalog/packages/:id`.
 - Every change emits `catalog.changed` for the audit log (FR-ADM-01).
 - Left for the team: cancel a departure with refunds (FR-CAT-05, KAN-30); trip cost per traveler (KAN-97).
+
+## Cancel a departure (KAN-30)
+
+`GET /departures/:id/cancel-preview` lists the Pending and Confirmed bookings with what each gets back (100% of what
+was paid). `POST /departures/:id/cancel { reason }` sets the departure CANCELLED, then M4 cancels each booking
+(`cancelForDeparture`) and M5 starts the refunds; M8 emails every customer. Running it again finishes any booking
+a failure left behind.

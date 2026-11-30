@@ -12,6 +12,7 @@ const {
   departureSchema,
   departureUpdateSchema,
   promotionSchema,
+  bookingCancelSchema,
 } = require('@bb/shared');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
@@ -57,6 +58,9 @@ router.post('/packages/:id/restore', admin, validate.id, controller.restorePacka
 // Departures (FR-CAT-03)
 router.post('/packages/:id/departures', admin, validate.id, body(departureSchema), controller.createDeparture);
 router.patch('/departures/:id', admin, validate.id, body(departureUpdateSchema), controller.updateDeparture);
+// FR-CAT-05: see who is affected, then cancel with full refunds.
+router.get('/departures/:id/cancel-preview', admin, validate.id, controller.departureCancelPreview);
+router.post('/departures/:id/cancel', admin, validate.id, body(bookingCancelSchema), controller.cancelDeparture);
 
 // Seasonal prices and promotions (FR-CAT-04). PATCH replaces the whole rule, so it uses the same schema.
 router.post('/packages/:id/promotions', admin, validate.id, body(promotionSchema), controller.createPromotion);

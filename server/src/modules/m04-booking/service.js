@@ -383,6 +383,43 @@ async function cancel(reference, user, reason) {
   return { booking: await getBooking(reference, user), quote: outcome.quote, refund };
 }
 
+// ---------- FR-CAT-05: the agency cancels a departure ----------
+
+// Who is affected, with what they would get back (100% of what they paid).
+async function bookingsOnDeparture(departureId) {
+  const rows = await repo.listActiveOnDeparture(departureId);
+  const customers = await accounts.customersByIds([...new Set(rows.map((b) => b.customerId))]);
+  return Promise.all(
+    rows.map(async (b) => ({
+      reference: b.reference,
+      status: b.status,
+      travelers: b._count.travelers,
+      customer: customers.get(b.customerId)?.fullName ?? null,
+      refundAmount: await payments().amountPaid(b.id),
+    })),
+  );
+}
+
+// Cancels every Pending or Confirmed booking of a cancelled departure: each in its own transaction, then a 100%
+// refund of what was paid. Returns [{ reference, refund }].
+async function cancelForDeparture(departureId, reason, actor) {
+  const results = [];
+  for (const { id } of await repo.listActiveOnDeparture(departureId)) {
+    const outcome = await withLockedBookingById(id, async (tx, booking) => {
+      if (booking.status !== 'PENDING' && booking.status !== 'CONFIRMED') return null; // changed meanwhile
+      const refundAmount = await payments().amountPaid(booking.id, tx);
+      const change = await changeStatus(tx, booking, 'CANCELLED', { cancelReason: reason });
+      return { booking, change, refundAmount };
+    });
+    if (!outcome) continue;
+    announce({ ...outcome.change, reason, refundAmount: outcome.refundAmount, byAgency: true }, actor);
+    const refund =
+      Number(outcome.refundAmount) > 0 ? await payments().startRefund({ booking: outcome.booking, amount: outcome.refundAmount, reason, actor }) : null;
+    results.push({ reference: outcome.booking.reference, refund });
+  }
+  return results;
+}
+
 // ---------- Timed jobs, run by M12 ----------
 
 // FR-BKG-08, every minute: unpaid bookings whose hold ended become EXPIRED (user "System" in the audit log).
@@ -474,6 +511,8 @@ module.exports = {
   listForStaff,
   countByCustomer,
   popularityByPackage,
+  bookingsOnDeparture,
+  cancelForDeparture,
   summariesByIds,
   changeTravelers,
   refundQuote,

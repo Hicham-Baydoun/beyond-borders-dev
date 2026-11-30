@@ -71,6 +71,9 @@ const findDeparturesByIds = (ids) =>
 const markDeparted = async (today) =>
   (await prisma.departure.updateMany({ where: { status: 'OPEN', departureDate: { lte: date(today) } }, data: { status: 'DEPARTED' } })).count;
 
+// FR-CAT-05: the departure stops taking bookings for good.
+const cancelDeparture = (id, cancelReason) => prisma.departure.update({ where: { id }, data: { status: 'CANCELLED', cancelReason } });
+
 // For pricing many departures at once: each departure with its package price and promotions.
 const departuresForPricing = (ids) =>
   prisma.departure.findMany({
@@ -113,6 +116,7 @@ module.exports = {
   findDeparture,
   findDeparturesByIds,
   markDeparted,
+  cancelDeparture,
   createDeparture,
   updateDeparture,
   departuresForPricing,
