@@ -138,6 +138,7 @@ model StaffUser {
   paymentsRecorded   Payment[]           @relation("PaymentRecordedBy")
   documents          TravelDocument[]
   tokens             AuthToken[]
+  expensesEntered    BranchExpense[]
 
   @@index([branchId])
   @@map("staff_user")
@@ -155,6 +156,7 @@ model Branch {
 
   staff    StaffUser[]
   bookings Booking[]
+  expenses BranchExpense[]
 
   @@map("branch")
 }
@@ -438,4 +440,30 @@ model SystemSetting {
   value String
 
   @@map("system_setting")
+}
+
+// BRN-05: a branch's running costs per month (M11). Net profit per branch = revenue - trip costs - these.
+enum ExpenseCategory {
+  RENT
+  SALARIES
+  UTILITIES
+  MARKETING
+  OTHER
+}
+
+model BranchExpense {
+  id          Int             @id @default(autoincrement())
+  branchId    Int
+  branch      Branch          @relation(fields: [branchId], references: [id])
+  month       DateTime        @db.Date // always the 1st of the month
+  category    ExpenseCategory
+  amount      Decimal         @db.Decimal(10, 2)
+  note        String?         @db.VarChar(200)
+  createdById Int
+  createdBy   StaffUser       @relation(fields: [createdById], references: [id])
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([branchId, month])
+  @@map("branch_expense")
 }

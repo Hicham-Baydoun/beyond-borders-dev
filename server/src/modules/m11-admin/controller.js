@@ -3,6 +3,21 @@ const { handle, actor } = require('../../lib/http');
 const service = require('./service');
 
 module.exports = {
+  // ---------- Branch expenses (BRN-05) ----------
+  listExpenses: handle(async (req, res) => {
+    res.json({ expenses: await service.listExpenses(actor(req), req.query) });
+  }),
+  addExpense: handle(async (req, res) => {
+    res.status(201).json({ expense: await service.addExpense(actor(req), req.body), message: 'Expense added.' });
+  }),
+  updateExpense: handle(async (req, res) => {
+    res.json({ expense: await service.updateExpense(req.params.id, req.body, actor(req)), message: 'Expense saved.' });
+  }),
+  deleteExpense: handle(async (req, res) => {
+    await service.deleteExpense(req.params.id, actor(req));
+    res.json({ message: 'Expense deleted.' });
+  }),
+
   // ---------- Cancellation policy (FR-ADM-04) ----------
   getPolicy: handle(async (_req, res) => {
     res.json(await service.getPolicy());

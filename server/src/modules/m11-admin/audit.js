@@ -20,11 +20,11 @@ function recordOf(p) {
   if (p.reference) return { entity: 'booking', entityId: p.reference };
   if (p.bookingId) return { entity: 'booking', entityId: String(p.bookingId) };
   if (p.paymentId) return { entity: 'payment', entityId: String(p.paymentId) };
+  if (p.entity) return { entity: p.entity, entityId: p.entityId == null ? null : String(p.entityId) };
   if (p.staffId) return { entity: 'staff', entityId: String(p.staffId) };
   if (p.customerId) return { entity: 'customer', entityId: String(p.customerId) };
   if (p.branchId) return { entity: 'branch', entityId: String(p.branchId) };
   if (p.noticeId) return { entity: 'maintenance', entityId: String(p.noticeId) };
-  if (p.entity) return { entity: p.entity, entityId: p.entityId == null ? null : String(p.entityId) };
   if (p.kind && p.id) return { entity: p.kind.toLowerCase(), entityId: String(p.id) };
   return { entity: 'system', entityId: null };
 }

@@ -29,6 +29,7 @@ const STAFF_PAGES = [
   { path: '/admin/audit', heading: 'Audit log' },
   { path: '/admin/emails', heading: 'Email outbox' },
   { path: '/admin/cancellation-policy', heading: 'Cancellation rules' },
+  { path: '/admin/expenses', heading: 'Expenses' },
   { path: '/search?sort=price_asc', heading: 'Explore trips' },
 ];
 

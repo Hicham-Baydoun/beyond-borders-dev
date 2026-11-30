@@ -38,6 +38,7 @@ const administration = {
     { to: '/admin/catalog', label: 'Catalog', icon: 'globe', ticket: 'M2 Catalog (KAN-7)', built: true },
     { to: '/admin/staff', label: 'Staff', icon: 'badge', ticket: 'FR-ACC-06 (KAN-25)', built: true },
     { to: '/admin/maintenance', label: 'Maintenance', icon: 'moon', ticket: 'NFR-AVA-01 (KAN-72)', built: true },
+    { to: '/admin/expenses', label: 'Expenses', icon: 'tag', ticket: 'BRN-05 (KAN-98)', built: true },
     { to: '/admin/cancellation-policy', label: 'Cancellation rules', icon: 'scale', ticket: 'FR-ADM-04 (KAN-67)', built: true },
     { to: '/admin/reports', label: 'Reports', icon: 'chart', ticket: 'M10 Reports (KAN-15)' },
     { to: '/admin/audit', label: 'Audit log', icon: 'list', ticket: 'FR-ADM-02 (KAN-66)', built: true },

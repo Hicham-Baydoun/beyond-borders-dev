@@ -123,6 +123,72 @@ async function setPolicy(rules, actor) {
   return getPolicy();
 }
 
+// ---------- Branch expenses (BRN-05) ----------
+// Branch administrators add, change and delete their own branch's expenses (the branch always comes from their
+// account, never from the request); a super admin works with every branch. Other branches' expenses look like
+// they do not exist (404). Every change is an audit event.
+
+const accounts = () => require('../m01-accounts/service');
+
+Object.assign(MSG, {
+  expenseNotFound: 'We could not find this expense. Refresh the list and try again.',
+  expenseBranch: 'Choose the branch this expense belongs to.',
+});
+
+const ym = (d) => d.toISOString().slice(0, 7);
+const expenseDto = (e) => ({
+  id: e.id,
+  branch: e.branch,
+  month: ym(e.month),
+  category: e.category,
+  amount: e.amount.toFixed(2),
+  note: e.note,
+  createdBy: e.createdBy?.fullName ?? null,
+  createdAt: e.createdAt,
+  updatedAt: e.updatedAt,
+});
+
+async function listExpenses(actor, { branchId, from, to } = {}) {
+  const scope = accounts().branchScope(actor);
+  return (await repo.listExpenses({ branchId: scope ?? branchId, from, to })).map(expenseDto);
+}
+
+async function addExpense(actor, { branchId, month, category, amount, note }) {
+  const scope = accounts().branchScope(actor);
+  if (scope === null && !branchId) throw badRequest(MSG.expenseBranch, { branchId: [MSG.expenseBranch] });
+  const branch = scope ?? (await accounts().getOpenBranch(branchId)).id;
+  const e = await repo.createExpense({ branchId: branch, month: repo.monthDate(month), category, amount, note: note ?? null, createdById: actor.id });
+  emit(Events.EXPENSE_ADDED, { actor, entity: 'expense', entityId: e.id, branchId: branch, month, category, amount: e.amount.toFixed(2) });
+  return expenseDto(e);
+}
+
+async function findMyExpense(id, actor) {
+  const e = await repo.findExpense(id);
+  const scope = accounts().branchScope(actor);
+  if (!e || (scope !== null && e.branchId !== scope)) throw notFound(MSG.expenseNotFound);
+  return e;
+}
+
+async function updateExpense(id, changes, actor) {
+  const before = await findMyExpense(id, actor);
+  const data = { ...changes, ...(changes.month && { month: repo.monthDate(changes.month) }) };
+  const e = await repo.updateExpense(id, data);
+  emit(Events.EXPENSE_CHANGED, { actor, entity: 'expense', entityId: id, branchId: before.branchId, from: expenseDto(before), to: expenseDto(e) });
+  return expenseDto(e);
+}
+
+async function deleteExpense(id, actor) {
+  const before = await findMyExpense(id, actor);
+  await repo.deleteExpense(id);
+  emit(Events.EXPENSE_DELETED, { actor, entity: 'expense', entityId: id, branchId: before.branchId, expense: expenseDto(before) });
+}
+
+// For M10 reports: [{ branchId, month: 'YYYY-MM', total: '1200.00' }] for months from..to ('YYYY-MM').
+async function getExpenseTotals({ from, to, branchId }) {
+  const rows = await repo.expenseTotals({ from, to, branchId });
+  return rows.map((r) => ({ branchId: r.branchId, month: ym(r.month), total: r._sum.amount.toFixed(2) }));
+}
+
 // ---------- Audit log viewer (FR-ADM-02) ----------
 // Read only: there is no route that changes or deletes an entry, and the database refuses it too.
 
@@ -144,6 +210,11 @@ async function listAudit({ page = 1, from, to, ...filter } = {}) {
 }
 
 module.exports = {
+  listExpenses,
+  addExpense,
+  updateExpense,
+  deleteExpense,
+  getExpenseTotals,
   getPolicy,
   setPolicy,
   listAudit,

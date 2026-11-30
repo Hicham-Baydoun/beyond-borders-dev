@@ -9,4 +9,5 @@ module.exports = {
   ...require('./schemas/customer'),
   ...require('./schemas/document'),
   ...require('./schemas/policy'),
+  ...require('./schemas/expense'),
 };

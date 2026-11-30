@@ -2,7 +2,7 @@
 // Resources: /admin/audit (FR-ADM-02, read only), /admin/maintenance and /maintenance (NFR-AVA-01).
 // /admin/cancellation-policy (FR-ADM-04).
 const express = require('express');
-const { cancellationPolicySchema } = require('@bb/shared');
+const { cancellationPolicySchema, expenseQuerySchema, expenseSchema, expenseUpdateSchema } = require('@bb/shared');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
 const schemas = require('./schemas');
@@ -16,6 +16,12 @@ const idParam = validate.id;
 // every branch.
 router.get('/admin/cancellation-policy', admin, controller.getPolicy);
 router.put('/admin/cancellation-policy', requireRole(Roles.SUPER_ADMIN), validate({ body: cancellationPolicySchema }), controller.setPolicy);
+
+// BRN-05: branch running costs. Branch administrators: their own branch; super admins: every branch. Agents: 403.
+router.get('/admin/expenses', admin, validate({ query: expenseQuerySchema }), controller.listExpenses);
+router.post('/admin/expenses', admin, validate({ body: expenseSchema }), controller.addExpense);
+router.patch('/admin/expenses/:id', admin, idParam, validate({ body: expenseUpdateSchema }), controller.updateExpense);
+router.delete('/admin/expenses/:id', admin, idParam, controller.deleteExpense);
 
 // FR-ADM-02: administrators search the audit log. No route changes it; writes answer 405.
 router.get('/admin/audit', admin, validate({ query: schemas.auditQuery }), controller.listAudit);

@@ -115,6 +115,7 @@ function fixtures(tag) {
     await prisma.payment.deleteMany({ where: { booking: { createdByStaff: { email: { endsWith: domain } } } } });
     await prisma.booking.deleteMany({ where: { createdByStaff: { email: { endsWith: domain } } } });
     await prisma.customer.deleteMany({ where: { email: { endsWith: domain } } });
+    await prisma.branchExpense.deleteMany({ where: { OR: [{ branch: { name: { endsWith: label } } }, { createdBy: { email: { endsWith: domain } } }] } });
     await prisma.staffUser.deleteMany({ where: { email: { endsWith: domain } } });
     await prisma.booking.updateMany({ where: { branch: { name: { endsWith: label } } }, data: { branchId: null } });
     await prisma.branch.deleteMany({ where: { name: { endsWith: label }, staff: { none: {} } } });

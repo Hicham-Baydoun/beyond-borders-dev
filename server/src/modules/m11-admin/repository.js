@@ -47,6 +47,33 @@ const listAllRules = () => prisma.cancellationRule.findMany({ orderBy: [{ validF
 const createRuleSet = (rules, validFrom) =>
   prisma.cancellationRule.createMany({ data: rules.map((r) => ({ ...r, validFrom })) });
 
+// ---------- Branch expenses (BRN-05) ----------
+
+const expenseInclude = { branch: { select: { id: true, name: true } }, createdBy: { select: { id: true, fullName: true } } };
+const monthDate = (ym) => new Date(`${ym}-01T00:00:00Z`);
+
+// branchId: undefined = every branch. from/to: 'YYYY-MM', both included.
+const listExpenses = ({ branchId, from, to }) =>
+  prisma.branchExpense.findMany({
+    where: { ...(branchId !== undefined && { branchId }), ...((from || to) && { month: { ...(from && { gte: monthDate(from) }), ...(to && { lte: monthDate(to) }) } }) },
+    include: expenseInclude,
+    orderBy: [{ month: 'desc' }, { branchId: 'asc' }, { category: 'asc' }, { id: 'asc' }],
+  });
+
+const findExpense = (id) => prisma.branchExpense.findUnique({ where: { id }, include: expenseInclude });
+const createExpense = (data) => prisma.branchExpense.create({ data, include: expenseInclude });
+const updateExpense = (id, data) => prisma.branchExpense.update({ where: { id }, data, include: expenseInclude });
+const deleteExpense = (id) => prisma.branchExpense.delete({ where: { id } });
+
+// For M10: totals per branch and month.
+const expenseTotals = ({ branchId, from, to }) =>
+  prisma.branchExpense.groupBy({
+    by: ['branchId', 'month'],
+    where: { ...(branchId !== undefined && { branchId }), month: { gte: monthDate(from), lte: monthDate(to) } },
+    _sum: { amount: true },
+    orderBy: [{ branchId: 'asc' }, { month: 'asc' }],
+  });
+
 // ---------- Audit log (FR-ADM-01, FR-ADM-02) ----------
 // Insert and read only. The database refuses UPDATE, DELETE and TRUNCATE on this table (migration
 // 20261130150000), so there is deliberately no update or delete function here.
@@ -73,4 +100,4 @@ async function listAudit(filter, { page, pageSize }) {
   return { total, rows };
 }
 
-module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt, listAllRules, createRuleSet, createAuditEntry, listAudit };
+module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt, listAllRules, createRuleSet, createAuditEntry, listAudit, listExpenses, findExpense, createExpense, updateExpense, deleteExpense, expenseTotals, monthDate };
