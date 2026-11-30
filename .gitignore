@@ -14,4 +14,6 @@ client/.vite/
 # Playwright (KAN-77)
 playwright-report/
 test-results/
+# Our recorded test evidence is kept (KAN-68, KAN-70, KAN-71, KAN-79).
+!docs/test-results/
 blob-report/
