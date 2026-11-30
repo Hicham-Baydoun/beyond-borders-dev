@@ -1,5 +1,26 @@
-// M9 Reviews: database access through Prisma. Only this module's tables.
-// eslint-disable-next-line no-unused-vars
+// M9 Reviews: database access. This module's table is review (one per booking, rating 1-5 checked by the database).
 const prisma = require('../../lib/prisma');
 
-module.exports = {};
+// Null when this booking already has a review (unique bookingId).
+async function create(data) {
+  try {
+    return await prisma.review.create({ data });
+  } catch (err) {
+    if (err?.code === 'P2002') return null;
+    throw err;
+  }
+}
+
+const findByBooking = (bookingId) => prisma.review.findUnique({ where: { bookingId } });
+
+// Only reviews that are not hidden ever leave this module for visitors (FR-REV-02). One helper, so no query forgets it.
+const visible = (bookingIds) => ({ bookingId: { in: bookingIds }, hidden: false });
+
+const listVisible = (bookingIds) => prisma.review.findMany({ where: visible(bookingIds), orderBy: { createdAt: 'desc' }, take: 100 });
+
+async function summary(bookingIds) {
+  const r = await prisma.review.aggregate({ where: visible(bookingIds), _avg: { rating: true }, _count: { _all: true } });
+  return { average: r._avg.rating, count: r._count._all };
+}
+
+module.exports = { create, findByBooking, listVisible, summary, visible };

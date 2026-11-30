@@ -518,6 +518,17 @@ async function documentData(bookingId) {
 // FR-NOT-04: confirmed bookings leaving on this agency day.
 const confirmedDepartingOn = (date) => repo.listConfirmedDepartingOn(date);
 
+// ---------- For M9 (reviews) ----------
+
+// The customer's own booking (others 404), with what a review needs.
+async function findForReview(reference, customer) {
+  const b = await findAccessible(reference, customer);
+  return { id: b.id, reference: b.reference, status: b.status };
+}
+const bookingIdsForPackage = (packageId) => repo.idsForPackage(packageId);
+// Map(bookingId -> customerId).
+const customerIdsOf = async (ids) => new Map((ids.length ? await repo.ownersOf(ids) : []).map((b) => [b.id, b.customerId]));
+
 // ---------- For M5 (payments) ----------
 
 // The fields a payment needs. Customers only get their own booking.
@@ -564,6 +575,9 @@ module.exports = {
   findForDocumentsById,
   documentData,
   confirmedDepartingOn,
+  findForReview,
+  bookingIdsForPackage,
+  customerIdsOf,
   HOLD_MINUTES,
   AGENT_HOLD_HOURS,
   CHANGE_DAYS,

@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatRange, nightsBetween } from '../../lib/format.js';
 import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../components/ui';
+import { PackageReviews } from '../booking/Review.jsx';
 
 function Gallery({ photos, title }) {
   const [current, setCurrent] = useState(0);
@@ -106,7 +107,7 @@ export default function PackageDetails() {
           <span aria-hidden="true">·</span>
           <span>From <PriceTag price={p.fromPrice} size="text-lg" /> per person</span>
           <span aria-hidden="true">·</span>
-          <span>{p.reviewCount ? `${p.averageRating} ★ from ${p.reviewCount} reviews` : 'No reviews yet'}</span>
+          <span>{p.reviewCount ? `${p.averageRating} ★ from ${p.reviewCount} ${p.reviewCount === 1 ? 'review' : 'reviews'}` : 'No reviews yet'}</span>
         </p>
       </header>
 
@@ -134,6 +135,8 @@ export default function PackageDetails() {
           <Table columns={columns} rows={p.departures} caption="Upcoming departures" empty="No upcoming departures for this trip right now. Check back soon." />
         </div>
       </section>
+
+      <PackageReviews packageId={p.id} />
     </article>
   );
 }

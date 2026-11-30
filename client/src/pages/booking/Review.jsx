@@ -1,0 +1,129 @@
+// FR-REV-01 (KAN-60): a customer rates a Completed trip once (1-5 stars, optional comment), and the trip page lists
+// the visible reviews. The same shared Zod schema checks the form here and on the server.
+import { useEffect, useState } from 'react';
+import { REVIEW_MAX, reviewCreateSchema } from '@bb/shared';
+import { api } from '../../lib/api.js';
+import { useApiForm } from '../../lib/useApiForm.js';
+import { fieldError, FormError } from '../../components/ui/FormField.jsx';
+import { Button, Spinner, Textarea, useToast } from '../../components/ui';
+
+const LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
+
+export function Stars({ rating, size = 'text-lg' }) {
+  return (
+    <span className={`${size} tracking-wider text-accent-700`} role="img" aria-label={`${rating} out of 5 stars`}>
+      {'★'.repeat(rating)}<span className="text-primary-900/20">{'★'.repeat(5 - rating)}</span>
+    </span>
+  );
+}
+
+// Five radio buttons drawn as stars: arrow keys move between them, the label says what each means.
+function StarPicker({ form }) {
+  const value = Number(form.watch('rating')) || 0;
+  const [hover, setHover] = useState(0);
+  const shown = hover || value;
+  const error = fieldError(form, 'rating');
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium">Your rating <span aria-hidden="true">*</span></legend>
+      <div className="mt-1 flex items-center gap-3" onMouseLeave={() => setHover(0)}>
+        <div className="flex">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <label key={n} className="cursor-pointer p-0.5" onMouseEnter={() => setHover(n)}>
+              <input type="radio" value={n} className="peer sr-only" {...form.register('rating')} aria-describedby={error ? 'rating-error' : undefined} />
+              <span aria-hidden="true" className={`text-3xl leading-none peer-focus-visible:outline peer-focus-visible:outline-2 ${n <= shown ? 'text-accent-700' : 'text-primary-900/20'}`}>★</span>
+              <span className="sr-only">{n} {n === 1 ? 'star' : 'stars'}, {LABELS[n]}</span>
+            </label>
+          ))}
+        </div>
+        <span className="text-sm text-primary-600" aria-live="polite">{LABELS[shown]}</span>
+      </div>
+      {error && <p id="rating-error" className="mt-1 text-sm text-danger-700">{error}</p>}
+    </fieldset>
+  );
+}
+
+function ReviewForm({ reference, onDone }) {
+  const toast = useToast();
+  const form = useApiForm(reviewCreateSchema, { reference, rating: '', comment: '' });
+  const length = (form.watch('comment') ?? '').length;
+  const onSubmit = form.submit(async (values) => {
+    const r = await api('/reviews', { method: 'POST', body: values });
+    toast.success(r.message);
+    onDone(r.review);
+  });
+  return (
+    <form onSubmit={onSubmit} className="space-y-4 border border-primary-900/10 bg-surface p-5" noValidate>
+      <FormError form={form} />
+      <StarPicker form={form} />
+      <Textarea
+        label="Comment (optional)"
+        rows={4}
+        maxLength={REVIEW_MAX}
+        hint={`${length.toLocaleString('en-US')} / ${REVIEW_MAX.toLocaleString('en-US')} characters`}
+        error={fieldError(form, 'comment')}
+        {...form.register('comment')}
+      />
+      <Button type="submit" loading={form.formState.isSubmitting}>Send review</Button>
+    </form>
+  );
+}
+
+// On the customer's booking page: their review, or the form once the trip is completed.
+export function ReviewSection({ reference }) {
+  const [state, setState] = useState({ loading: true, review: null, canReview: false });
+  useEffect(() => {
+    api(`/bookings/${reference}/review`)
+      .then((r) => setState({ loading: false, ...r }))
+      .catch(() => setState({ loading: false, review: null, canReview: false }));
+  }, [reference]);
+  if (state.loading || (!state.review && !state.canReview)) return null;
+  return (
+    <section className="space-y-3" aria-labelledby="review-title">
+      <h2 id="review-title" className="text-2xl">{state.review ? 'Your review' : 'How was your trip?'}</h2>
+      {state.review ? (
+        <div className="border border-primary-900/10 bg-surface p-5">
+          <Stars rating={state.review.rating} />
+          {state.review.comment && <p className="mt-2 whitespace-pre-line text-primary-700">{state.review.comment}</p>}
+        </div>
+      ) : (
+        <ReviewForm reference={reference} onDone={(review) => setState({ loading: false, review, canReview: false })} />
+      )}
+    </section>
+  );
+}
+
+const reviewDate = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
+
+// On the trip page: visible reviews, newest first.
+export function PackageReviews({ packageId }) {
+  const [state, setState] = useState({ loading: true, reviews: [] });
+  useEffect(() => {
+    api(`/packages/${packageId}/reviews`)
+      .then((r) => setState({ loading: false, reviews: r.reviews }))
+      .catch(() => setState({ loading: false, reviews: [] }));
+  }, [packageId]);
+  return (
+    <section aria-labelledby="reviews-title" className="space-y-4">
+      <h2 id="reviews-title" className="text-3xl">Reviews</h2>
+      {state.loading ? (
+        <Spinner label="Loading reviews" />
+      ) : state.reviews.length === 0 ? (
+        <p className="text-primary-600">No reviews yet. Travelers can review this trip after they return.</p>
+      ) : (
+        <ul className="divide-y divide-primary-900/10 border border-primary-900/10 bg-surface">
+          {state.reviews.map((r) => (
+            <li key={r.id} className="p-5">
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <Stars rating={r.rating} />
+                <span className="font-medium">{r.author}</span>
+                <span className="text-sm text-primary-600">{reviewDate.format(new Date(r.createdAt))}</span>
+              </div>
+              {r.comment && <p className="mt-2 whitespace-pre-line text-primary-700">{r.comment}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
