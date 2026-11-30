@@ -1,4 +1,4 @@
-// Small mail adapter used until the M8 outbox exists (KAN-21). M8 will replace send() with an outbox write.
+// The SMTP adapter. Only the M8 outbox calls it: every email (booking and account) is queued there and retried.
 // Development: Mailpit on SMTP_HOST:SMTP_PORT (inbox at http://localhost:8025).
 // Tests: messages are kept in memory (mailer.sent) instead of being sent.
 const nodemailer = require('nodemailer');

@@ -410,6 +410,9 @@ model EmailMessage {
   sentAt      DateTime?
   // One email per event: "receipt:<paymentId>", "reminder:<bookingId>"... A repeated event finds the key taken.
   dedupeKey   String?     @unique
+  // Account emails (NOT-05): the one-time link inside stops working then. Retries stop by then, the body is wiped
+  // once the email is sent or given up, and it cannot be resent: the person asks for a new link instead.
+  linkExpiresAt DateTime?
   createdAt   DateTime    @default(now())
 
   @@index([status, nextTryAt])

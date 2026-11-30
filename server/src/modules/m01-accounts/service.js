@@ -4,7 +4,15 @@ const bcrypt = require('bcryptjs');
 const env = require('../../config/env');
 const clock = require('../../lib/clock');
 const { newToken, hashToken } = require('../../lib/crypto');
-const mailer = require('../../lib/mailer');
+// NOT-05: account emails go through the M8 outbox (retried, visible to admins). Loaded on first use: M8 loads
+// this module through M4.
+const notifications = () => require('../m08-notification/service');
+// Queues an account email holding a one-time link valid for `minutes`; true when the first try was sent.
+async function sendAccountEmail(message, minutes) {
+  const linkExpiresAt = minutes ? new Date(clock.now().getTime() + minutes * 60_000) : null;
+  const row = await notifications().queue({ ...message, linkExpiresAt });
+  return row?.status === 'SENT';
+}
 const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, unauthorized, forbidden, notFound, conflict, gone, locked } = require('../../lib/errors');
 const { NEEDS_BRANCH } = require('@bb/shared');
@@ -80,12 +88,12 @@ async function issueToken(purpose, owner, minutes, pagePath) {
 
 async function sendConfirmation(customer) {
   const link = await issueToken('CONFIRM_EMAIL', { customerId: customer.id }, CONFIRM_HOURS * 60, '/confirm');
-  await mailer.send({
+  await sendAccountEmail({
     to: customer.email,
     subject: 'Confirm your Beyond Borders account',
     text: `Hello ${customer.fullName},\n\nConfirm your email address to activate your account:\n${link}\n\nThe link works once and expires in ${CONFIRM_HOURS} hours.\n\nBeyond Borders Travel`,
     html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>Confirm your email address to activate your account:</p><p><a href="${link}">Confirm my email</a></p><p>The link works once and expires in ${CONFIRM_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  });
+  }, CONFIRM_HOURS * 60);
 }
 
 
@@ -209,12 +217,12 @@ async function requestPasswordReset(email) {
   const { kind, account } = found;
   const owner = kind === 'STAFF' ? { staffId: account.id } : { customerId: account.id };
   const link = await issueToken('RESET_PASSWORD', owner, RESET_MINUTES, '/reset-password');
-  await mailer.send({
+  await sendAccountEmail({
     to: account.email,
     subject: 'Reset your Beyond Borders password',
     text: `Hello ${account.fullName},\n\nSomeone (hopefully you) asked to reset your password. Choose a new one here:\n${link}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.\n\nBeyond Borders Travel`,
     html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Someone (hopefully you) asked to reset your password.</p><p><a href="${link}">Choose a new password</a></p><p>The link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.</p><p>Beyond Borders Travel</p>`,
-  });
+  }, RESET_MINUTES);
   emit(Events.PASSWORD_RESET_REQUESTED, { kind, id: account.id });
 }
 
@@ -284,12 +292,12 @@ async function sendStaffInvitation(staff) {
   const link = await issueToken('SET_PASSWORD', { staffId: staff.id }, SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
   const where = staff.branch ? ` at ${staff.branch.name}` : '';
   const roleName = `${ROLE_NAMES[staff.role]}${where}`;
-  return mailer.send({
+  return sendAccountEmail({
     to: staff.email,
     subject: 'Your Beyond Borders staff account',
     text: `Hello ${staff.fullName},\n\nAn account was created for you as ${roleName}. Choose your password here:\n${link}\n\nThe link works once and expires in ${SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
     html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An account was created for you as ${escapeHtml(roleName)}.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  });
+  }, SET_PASSWORD_HOURS * 60);
 }
 
 // The branch a new or changed account ends up in. Super admins never have one; everyone else must.
@@ -374,7 +382,7 @@ async function setStaffPassword(id, newPassword, actor) {
   const updated = await repo.setStaffPassword(id, await bcrypt.hash(newPassword, BCRYPT_COST), clock.now());
   if (!updated) throw conflict('This account was deactivated a moment ago. Refresh the list.');
   emit(Events.STAFF_PASSWORD_SET, { actor, staffId: id });
-  const emailSent = await mailer.send({
+  const emailSent = await sendAccountEmail({
     to: staff.email,
     subject: 'Your Beyond Borders password was changed',
     text: `Hello ${staff.fullName},\n\nAn administrator (${actor.name}) set a new password for your staff account. You were logged out on every device; log in with the new password they give you.\n\nIf you did not expect this, contact your administrator.\n\nBeyond Borders Travel`,
@@ -487,12 +495,12 @@ async function assertEmailFree(email, exceptCustomerId) {
 
 async function sendCustomerInvitation(customer, staff) {
   const link = await issueToken('SET_PASSWORD', { customerId: customer.id }, CUSTOMER_SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
-  return mailer.send({
+  return sendAccountEmail({
     to: customer.email,
     subject: 'Your Beyond Borders account',
     text: `Hello ${customer.fullName},\n\n${staff.name} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online. Choose your password here:\n${link}\n\nThe link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
     html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>${escapeHtml(staff.name)} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  });
+  }, CUSTOMER_SET_PASSWORD_HOURS * 60);
 }
 
 async function createCustomerByStaff({ fullName, email, phone }, staff) {

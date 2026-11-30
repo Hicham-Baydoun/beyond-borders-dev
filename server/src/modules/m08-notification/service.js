@@ -6,6 +6,8 @@
 // - The M12 job "retry-emails" (every 10 minutes) calls sendDue(): failed emails are tried again every 10 minutes;
 //   when a try fails after `retryUntil` (24 hours after queuing), the email is FAILED and an admin can resend it.
 // - One email per event: each has a dedupe key ("receipt:<paymentId>"), so a replayed event sends nothing new.
+// - Account emails from M1 (NOT-05) carry a one-time link: retries stop when it expires, and the body (the link) is
+//   wiped from the table once the email is sent or given up, so the database never keeps a working link.
 const clock = require('../../lib/clock');
 const mailer = require('../../lib/mailer');
 const storage = require('../../adapters/storage');
@@ -30,7 +32,11 @@ const MSG = {
   notFound: 'We could not find this email. Refresh the list and try again.',
   notFailed: 'Only failed emails can be sent again; this one is still being tried or was sent.',
   smtp: 'The mail server did not accept the message.',
+  oneTimeLink: 'This email held a one-time link and cannot be sent again. Ask the person to request a new link.',
 };
+
+const WIPED = '<p>[Removed: this email held a one-time link.]</p>';
+const wipe = (row) => (row.linkExpiresAt ? { bodyHtml: WIPED, bodyText: null } : {});
 
 // ---------- The outbox ----------
 
@@ -47,14 +53,16 @@ async function trySend(row) {
     ok = false;
   }
   const attempts = row.attempts + 1;
-  if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null });
+  if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
   const gaveUp = now >= row.retryUntil;
-  return repo.update(row.id, { attempts, lastError: MSG.smtp, ...(gaveUp && { status: 'FAILED' }) });
+  return repo.update(row.id, { attempts, lastError: MSG.smtp, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
 }
 
 // Returns the saved email (with its status after the first try), or null when its dedupe key was already used.
-async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null }) {
+// linkExpiresAt: for an email holding a one-time link (account emails); never put the token in the dedupe key.
+async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null, linkExpiresAt = null }) {
   const now = clock.now();
+  const window = retryWindowEnd(now);
   const row = await repo.create({
     recipient: to,
     subject,
@@ -62,8 +70,9 @@ async function queue({ to, subject, html, text = null, attachments = [], dedupeK
     bodyText: text,
     attachments: attachments.length ? attachments : undefined,
     dedupeKey,
+    linkExpiresAt,
     nextTryAt: now,
-    retryUntil: retryWindowEnd(now),
+    retryUntil: linkExpiresAt && linkExpiresAt < window ? linkExpiresAt : window,
     createdAt: now,
   });
   return row ? trySend(row) : null;
@@ -87,6 +96,7 @@ async function resend(id) {
   const row = await repo.findById(id);
   if (!row) throw notFound(MSG.notFound);
   if (row.status !== 'FAILED') throw conflict(MSG.notFailed);
+  if (row.linkExpiresAt) throw conflict(MSG.oneTimeLink);
   const now = clock.now();
   const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) });
   return trySend(waiting);
