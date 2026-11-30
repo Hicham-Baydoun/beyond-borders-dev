@@ -48,7 +48,18 @@ npm run dev:client                            # http://localhost:5173
 mailpit                                       # dev inbox at http://localhost:8025
 ```
 
-Seed logins (Table 33): admin `fadi.aoun@bbtravel.test` / `Admin#2027`, agent `nour.saleh@bbtravel.test` / `Agent#2027`, customer `rana.khoury@example.com` / `Travel2027`.
+Seed logins (Table 33, plus branches):
+
+| Role | Email | Password | Branch |
+| --- | --- | --- | --- |
+| Super admin | `hicham.baydoun@bbtravel.test` | `Admin#2027` | all |
+| Branch administrator | `layla.mansour@bbtravel.test` | `Admin#2027` | Beirut - Hamra |
+| Branch administrator | `fadi.aoun@bbtravel.test` | `Admin#2027` | Tripoli |
+| Travel agent | `nour.saleh@bbtravel.test` | `Agent#2027` | Beirut - Hamra |
+| Travel agent | `omar.itani@bbtravel.test` | `Agent#2027` | Tripoli |
+| Customer | `rana.khoury@example.com` | `Travel2027` | |
+
+Roles and branches are explained in [the M1 README](server/src/modules/m01-accounts/README.md#roles-and-branches).
 
 ## Shared team database (SRS Section 5.6)
 
@@ -70,6 +81,28 @@ Rules for the shared database:
 - Only one person runs migrations (`npm run db:migrate -w server`). Commit the new `prisma/migrations` folder, then tell the team to pull.
 - Never commit `.env`. Never paste the connection string in the repo or in Jira.
 - Automated tests use your **local** `bbtms_test` database, never the shared one.
+
+## Checks you can run before opening a PR
+
+```powershell
+npm run lint                  # ESLint, server and client (0 errors required)
+npm test                      # server tests (local bbtms_test database)
+npm test -w client            # client unit tests
+npm run check:modules         # twelve modules, each with its files and README (NFR-MNT-01)
+npm run check:mixed-content   # no plain http:// URL in the client (NFR-SEC-01)
+npm run e2e                   # Playwright: every page on Chromium, Firefox, WebKit and a 360 px phone
+```
+
+First time only for `e2e`: `npx playwright install chromium firefox webkit` (inside `client/`). It starts the
+API and Vite itself, against the local test database, never the shared one.
+
+## Docs
+
+- [docs/style-guide.md](docs/style-guide.md): where code goes, naming, error messages, commits and PRs. Read it first.
+- [docs/operations/https.md](docs/operations/https.md) and [deploy/nginx.conf](deploy/nginx.conf): HTTPS on the pilot server.
+- [docs/operations/monitoring.md](docs/operations/monitoring.md): Uptime Kuma and planned-maintenance notices.
+- [docs/usability/](docs/usability/README.md): kit for the usability sessions.
+- [docs/test-results/](docs/test-results/browser-checklist.md): browser checklist and test records.
 
 ## Team rules (SRS Sections 4.4 and 5.4)
 

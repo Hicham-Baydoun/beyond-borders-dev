@@ -7,6 +7,7 @@ import { publicMenus, roleHome } from '../config/menus.js';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
 import Logo, { LogoMark } from './Logo.jsx';
+import MaintenanceBanner from './MaintenanceBanner.jsx';
 import SettingsMenu, { PinIcon } from './SettingsMenu.jsx';
 import { useLocationPref } from '../lib/location.jsx';
 import { Button, cx, useToast } from './ui';
@@ -91,6 +92,9 @@ export default function Layout() {
         Skip to content
       </a>
 
+      {/* Planned maintenance notice for everyone (NFR-AVA-01); renders nothing when none is announced */}
+      <MaintenanceBanner />
+
       {/* Announcement strip: the visitor's location on the left */}
       <div className="on-night bg-night text-paper">
         <div className="container-page flex h-8 items-center justify-between gap-3 text-[0.65rem] uppercase tracking-[0.28em]">
@@ -137,7 +141,8 @@ export default function Layout() {
         )}
       </header>
 
-      <main id="main" className={cx('flex-1', !isHome && 'container-page py-10 sm:py-14')}>
+      {/* min-w-0: without it Safari lets a wide table stretch the page sideways instead of scrolling in its own box */}
+      <main id="main" className={cx('min-w-0 flex-1', !isHome && 'container-page py-10 sm:py-14')}>
         <Outlet />
       </main>
 

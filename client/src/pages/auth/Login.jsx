@@ -16,6 +16,8 @@ export default function Login() {
   const [params] = useSearchParams();
   const next = safeNext(params.get('next'));
   const expired = params.get('expired') === '1';
+  const ended = params.get('ended') === '1';
+  const toBook = params.get('reason') === 'book'; // sent by /book/:id (FR-BKG-01)
   const [unconfirmedEmail, setUnconfirmedEmail] = useState(null);
 
   const form = useApiForm(loginSchema, { email: '', password: '' });
@@ -56,14 +58,27 @@ export default function Login() {
         </div>
       ) : (
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
+          {toBook && !form.serverError && (
+            <Alert tone="info" title="Please log in to book this trip.">
+              You will come back to the same departure. No account yet? Create one in a minute.
+            </Alert>
+          )}
           {expired && !form.serverError && (
             <Alert tone="info" title="Your session ended">
-              For your security you were logged out after 30 minutes without activity. Log in again to continue.
+              You were logged out after 30 minutes without activity. Log in again to continue.
+            </Alert>
+          )}
+          {ended && !form.serverError && (
+            <Alert tone="info" title="Your session ended">
+              Your account details changed (for example, your password was reset). Log in again to continue.
             </Alert>
           )}
           <FormError form={form} />
           <FormInput form={form} name="email" label="Email" type="email" autoComplete="email" required />
           <FormInput form={form} name="password" label="Password" type="password" autoComplete="current-password" required />
+          <p className="-mt-1 text-right text-sm">
+            <Link to="/forgot-password" className="font-semibold text-primary-700 hover:text-primary-900">Forgot password?</Link>
+          </p>
           <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Log in</Button>
         </form>
       )}

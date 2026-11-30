@@ -1,6 +1,10 @@
 // Loads and validates environment variables once at startup.
 require('dotenv').config();
 const { z } = require('zod');
+const { AGENCY_TIME_ZONE } = require('@bb/shared');
+
+// An empty line in .env (KEY=) means 'not set'.
+const blankIsUnset = (schema) => z.preprocess((v) => (v === '' ? undefined : v), schema);
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -18,7 +22,12 @@ const schema = z.object({
   SMTP_PORT: z.coerce.number().default(1025),
   MAIL_FROM: z.string().default('Beyond Borders <no-reply@bbtravel.test>'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
+  // The agency's local time, for rules like 'maintenance only between 00:00 and 06:00' (NFR-AVA-01).
+  TIME_ZONE: z.string().default(AGENCY_TIME_ZONE),
   ALLOW_CLOCK_CONTROL: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  // Stripe test mode (FR-PAY-01). Optional: without them, card checkout answers 'not set up' and the webhook refuses.
+  STRIPE_SECRET_KEY: blankIsUnset(z.string().startsWith('sk_', 'must start with sk_').optional()),
+  STRIPE_WEBHOOK_SECRET: blankIsUnset(z.string().startsWith('whsec_', 'must start with whsec_').optional()),
 });
 
 const parsed = schema.safeParse(process.env);

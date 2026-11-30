@@ -20,7 +20,8 @@ enum AccountStatus {
 
 enum StaffRole {
   AGENT
-  ADMINISTRATOR
+  ADMINISTRATOR // runs one branch
+  SUPER_ADMIN // head office: every branch, no branch of its own
 }
 
 enum CatalogStatus {
@@ -91,19 +92,21 @@ enum EmailStatus {
 // ---------- Users (M1, M7) ----------
 
 model Customer {
-  id               Int           @id @default(autoincrement())
-  fullName         String
-  email            String        @unique
-  phone            String
-  phoneDigits      String // normalized digits for search (FR-CUS-02)
-  passwordHash     String?       // null until an agent-created customer sets a password
-  status           AccountStatus @default(UNCONFIRMED)
-  failedLoginCount Int           @default(0)
-  lockedUntil      DateTime?
-  createdByStaffId Int?
-  createdByStaff   StaffUser?    @relation("CustomerCreatedBy", fields: [createdByStaffId], references: [id])
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                Int           @id @default(autoincrement())
+  fullName          String
+  email             String        @unique
+  phone             String
+  phoneDigits       String // normalized digits for search (FR-CUS-02)
+  passwordHash      String? // null until an agent-created customer sets a password
+  status            AccountStatus @default(UNCONFIRMED)
+  failedLoginCount  Int           @default(0)
+  lockedUntil       DateTime?
+  // Sessions that began before this time end on their next request (password reset, FR-ACC-05).
+  sessionsRevokedAt DateTime?
+  createdByStaffId  Int?
+  createdByStaff    StaffUser?    @relation("CustomerCreatedBy", fields: [createdByStaffId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
   bookings Booking[]
   tokens   AuthToken[]
@@ -113,24 +116,46 @@ model Customer {
 }
 
 model StaffUser {
-  id               Int           @id @default(autoincrement())
-  fullName         String
-  email            String        @unique
-  passwordHash     String?
-  role             StaffRole
-  status           AccountStatus @default(ACTIVE)
-  failedLoginCount Int           @default(0)
-  lockedUntil      DateTime?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  id                Int           @id @default(autoincrement())
+  fullName          String
+  email             String        @unique
+  passwordHash      String?
+  role              StaffRole
+  status            AccountStatus @default(ACTIVE)
+  failedLoginCount  Int           @default(0)
+  lockedUntil       DateTime?
+  // Sessions that began before this time end on their next request (FR-ACC-05, FR-ACC-06).
+  sessionsRevokedAt DateTime?
+  // Required for agents and branch administrators; always null for SUPER_ADMIN (enforced in M1 service).
+  branchId          Int?
+  branch            Branch?       @relation(fields: [branchId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
 
-  customersCreated Customer[]       @relation("CustomerCreatedBy")
-  bookingsCreated  Booking[]        @relation("BookingCreatedBy")
-  paymentsRecorded Payment[]        @relation("PaymentRecordedBy")
-  documents        TravelDocument[]
-  tokens           AuthToken[]
+  maintenanceNotices MaintenanceNotice[]
+  customersCreated   Customer[]          @relation("CustomerCreatedBy")
+  bookingsCreated    Booking[]           @relation("BookingCreatedBy")
+  paymentsRecorded   Payment[]           @relation("PaymentRecordedBy")
+  documents          TravelDocument[]
+  tokens             AuthToken[]
 
+  @@index([branchId])
   @@map("staff_user")
+}
+
+// Agency branches (offices). Customers, packages and departures are shared by all branches;
+// staff belong to one branch. Owned by M1.
+model Branch {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique @db.VarChar(80)
+  city      String   @db.VarChar(80)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  staff StaffUser[]
+
+  @@map("branch")
 }
 
 model AuthToken {
@@ -230,24 +255,27 @@ model Departure {
 // ---------- Booking (M4) ----------
 
 model Booking {
-  id               Int            @id @default(autoincrement())
-  reference        String         @unique @db.Char(6) // FR-BKG-04
-  customerId       Int
-  customer         Customer       @relation(fields: [customerId], references: [id])
-  departureId      Int
-  departure        Departure      @relation(fields: [departureId], references: [id])
-  channel          BookingChannel
-  createdByStaffId Int?
-  createdByStaff   StaffUser?     @relation("BookingCreatedBy", fields: [createdByStaffId], references: [id])
-  status           BookingStatus  @default(PENDING)
-  pricePerPerson   Decimal        @db.Decimal(10, 2) // frozen at creation (BR-01)
-  totalPrice       Decimal        @db.Decimal(10, 2)
-  currency         String         @default("USD")
-  holdUntil        DateTime
-  cancelReason     String?
-  cancelledAt      DateTime?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  id                Int            @id @default(autoincrement())
+  reference         String         @unique @db.Char(6) // FR-BKG-04
+  customerId        Int
+  customer          Customer       @relation(fields: [customerId], references: [id])
+  departureId       Int
+  departure         Departure      @relation(fields: [departureId], references: [id])
+  channel           BookingChannel
+  createdByStaffId  Int?
+  createdByStaff    StaffUser?     @relation("BookingCreatedBy", fields: [createdByStaffId], references: [id])
+  status            BookingStatus  @default(PENDING)
+  pricePerPerson    Decimal        @db.Decimal(10, 2) // frozen at creation (BR-01)
+  totalPrice        Decimal        @db.Decimal(10, 2)
+  currency          String         @default("USD")
+  holdUntil         DateTime
+  cancelReason      String?
+  cancelledAt       DateTime?
+  confirmedAt       DateTime? // set by the state machine; used for popularity (FR-SRC-02)
+  // Stripe Checkout Session of the latest card payment attempt (FR-PAY-01). Card data never reaches BBTMS.
+  checkoutSessionId String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   travelers Traveler[]
   payments  Payment[]
@@ -370,6 +398,24 @@ model EmailMessage {
 
   @@index([status, nextTryAt])
   @@map("email_message")
+}
+
+// Planned maintenance (NFR-AVA-01): announced at least 24 h ahead, only between 00:00 and 06:00 local time.
+model MaintenanceNotice {
+  id          Int       @id @default(autoincrement())
+  startsAt    DateTime
+  endsAt      DateTime
+  message     String    @db.VarChar(300)
+  createdById Int
+  createdBy   StaffUser @relation(fields: [createdById], references: [id])
+  createdAt   DateTime  @default(now())
+  cancelledAt DateTime?
+  // What really happened, recorded afterwards: the maintenance log.
+  actualStart DateTime?
+  actualEnd   DateTime?
+
+  @@index([endsAt])
+  @@map("maintenance_notice")
 }
 
 // Staging-only clock offset (SRS Section 9.2)

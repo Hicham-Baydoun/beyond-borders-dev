@@ -15,6 +15,9 @@ Jira: KAN-
 - [ ] CodeRabbit comments are answered or fixed
 - [ ] Module only touches its own tables; other modules are called through their `service.js`
 - [ ] Time comes from `lib/clock.js`, not `new Date()`
-- [ ] Frontend pages checked at 360 px wide (screenshot below)
+- [ ] Frontend pages checked at 360x740 in DevTools (screenshot below); new pages added to `client/e2e/smoke.spec.js`
+- [ ] Traveler data leaves the server only through `toTravelerDto()` (passport masked for customers)
+- [ ] Bookings, payments or reports shown to staff are filtered with `accounts.branchScope(req.user)`
+- [ ] Nothing logs request bodies, passwords, tokens or passport numbers (use `redact()` from `lib/redact.js`)
 - [ ] No secrets, `.env` files or real passport numbers in the diff
 - [ ] Reviewed by a second team member
