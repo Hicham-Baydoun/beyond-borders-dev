@@ -43,10 +43,12 @@ test('TC-SEC-04-01 a request at 10:29 keeps the session; 31 idle minutes later i
   at(29); // 10:29: still logged in, and the timer restarts
   await agent.get('/api/v1/auth/me').expect(200);
 
-  at(59); // 10:59: 30 minutes after 10:29, not more, so still fine
+  // 10:58: 29 minutes after 10:29, so still fine. Not exactly 10:59: the staging clock keeps running after it is
+  // set, so "exactly 30 minutes" would depend on how many milliseconds each request takes (it failed now and then).
+  at(58);
   await agent.get('/api/v1/auth/me').expect(200);
 
-  at(90); // 11:30: 31 idle minutes after 10:59
+  at(89); // 11:29: 31 idle minutes after 10:58
   const res = await agent.get('/api/v1/auth/me');
   expect(res.status).toBe(401);
   expect(res.body.details.code).toBe('SESSION_EXPIRED');
