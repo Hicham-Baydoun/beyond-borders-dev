@@ -23,4 +23,11 @@ async function summary(bookingIds) {
   return { average: r._avg.rating, count: r._count._all };
 }
 
-module.exports = { create, findByBooking, listVisible, summary, visible };
+const findById = (id) => prisma.review.findUnique({ where: { id } });
+const setHidden = (id, hidden) => prisma.review.update({ where: { id }, data: { hidden } });
+
+// FR-REV-02 moderation list: every review (or only hidden / only visible), newest first.
+const listAll = ({ hidden }) =>
+  prisma.review.findMany({ where: hidden === undefined ? {} : { hidden }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 500 });
+
+module.exports = { create, findByBooking, findById, setHidden, listAll, listVisible, summary, visible };

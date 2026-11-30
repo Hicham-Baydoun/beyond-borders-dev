@@ -46,6 +46,8 @@ const Events = Object.freeze({
   REFUND_FAILED: 'refund.failed',
   DOCUMENT_ATTACHED: 'document.attached',
   REVIEW_ADDED: 'review.added',
+  REVIEW_HIDDEN: 'review.hidden',
+  REVIEW_SHOWN: 'review.shown',
   DEPARTURE_CANCELLED: 'departure.cancelled',
 });
 

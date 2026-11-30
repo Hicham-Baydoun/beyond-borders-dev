@@ -16,4 +16,8 @@ const reviewCreate = z.object({
   ),
 });
 
-module.exports = { reviewCreateSchema: reviewCreate, REVIEW_MAX };
+// FR-REV-02: an administrator hides or shows a review again (never deletes it).
+const reviewVisibility = z.object({ hidden: z.boolean({ required_error: 'Say whether the review is hidden.', invalid_type_error: 'Say whether the review is hidden.' }) });
+const reviewListQuery = z.object({ hidden: z.enum(['true', 'false']).optional() });
+
+module.exports = { reviewCreateSchema: reviewCreate, reviewVisibilitySchema: reviewVisibility, reviewListQuerySchema: reviewListQuery, REVIEW_MAX };
