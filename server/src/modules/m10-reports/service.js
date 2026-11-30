@@ -113,7 +113,7 @@ async function sales(user, { groupBy = 'month', from, to, branchId }) {
 // as "cost missing", so nobody trusts an incomplete profit. Expenses = BRN-05 totals for the months in the period
 // (M11). Gross profit = revenue - trip costs; net profit = gross profit - expenses. One line per branch, plus
 // "Online" (bookings made on the website, no branch, so no expenses), and a company total.
-const monthsOf = (from, to) => ({ from: from.slice(0, 7), to: to.slice(0, 7) });
+const monthsOf = (from, to) => ({ from: String(from).slice(0, 7), to: String(to).slice(0, 7) });
 
 async function profit(user, { from, to, branchId }) {
   const branch = reportBranch(user, branchId);

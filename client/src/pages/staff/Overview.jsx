@@ -103,9 +103,9 @@ export default function Overview({ branchName }) {
           <div>
             <h3 className="eyebrow font-sans text-primary-500">Money</h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <StatTile label="Sales" value={tileUsd(d.money.sales)} title={formatPrice(d.money.sales)} note={`${d.money.paidBookings} paid bookings`} />
-                  <StatTile label="Refunds" value={tileUsd(d.money.refunds)} title={formatPrice(d.money.refunds)} note="Completed refunds" />
-                  <StatTile label="Revenue" value={tileUsd(d.money.revenue)} title={formatPrice(d.money.revenue)} note="Sales minus refunds" />
+              <StatTile label="Sales" value={tileUsd(d.money.sales)} title={formatPrice(d.money.sales)} note={`${d.money.paidBookings} paid bookings`} />
+              <StatTile label="Refunds" value={tileUsd(d.money.refunds)} title={formatPrice(d.money.refunds)} note="Completed refunds" />
+              <StatTile label="Revenue" value={tileUsd(d.money.revenue)} title={formatPrice(d.money.revenue)} note="Sales minus refunds" />
               <StatTile label="Gross profit" value={tileUsd(d.profit.grossProfit)} title={formatPrice(d.profit.grossProfit)} note={d.profit.costMissing ? `Cost missing for ${d.profit.costMissing} travelers` : 'Revenue minus trip costs'} />
               <StatTile label="Net profit" value={tileUsd(d.profit.netProfit)} title={formatPrice(d.profit.netProfit)} note="Gross profit minus branch expenses" />
               <StatTile label="Expenses" value={tileUsd(d.profit.expenses)} title={formatPrice(d.profit.expenses)} note="Rent, salaries and other costs" />
