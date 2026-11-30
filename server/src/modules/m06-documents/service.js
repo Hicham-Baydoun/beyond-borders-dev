@@ -7,6 +7,8 @@
 // - Supplier documents are files agents upload: PDF, JPG or PNG, checked from their first bytes, stored under a
 //   random name. Downloads go through a protected route, never a public folder.
 const { createPdf } = require('../../adapters/pdf');
+const { addDays } = require('../../lib/agencyTime');
+const { daysBetween } = require('../m04-booking/refund');
 const storage = require('../../adapters/storage');
 const agency = require('../../config/agency');
 const { Events, emit } = require('../../lib/eventBus');
@@ -27,9 +29,8 @@ const MSG = {
 
 const TYPE_LABEL = Object.fromEntries(DOCUMENT_TYPES.map((t) => [t.value, t.label]));
 const METHOD = { CARD: 'Card', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer' };
-const usd = (v) => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const longDate = (iso) => new Date(`${String(iso).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const shortDate = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const { formatUsd: usd, formatLongDate: longDate, formatShortDate: shortDate } = require('../../lib/format');
+const { sniffFileType } = require('../../lib/fileType');
 
 // ---------- FR-PAY-05: invoice and itinerary ----------
 
@@ -91,10 +92,9 @@ function itineraryPdf(b) {
   pdf.text(`Travelers: ${b.travelers.map((t) => t.fullName).join(', ')}`);
 
   pdf.space(10).text('Day by day', { bold: true }).rule();
-  const start = Date.parse(`${b.departure.departureDate}T00:00:00Z`);
-  const days = Math.round((Date.parse(`${b.departure.returnDate}T00:00:00Z`) - start) / 86_400_000) + 1;
+  const days = daysBetween(b.departure.departureDate, b.departure.returnDate) + 1;
   for (let i = 0; i < days; i += 1) {
-    const date = new Date(start + i * 86_400_000).toISOString().slice(0, 10);
+    const date = addDays(b.departure.departureDate, i);
     const what = i === 0 ? `Departure to ${pkg.destination.name}, transfer to your hotel.` : i === days - 1 ? 'Check out and return flight home.' : `Your time in ${pkg.destination.name}, as described in the programme.`;
     pdf.row([{ text: `Day ${i + 1}`, x: 50, bold: true }, { text: longDate(date), x: 110 }]);
     pdf.text(what, { x: 110 });
@@ -108,8 +108,8 @@ function itineraryPdf(b) {
 }
 
 const GENERATED = {
-  invoice: { make: invoicePdf, file: (ref) => `Invoice_${ref}.pdf`, notYet: (msg) => notFound(msg.invoiceNotYet) },
-  itinerary: { make: itineraryPdf, file: (ref) => `Itinerary_${ref}.pdf`, notYet: (msg) => conflict(msg.notYet) },
+  invoice: { make: invoicePdf, file: (ref) => `Invoice_${ref}.pdf`, notYet: () => notFound(MSG.invoiceNotYet) },
+  itinerary: { make: itineraryPdf, file: (ref) => `Itinerary_${ref}.pdf`, notYet: () => conflict(MSG.notYet) },
 };
 
 function build(kind, data) {
@@ -124,7 +124,7 @@ function build(kind, data) {
 // GET /documents/invoice/:ref and /documents/itinerary/:ref: the owner or staff, confirmed bookings only.
 async function generated(kind, reference, user) {
   const b = await bookings.findForDocuments(reference, user);
-  if (!b.confirmedAt) throw GENERATED[kind].notYet(MSG);
+  if (!b.confirmedAt) throw GENERATED[kind].notYet();
   const data = await bookings.documentData(b.id);
   return { filename: GENERATED[kind].file(b.reference), buffer: build(kind, data) };
 }
@@ -145,13 +145,7 @@ async function ensureBookingDocuments(bookingId) {
 // ---------- FR-DOC-01: supplier documents attached by agents ----------
 
 // PDF, JPG or PNG, from the first bytes (a renamed .exe is refused, TC-DOC-01-03).
-function fileKind(buffer) {
-  if (buffer.length > 4 && buffer.subarray(0, 5).toString('latin1') === '%PDF-') return { ext: '.pdf', mime: 'application/pdf' };
-  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return { ext: '.jpg', mime: 'image/jpeg' };
-  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (buffer.length > 8 && png.every((v, i) => buffer[i] === v)) return { ext: '.png', mime: 'image/png' };
-  return null;
-}
+const fileKind = (buffer) => sniffFileType(buffer, ['pdf', 'jpg', 'png']);
 
 const documentDto = (d) => ({
   id: d.id,

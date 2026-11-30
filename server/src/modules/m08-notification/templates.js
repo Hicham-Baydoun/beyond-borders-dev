@@ -3,9 +3,7 @@
 const env = require('../../config/env');
 const agency = require('../../config/agency');
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const usd = (v) => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const date = (iso) => new Date(`${String(iso).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const { escapeHtml: esc, formatUsd: usd, formatLongDate: date } = require('../../lib/format');
 const METHOD = { CARD: 'to the card used for payment', CASH: 'in cash at the agency', BANK_TRANSFER: 'by bank transfer' };
 
 const bookingUrl = (b) => `${env.CLIENT_URL}/bookings/${b.reference}`;

@@ -5,6 +5,7 @@ const storage = require('../../adapters/storage');
 const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, conflict, notFound } = require('../../lib/errors');
 const { computePrice, day } = require('./pricing');
+const { sniffFileType } = require('../../lib/fileType');
 const repo = require('./repository');
 
 // M4 owns bookings; it also needs priceFor() from here, so it is loaded on first use (no require cycle).
@@ -60,6 +61,10 @@ const departureDto = (d, placesLeft) => ({
   status: d.status,
   ...(placesLeft !== undefined && { placesLeft }),
 });
+// Nullable Decimal -> '480.00' | null. Staff views add the cost; the public departureDto never has it (BRN-03).
+const money = (v) => v?.toFixed(2) ?? null;
+const adminDepartureDto = (d, placesLeft) => ({ ...departureDto(d, placesLeft), costPerPerson: money(d.costPerPerson) });
+
 const promotionDto = (p) => ({
   id: p.id,
   name: p.name,
@@ -103,12 +108,7 @@ async function setDestinationStatus(id, status, actor) {
 }
 
 // JPG and PNG only, recognized from the file's first bytes, not its name.
-function imageExtension(buffer) {
-  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return '.jpg';
-  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (buffer.length > 8 && png.every((b, i) => buffer[i] === b)) return '.png';
-  return null;
-}
+const imageExtension = (buffer) => sniffFileType(buffer, ['jpg', 'png'])?.ext ?? null;
 
 // files: from multer (memory storage, 5 MB each at most). All files are checked before any is saved.
 async function addPhotos(destinationId, files, actor) {
@@ -163,10 +163,9 @@ async function assertActiveDestination(destinationId) {
 async function getPackageForAdmin(id) {
   const p = await findPackageOrFail(id);
   const left = await bookings().placesLeft(p.departures.map((d) => d.id));
-  const withCost = (d) => ({ ...departureDto(d, left.get(d.id)), costPerPerson: d.costPerPerson === null ? null : d.costPerPerson.toFixed(2) });
   return {
     ...packageDto(p),
-    departures: p.departures.map(withCost),
+    departures: p.departures.map((d) => adminDepartureDto(d, left.get(d.id))),
     promotions: p.promotions.map(promotionDto),
   };
 }
@@ -205,8 +204,8 @@ async function createDeparture(packageId, data, actor) {
   if (p.status !== 'ACTIVE') throw conflict(MSG.archivedPackage);
   if (data.departureDate <= agencyToday()) throw fieldError('departureDate', MSG.future);
   const d = await repo.createDeparture(packageId, data);
-  changed(actor, 'departure', d.id, 'created', { packageId, costPerPerson: d.costPerPerson === null ? null : d.costPerPerson.toFixed(2) });
-  return { ...departureDto(d, d.totalPlaces), costPerPerson: d.costPerPerson === null ? null : d.costPerPerson.toFixed(2) };
+  changed(actor, 'departure', d.id, 'created', { packageId, costPerPerson: money(d.costPerPerson) });
+  return adminDepartureDto(d, d.totalPlaces);
 }
 
 async function updateDeparture(id, data, actor) {
@@ -224,7 +223,7 @@ async function updateDeparture(id, data, actor) {
   }
   const d = await repo.updateDeparture(id, data);
   changed(actor, 'departure', id, 'updated', { fields: Object.keys(data), ...(data.costPerPerson !== undefined && { costPerPerson: data.costPerPerson }) });
-  return { ...departureDto(d, d.totalPlaces - taken), costPerPerson: d.costPerPerson === null ? null : d.costPerPerson.toFixed(2) };
+  return adminDepartureDto(d, d.totalPlaces - taken);
 }
 
 // ---------- FR-CAT-05: cancel a departure ----------
@@ -324,7 +323,7 @@ async function getDeparture(id, db) {
 // BRN-03, for M10 profit reports: Map(departureId -> cost per traveler as a 2-decimal string, or null if missing).
 async function getDepartureCosts(ids) {
   if (!ids.length) return new Map();
-  return new Map((await repo.findDepartureCosts(ids)).map((d) => [d.id, d.costPerPerson === null ? null : d.costPerPerson.toFixed(2)]));
+  return new Map((await repo.findDepartureCosts(ids)).map((d) => [d.id, money(d.costPerPerson)]));
 }
 
 // Map(id -> departure with package), for booking lists (one query for the whole page).

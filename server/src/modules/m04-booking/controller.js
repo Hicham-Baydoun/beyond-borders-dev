@@ -2,7 +2,7 @@
 const { handle, actor } = require('../../lib/http');
 const service = require('./service');
 
-const money = (v) => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const { formatUsd: money } = require('../../lib/format');
 const isCustomer = (req) => req.user.role === 'CUSTOMER';
 
 // What the cancellation means for the money, in one sentence (FR-BKG-06).

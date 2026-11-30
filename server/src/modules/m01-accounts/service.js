@@ -8,6 +8,7 @@ const mailer = require('../../lib/mailer');
 const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, unauthorized, forbidden, notFound, conflict, gone, locked } = require('../../lib/errors');
 const { NEEDS_BRANCH } = require('@bb/shared');
+const { escapeHtml } = require('../../lib/format');
 const repo = require('./repository');
 
 const BCRYPT_COST = 12;
@@ -87,7 +88,6 @@ async function sendConfirmation(customer) {
   });
 }
 
-const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // FR-ACC-01. Public registration only ever creates customers.
 async function register({ fullName, email, phone, password }) {

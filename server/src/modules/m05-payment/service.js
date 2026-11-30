@@ -15,7 +15,7 @@ const repo = require('./repository');
 const D = Prisma.Decimal;
 const cents = (decimal) => new D(decimal).times(100).toDecimalPlaces(0, D.ROUND_HALF_UP).toNumber();
 const dollars = (amountCents) => (amountCents / 100).toFixed(2);
-const usd = (decimal) => `$${Number(decimal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const { formatUsd: usd } = require('../../lib/format');
 // Office dates arrive as 'YYYY-MM-DD'; noon UTC stays on the same calendar day at the agency.
 const officeDate = (iso) => new Date(`${iso}T12:00:00Z`);
 const SYSTEM = { kind: 'SYSTEM', name: 'System' };
