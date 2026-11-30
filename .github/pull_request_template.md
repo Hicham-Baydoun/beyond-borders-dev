@@ -6,7 +6,13 @@ Jira: KAN-
 
 ## How to test
 
+<!-- The test cases this covers (TC-...), the automated tests added, and any steps to check by hand. -->
+
 1.
+
+## Screenshot (UI changes)
+
+<!-- The changed page at 360 px wide. -->
 
 ## Checklist
 
@@ -20,4 +26,6 @@ Jira: KAN-
 - [ ] Bookings, payments or reports shown to staff are filtered with `accounts.branchScope(req.user)`
 - [ ] Nothing logs request bodies, passwords, tokens or passport numbers (use `redact()` from `lib/redact.js`)
 - [ ] No secrets, `.env` files or real passport numbers in the diff
+- [ ] A new Prisma migration is named in the PR title; the owner applies it to the shared database after merge and tells the team to pull
+- [ ] README or `docs/` updated when setup, scripts or behaviour changed
 - [ ] Reviewed by a second team member
