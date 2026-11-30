@@ -30,9 +30,6 @@ const MSG = {
   smtp: 'The mail server did not accept the message.',
 };
 
-// The text part of the email, from the saved HTML. Links keep their address ("Open booking K7P2QX: https://...").
-const plain = (html) => html.replace(/<a href="([^"]*)">([^<]*)<\/a>/g, '$2: $1').replace(/<br\s*\/?>/g, '\n').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
-
 // ---------- The outbox ----------
 
 // One send attempt. Never throws: the outcome is saved on the row.
@@ -42,7 +39,7 @@ async function trySend(row) {
   let ok;
   try {
     const attachments = (row.attachments ?? []).map((a) => ({ filename: a.filename, path: storage.resolve(a.path) }));
-    ok = await mailer.send({ to: row.recipient, subject: row.subject, html: row.bodyHtml, text: plain(row.bodyHtml), attachments });
+    ok = await mailer.send({ to: row.recipient, subject: row.subject, html: row.bodyHtml, text: row.bodyText ?? undefined, attachments });
   } catch (err) {
     console.error(`Email ${row.id} could not be prepared:`, err.message);
     ok = false;
@@ -54,12 +51,13 @@ async function trySend(row) {
 }
 
 // Returns the saved email (with its status after the first try), or null when its dedupe key was already used.
-async function queue({ to, subject, html, attachments = [], dedupeKey = null }) {
+async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null }) {
   const now = clock.now();
   const row = await repo.create({
     recipient: to,
     subject,
     bodyHtml: html,
+    bodyText: text,
     attachments: attachments.length ? attachments : undefined,
     dedupeKey,
     nextTryAt: now,

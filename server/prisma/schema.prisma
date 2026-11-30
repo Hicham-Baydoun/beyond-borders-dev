@@ -388,6 +388,8 @@ model EmailMessage {
   recipient   String
   subject     String
   bodyHtml    String
+  // The plain-text part, written by the template next to the HTML (never derived from it).
+  bodyText    String?
   attachments Json? // [{ filename, path }]
   status      EmailStatus @default(WAITING)
   attempts    Int         @default(0)
