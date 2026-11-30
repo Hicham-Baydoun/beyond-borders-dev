@@ -61,13 +61,19 @@ describe('NFR-REL-02 keeping 30 days', () => {
   });
 });
 
-let hasTools = true;
-try {
-  execFileSync(backup.pgTool('pg_restore'), ['--version'], { stdio: 'ignore' });
-  execFileSync(backup.pgTool('psql'), ['--version'], { stdio: 'ignore' });
-} catch {
-  hasTools = false;
+// The drill needs pg_restore and psql, of the SAME major version as the database server: a newer pg_dump writes
+// settings (for example transaction_timeout in 17) that an older server refuses on restore.
+function toolsMatchServer() {
+  try {
+    const tool = Number(/(\d+)\./.exec(execFileSync(backup.pgTool('pg_restore'), ['--version']).toString())[1]);
+    const db = backup.connection(env.DATABASE_URL);
+    const server = Math.floor(Number(execFileSync(backup.pgTool('psql'), ['-At', `--dbname=${db.dbname}`, '-c', 'SHOW server_version_num'], { env: db.env }).toString()) / 10000);
+    return tool === server;
+  } catch {
+    return false;
+  }
 }
+const hasTools = toolsMatchServer();
 
 (hasTools ? describe : describe.skip)('TC-REL-02-01 restore drill on the test database', () => {
   const scratchUrl = (() => {

@@ -40,7 +40,9 @@ BACKUP_DIR=/mnt/backups/bbtms
 PG_BIN=            # only when pg_dump is not on PATH (Windows: C:\Program Files\PostgreSQL\16\bin)
 ```
 
-`pg_dump` must be the same major version as the server, or newer (`apt install postgresql-client-16`).
+`pg_dump` and `pg_restore` must be the **same major version as the server** (`apt install postgresql-client-16` for
+PostgreSQL 16). A newer pg_dump can read an older server, but its files hold settings the older server refuses on
+restore (for example `transaction_timeout` from version 17).
 
 ## 4. On Neon (development and the course demo)
 
