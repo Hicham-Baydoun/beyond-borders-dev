@@ -104,9 +104,13 @@ function createApp() {
   // In production one server hosts both: the API above and the built React app (client/dist).
   // Same origin means the session cookie works without any CORS setup.
   if (env.NODE_ENV === 'production' && fs.existsSync(CLIENT_DIST)) {
+    // NFR-PER-01: Vite names the files in /assets after their content, so a changed file gets a new name and
+    // browsers may keep these for a year. A missing asset is a 404, never the React page.
+    app.use('/assets', express.static(path.join(CLIENT_DIST, 'assets'), { immutable: true, maxAge: '1y' }), notFoundHandler);
     app.use(express.static(CLIENT_DIST, { index: false, maxAge: '1h' }));
-    // Any other GET is a React route (/api was handled above): send index.html, React Router takes over.
-    app.get('*', (_req, res) => res.sendFile(path.join(CLIENT_DIST, 'index.html')));
+    // Any other GET is a React route (/api was handled above): send index.html, React Router takes over. It is
+    // checked again on every visit (no-cache), so a new release reaches everyone at once.
+    app.get('*', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(CLIENT_DIST, 'index.html')));
   }
 
   app.use(notFoundHandler);
