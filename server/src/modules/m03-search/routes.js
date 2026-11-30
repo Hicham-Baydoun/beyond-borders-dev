@@ -3,6 +3,7 @@ const express = require('express');
 const { z } = require('zod');
 const { isoDateSchema, MAX_TRAVELERS } = require('@bb/shared');
 const { publicRoute } = require('../../middleware/auth');
+const { SORTS } = require('./service');
 const validate = require('../../middleware/validate');
 const controller = require('./controller');
 
@@ -25,8 +26,10 @@ const searchQuery = z
         .max(MAX_TRAVELERS, `A booking can have at most ${MAX_TRAVELERS} travelers.`)
         .default(1),
     ),
+    // FR-SRC-02. Unknown values are refused; sorting happens in the service, never in SQL text.
+    sort: blankToUndefined(z.enum(SORTS, { errorMap: () => ({ message: 'Sort by date, price or popularity.' }) }).optional()),
   })
-  .transform(({ date, ...q }) => ({ ...q, from: q.from ?? date, travelers: q.travelers ?? 1 }))
+  .transform(({ date, ...q }) => ({ ...q, from: q.from ?? date, travelers: q.travelers ?? 1, sort: q.sort ?? 'date' }))
   .refine((q) => !q.from || !q.to || q.from <= q.to, { message: 'The earliest date must be before the latest date.', path: ['to'] });
 
 router.get('/search', publicRoute, validate({ query: searchQuery }), controller.search);

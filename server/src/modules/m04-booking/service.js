@@ -284,6 +284,9 @@ async function listForStaff({ q, status, customerId } = {}) {
 
 const countByCustomer = (customerIds) => repo.countByCustomer(customerIds);
 
+// FR-SRC-02: Map(packageId -> confirmed bookings in the last `days` days).
+const popularityByPackage = (packageIds, days) => repo.popularityByPackage(packageIds, new Date(clock.now().getTime() - days * 86_400_000));
+
 // Map(bookingId -> { reference, status, customerName, tripTitle, departureDate }) for M5's refund list.
 async function summariesByIds(ids) {
   if (!ids.length) return new Map();
@@ -470,6 +473,7 @@ module.exports = {
   listMine,
   listForStaff,
   countByCustomer,
+  popularityByPackage,
   summariesByIds,
   changeTravelers,
   refundQuote,

@@ -27,6 +27,7 @@ const STAFF_PAGES = [
   { path: '/agent/bookings/new', heading: 'New booking' },
   { path: '/agent/payments', heading: 'Refunds' },
   { path: '/admin/audit', heading: 'Audit log' },
+  { path: '/search?sort=price_asc', heading: 'Explore trips' },
   { path: '/admin/emails', heading: 'Email outbox' },
 ];
 

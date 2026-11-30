@@ -84,6 +84,18 @@ async function updateTravelers(tx, bookingId, rows) {
   for (const { id, ...data } of rows) await tx.traveler.updateMany({ where: { id, bookingId }, data });
 }
 
+// FR-SRC-02 popularity: CONFIRMED or COMPLETED bookings confirmed since `since`, per package.
+async function popularityByPackage(packageIds, since) {
+  if (!packageIds.length) return new Map();
+  const rows = await prisma.$queryRaw`
+    SELECT d."packageId" AS id, COUNT(*)::int AS n
+    FROM booking b JOIN departure d ON d.id = b."departureId"
+    WHERE d."packageId" = ANY(${packageIds}::int[]) AND b.status IN ('CONFIRMED', 'COMPLETED')
+      AND b."confirmedAt" >= (${since}::timestamptz AT TIME ZONE 'UTC')
+    GROUP BY d."packageId"`;
+  return new Map(rows.map((r) => [r.id, r.n]));
+}
+
 // ---------- Timed jobs (M12) ----------
 // Same rule as changeStatus(): only rows still in the expected status change. RETURNING gives one audit entry per row.
 
@@ -119,6 +131,7 @@ module.exports = {
   listByCustomer,
   listForStaff,
   findManyByIds,
+  popularityByPackage,
   findById,
   listConfirmedDepartingOn,
   countByCustomer,

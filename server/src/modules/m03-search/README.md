@@ -16,3 +16,9 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 - Pages: `/search`, `/packages/:id`.
 - Left for the team: sorting by price, date and popularity (FR-SRC-02, KAN-32; `booking.confirmedAt` is ready for
   popularity), ratings once M9 exists (`averageRating` / `reviewCount` are placeholders), the k6 test (KAN-70).
+
+## Sorting (KAN-32)
+
+`GET /search?sort=date|price_asc|price_desc|popularity` (default date). Price is the effective BR-01 price;
+popularity is the number of Confirmed or Completed bookings of the package confirmed in the last 90 days
+(`bookings.popularityByPackage`). Ties fall back to date, then title. Unknown values answer 400.
