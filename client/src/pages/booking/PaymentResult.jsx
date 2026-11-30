@@ -1,15 +1,16 @@
 // /payment/success and /payment/cancelled: where Stripe sends the customer back (FR-PAY-03).
-// The browser never confirms anything: the success page asks the server every 2 seconds until the signed
-// webhook has confirmed the booking.
+// The browser never confirms anything: the success page asks the server until the signed webhook has confirmed
+// the booking, every second at first (NFR-PER-02: "Confirmed" within 5 s of the payment result), then slower.
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Alert, Button, Spinner } from '../../components/ui';
 import { useBooking } from './BookingSummary.jsx';
 import { PayButton, holdEndsAt } from './payment.jsx';
+import { pollDelay } from '../../lib/poll.js';
 
-const POLL_MS = 2000;
-const POLL_FOR_MS = 60_000;
+// After a minute the page says it is taking longer than usual, and keeps checking.
+const SLOW_AFTER_MS = 60_000;
 
 function Waiting({ reference }) {
   const [booking, setBooking] = useState(null);
@@ -28,8 +29,9 @@ function Waiting({ reference }) {
         setError(err.message);
         return;
       }
-      if (Date.now() - started > POLL_FOR_MS) setGaveUp(true);
-      else timer = setTimeout(check, POLL_MS);
+      const elapsed = Date.now() - started;
+      if (elapsed > SLOW_AFTER_MS) setGaveUp(true);
+      timer = setTimeout(check, pollDelay(elapsed));
     };
     check();
     return () => clearTimeout(timer);
