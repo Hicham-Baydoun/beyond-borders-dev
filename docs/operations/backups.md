@@ -59,5 +59,30 @@ Neon keeps the database's history continuously and can restore it to any moment 
 pg_restore --list /mnt/backups/bbtms/full/bbtms_full_2027-03-02.dump | grep "TABLE DATA"
 ```
 
-Every BBTMS table must be listed (TC-ADM-03-01). Restoring is described in `docs/recovery.md` (KAN-78), and the
-restore drill script comes with KAN-79.
+Every BBTMS table must be listed (TC-ADM-03-01). Restoring a server from scratch is described in
+`docs/recovery.md` (KAN-78).
+
+## 6. Keeping 30 days (NFR-REL-02, KAN-79)
+
+The M12 job `backup-cleanup` runs every day at 02:30, after the full backup (by hand: `sh server/scripts/backup-cleanup.sh`):
+
+- It deletes `bbtms_full_*` and `bbtms_hourly_*` files **dated more than 30 days ago**, using the date in the file
+  name (the agency day the backup was made), not the file's modified time, which copies and syncs change.
+- It **never deletes the newest full backup**, even when it is older than 30 days (for example after the backups
+  stopped for a while).
+- Other files in the folders are left alone. Each deleted file is logged:
+  `[backup-cleanup] deleted bbtms_full_2027-02-01.dump`.
+
+## 7. Restore drill
+
+Restores the newest backup (or a given file) into a **scratch** database and counts the main tables:
+
+```bash
+createdb bbtms_drill                    # once
+sh server/scripts/restore-drill.sh postgresql://bbtms:PASSWORD@localhost:5432/bbtms_drill
+sh server/scripts/restore-drill.sh postgresql://bbtms:PASSWORD@localhost:5432/bbtms_drill \
+   /mnt/backups/bbtms/hourly/bbtms_hourly_2027-03-02_1500.dump
+```
+
+It refuses to restore into the database the app uses (`DATABASE_URL`). Run it after each release, and record the
+output in `docs/test-results/`.
