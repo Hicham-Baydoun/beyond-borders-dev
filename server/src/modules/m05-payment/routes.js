@@ -19,7 +19,7 @@ router.post('/payments/webhook', publicRoute, controller.webhook);
 router.post('/payments/office', staff, validate({ body: officePaymentSchema }), controller.recordOffice);
 
 // FR-PAY-06: the agents' refund to-do list, and recording a cash or transfer refund as paid.
-router.get('/payments/refunds', staff, validate({ query: z.object({ status: z.enum(['PENDING', 'COMPLETED']).optional() }) }), controller.listRefunds);
+router.get('/payments/refunds', staff, validate({ query: z.object({ status: z.enum(['PENDING', 'COMPLETED']).optional(), branchId: z.union([z.literal('online'), z.coerce.number().int().positive()]).optional() }) }), controller.listRefunds);
 router.post('/payments/refunds/:id/complete', staff, validate.id, validate({ body: refundCompleteSchema }), controller.completeRefund);
 
 module.exports = router;

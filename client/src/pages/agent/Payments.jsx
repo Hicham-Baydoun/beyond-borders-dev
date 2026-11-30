@@ -5,10 +5,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { refundCompleteSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
+import { branchFilterOptions, useBranches } from '../../lib/useBranches.js';
 import { formatDay } from '../../lib/format.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
-import { Alert, Badge, Button, Input, Modal, Table, formatPrice, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Input, Modal, Select, Table, formatPrice, useToast } from '../../components/ui';
 import { methodLabel } from '../booking/BookingActions.jsx';
 
 export const localToday = () => {
@@ -46,18 +47,21 @@ export default function Payments() {
   const [tab, setTab] = useState('PENDING');
   const [state, setState] = useState({ loading: true, error: null, refunds: [] });
   const [paying, setPaying] = useState(null);
+  const [branchId, setBranchId] = useState('');
+  const { isSuper, branches } = useBranches();
 
   const load = useCallback(() => {
     setState((s) => ({ ...s, loading: true }));
-    api(`/payments/refunds?status=${tab}`)
+    api(`/payments/refunds?status=${tab}${branchId ? `&branchId=${branchId}` : ''}`)
       .then((r) => setState({ loading: false, error: null, refunds: r.refunds }))
       .catch((err) => setState({ loading: false, error: err.message, refunds: [] }));
-  }, [tab]);
+  }, [tab, branchId]);
   useEffect(load, [load]);
 
   const columns = [
     { key: 'ref', header: 'Booking', render: (r) => (r.booking ? <Link className="font-mono font-semibold underline-offset-2 hover:underline" to={`/agent/bookings/${r.booking.reference}`}>{r.booking.reference}</Link> : '—') },
     { key: 'customer', header: 'Customer', render: (r) => r.booking?.customerName ?? '—' },
+    { key: 'branch', header: 'Branch', render: (r) => r.booking?.branchName ?? 'Online' },
     { key: 'trip', header: 'Trip', render: (r) => <span className="block max-w-[14rem] truncate">{r.booking?.tripTitle ?? '—'}</span> },
     { key: 'method', header: 'Method', render: (r) => methodLabel(r.method) },
     { key: 'reason', header: 'Reason', render: (r) => <span className="block max-w-[14rem] truncate">{r.reason ?? '—'}</span> },
@@ -86,9 +90,12 @@ export default function Payments() {
         <p className="mt-2 max-w-2xl text-primary-600">Office payments are recorded on each booking&apos;s page. Here are the refunds to pay back after cancellations.</p>
       </header>
 
+      <div className="flex flex-wrap items-end justify-between gap-3">
       <div role="group" aria-label="Show refunds" className="flex gap-2">
         <Button size="sm" variant={tab === 'PENDING' ? 'primary' : 'secondary'} aria-pressed={tab === 'PENDING'} onClick={() => setTab('PENDING')}>To pay back</Button>
         <Button size="sm" variant={tab === 'COMPLETED' ? 'primary' : 'secondary'} aria-pressed={tab === 'COMPLETED'} onClick={() => setTab('COMPLETED')}>Paid back</Button>
+      </div>
+      {isSuper && <Select label="Branch" className="w-56" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
       </div>
 
       {state.error ? (

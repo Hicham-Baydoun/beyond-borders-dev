@@ -9,6 +9,7 @@ const gateway = require('../../adapters/paymentGateway');
 const { Events, emit } = require('../../lib/eventBus');
 const { AppError, badRequest, conflict, notFound } = require('../../lib/errors');
 const bookings = require('../m04-booking/service');
+const accounts = require('../m01-accounts/service');
 const repo = require('./repository');
 
 const D = Prisma.Decimal;
@@ -97,6 +98,7 @@ async function startCheckout(customer, reference) {
 
 async function recordOfficePayment(staff, { reference, amount, method, paidOn, receiptNo }) {
   notInFuture('paidOn', paidOn);
+  await bookings.assertStaffMayChange(reference, staff); // BRN-02: another branch's booking is head office's
   const outcome = await bookings.withLockedBooking(reference, async (tx, booking) => {
     if (!booking) throw notFound(bookings.MSG.bookingNotFound);
     if (booking.status !== 'PENDING') throw conflict(NOT_PAYABLE[booking.status] ?? 'This booking cannot be paid.');
@@ -263,6 +265,7 @@ async function completeOfficeRefund(id, { paidOn, receiptNo, amount }, staff) {
   if (!refund || refund.type !== 'REFUND') throw notFound(MSG.refundNotFound);
   if (refund.refundStatus === 'COMPLETED') throw conflict(MSG.refundDone);
   if (refund.method === 'CARD') throw conflict(MSG.cardRefund);
+  await bookings.assertStaffMayChangeById(refund.bookingId, staff); // BRN-02
   if (amount !== undefined && cents(amount) !== cents(refund.amount)) {
     const message = `The refund must be ${usd(refund.amount)}, as calculated by the cancellation policy.`;
     throw badRequest(message, { amount: [message] });
@@ -273,11 +276,15 @@ async function completeOfficeRefund(id, { paidOn, receiptNo, amount }, staff) {
   return paymentDto(await repo.findById(id));
 }
 
-// The agents' to-do list: refunds with their booking reference, customer and trip.
-async function listRefunds({ status } = {}) {
+// The agents' to-do list: refunds with their booking reference, customer, trip and branch.
+// BRN-02: branch staff see their branch's and online bookings' refunds; a super admin sees all and may filter.
+async function listRefunds(user, { status, branchId } = {}) {
   const rows = await repo.listRefunds({ status });
   const summaries = await bookings.summariesByIds([...new Set(rows.map((r) => r.bookingId))]);
-  return rows.map((r) => ({ ...paymentDto(r), booking: summaries.get(r.bookingId) ?? null }));
+  const scope = accounts.branchScope(user);
+  const visible = (s) =>
+    scope !== null ? s.branchId === null || s.branchId === scope : branchId === 'online' ? s.branchId === null : branchId ? s.branchId === Number(branchId) : true;
+  return rows.map((r) => ({ ...paymentDto(r), booking: summaries.get(r.bookingId) ?? null })).filter((r) => r.booking && visible(r.booking));
 }
 
 module.exports = {
