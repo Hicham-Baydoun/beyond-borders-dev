@@ -70,4 +70,28 @@ function cancellationLines({ from, to, branch, timeZone }) {
     ORDER BY b."cancelledAt", b.reference`;
 }
 
-module.exports = { moneyBetween, departuresSoon, salesLines, cancellationLines, branchSql };
+// BRN-04: sales and completed refunds in the period, per booking branch (null = online).
+function moneyByBranch({ from, to, branch, timeZone }) {
+  return prisma.$queryRaw`
+    SELECT b."branchId" AS "branchId",
+      COALESCE(SUM(p.amount) FILTER (WHERE p.type = 'PAYMENT'), 0)::text AS sales,
+      COALESCE(SUM(p.amount) FILTER (WHERE p.type = 'REFUND'), 0)::text AS refunds
+    FROM payment p JOIN booking b ON b.id = p."bookingId"
+    WHERE ${localDay(timeZone)} BETWEEN ${from}::date AND ${to}::date
+      AND (p.type = 'PAYMENT' OR (p.type = 'REFUND' AND p."refundStatus" = 'COMPLETED'))
+      AND ${branchSql(branch)}
+    GROUP BY 1`;
+}
+
+// BRN-04 trip costs: travelers of bookings confirmed in the period (and not cancelled), per branch and departure.
+function travelersByBranchAndDeparture({ from, to, branch, timeZone }) {
+  const day = Prisma.sql`(b."confirmedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})::date`;
+  return prisma.$queryRaw`
+    SELECT b."branchId" AS "branchId", b."departureId" AS "departureId", COUNT(t.id)::int AS travelers
+    FROM booking b JOIN traveler t ON t."bookingId" = b.id
+    WHERE b.status IN ('CONFIRMED', 'COMPLETED') AND b."confirmedAt" IS NOT NULL
+      AND ${day} BETWEEN ${from}::date AND ${to}::date AND ${branchSql(branch)}
+    GROUP BY 1, 2`;
+}
+
+module.exports = { moneyBetween, departuresSoon, salesLines, cancellationLines, moneyByBranch, travelersByBranchAndDeparture, branchSql };
