@@ -31,7 +31,7 @@ function recordOf(p) {
 
 async function actorOf(event, p) {
   if (p.actor) return { actorType: p.actor.kind ?? 'STAFF', actorId: p.actor.id ?? null, actorName: p.actor.name ?? 'Unknown' };
-  if (p.kind && p.id) return { actorType: p.kind, actorId: p.id, actorName: (await accounts().accountName(p.kind, p.id)) ?? `${p.kind.toLowerCase()} #${p.id}` };
+  if (p.kind && p.id) return { actorType: p.kind, actorId: p.id, actorName: p.name ?? (await accounts().accountName(p.kind, p.id)) ?? `${p.kind.toLowerCase()} #${p.id}` };
   if (event === Events.LOGIN_FAILED && p.email) return { actorType: 'VISITOR', actorId: null, actorName: p.email };
   if (p.customerId && (event === Events.CUSTOMER_REGISTERED || event === Events.CUSTOMER_CONFIRMED)) {
     return { actorType: 'CUSTOMER', actorId: p.customerId, actorName: (await accounts().accountName('CUSTOMER', p.customerId)) ?? `customer #${p.customerId}` };
