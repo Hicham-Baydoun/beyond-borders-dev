@@ -393,7 +393,11 @@ model EmailMessage {
   attempts    Int         @default(0)
   lastError   String?
   nextTryAt   DateTime    @default(now())
+  // Retries stop at this time (24 hours after queuing, or after an admin's "Resend"), then the email is FAILED.
+  retryUntil  DateTime    @default(now())
   sentAt      DateTime?
+  // One email per event: "receipt:<paymentId>", "reminder:<bookingId>"... A repeated event finds the key taken.
+  dedupeKey   String?     @unique
   createdAt   DateTime    @default(now())
 
   @@index([status, nextTryAt])

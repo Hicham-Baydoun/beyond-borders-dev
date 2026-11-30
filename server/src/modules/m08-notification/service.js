@@ -1,2 +1,148 @@
 // M8 Notification: business rules. Other modules call these functions, never the repository.
-module.exports = {};
+// FR-NOT-01 confirmation with invoice and itinerary, FR-NOT-02 receipts and cancellation / refund notices,
+// FR-NOT-03 new travel documents, FR-NOT-04 reminder 3 days before departure. All through the outbox (Table 27):
+//
+// - queue() saves the email, then tries to send it at once. A failure never fails the booking or payment.
+// - The M12 job "retry-emails" (every 10 minutes) calls sendDue(): failed emails are tried again every 10 minutes;
+//   when a try fails after `retryUntil` (24 hours after queuing), the email is FAILED and an admin can resend it.
+// - One email per event: each has a dedupe key ("receipt:<paymentId>"), so a replayed event sends nothing new.
+const clock = require('../../lib/clock');
+const mailer = require('../../lib/mailer');
+const storage = require('../../adapters/storage');
+const { agencyToday, addDays } = require('../../lib/agencyTime');
+const { Events, on } = require('../../lib/eventBus');
+const { conflict, notFound } = require('../../lib/errors');
+const templates = require('./templates');
+const repo = require('./repository');
+
+// Loaded on first use: these modules load this one through the module registry.
+const bookings = () => require('../m04-booking/service');
+const documents = () => require('../m06-documents/service');
+
+const RETRY_MINUTES = 10;
+const RETRY_HOURS = 24;
+const REMINDER_DAYS = 3;
+const MINUTE = 60_000;
+
+const MSG = {
+  notFound: 'We could not find this email. Refresh the list and try again.',
+  notFailed: 'Only failed emails can be sent again; this one is still being tried or was sent.',
+  smtp: 'The mail server did not accept the message.',
+};
+
+// The text part of the email, from the saved HTML. Links keep their address ("Open booking K7P2QX: https://...").
+const plain = (html) => html.replace(/<a href="([^"]*)">([^<]*)<\/a>/g, '$2: $1').replace(/<br\s*\/?>/g, '\n').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+
+// ---------- The outbox ----------
+
+// One send attempt. Never throws: the outcome is saved on the row.
+async function trySend(row) {
+  const now = clock.now();
+  if (!(await repo.claim(row.id, now, new Date(now.getTime() + RETRY_MINUTES * MINUTE)))) return repo.findById(row.id);
+  let ok;
+  try {
+    const attachments = (row.attachments ?? []).map((a) => ({ filename: a.filename, path: storage.resolve(a.path) }));
+    ok = await mailer.send({ to: row.recipient, subject: row.subject, html: row.bodyHtml, text: plain(row.bodyHtml), attachments });
+  } catch (err) {
+    console.error(`Email ${row.id} could not be prepared:`, err.message);
+    ok = false;
+  }
+  const attempts = row.attempts + 1;
+  if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null });
+  const gaveUp = now >= row.retryUntil;
+  return repo.update(row.id, { attempts, lastError: MSG.smtp, ...(gaveUp && { status: 'FAILED' }) });
+}
+
+// Returns the saved email (with its status after the first try), or null when its dedupe key was already used.
+async function queue({ to, subject, html, attachments = [], dedupeKey = null }) {
+  const now = clock.now();
+  const row = await repo.create({
+    recipient: to,
+    subject,
+    bodyHtml: html,
+    attachments: attachments.length ? attachments : undefined,
+    dedupeKey,
+    nextTryAt: now,
+    retryUntil: new Date(now.getTime() + RETRY_HOURS * 60 * MINUTE),
+    createdAt: now,
+  });
+  return row ? trySend(row) : null;
+}
+
+// M12 "retry-emails": every email whose next try is due.
+async function sendDue() {
+  const rows = await repo.findDue(clock.now());
+  const result = { sent: 0, waiting: 0, failed: 0 };
+  for (const row of rows) {
+    const after = await trySend(row);
+    result[after.status === 'SENT' ? 'sent' : after.status === 'FAILED' ? 'failed' : 'waiting'] += 1;
+  }
+  return result;
+}
+
+const listEmails = ({ status } = {}) => repo.list({ status });
+
+// An admin's "Resend" (FR-NOT-01): a FAILED email goes back to WAITING with a new 24-hour window.
+async function resend(id) {
+  const row = await repo.findById(id);
+  if (!row) throw notFound(MSG.notFound);
+  if (row.status !== 'FAILED') throw conflict(MSG.notFailed);
+  const now = clock.now();
+  const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: new Date(now.getTime() + RETRY_HOURS * 60 * MINUTE) });
+  return trySend(waiting);
+}
+
+// ---------- What each event sends ----------
+
+const toCustomer = async (bookingId, dedupeKey, make, attachments) => {
+  const b = await bookings().documentData(bookingId);
+  if (!b) return null;
+  return queue({ to: b.customer.email, ...make(b), attachments, dedupeKey });
+};
+
+const handlers = {
+  // FR-NOT-01: with the invoice and itinerary attached (generated by M6). If they can't be made, the email still
+  // goes, pointing to the booking page.
+  [Events.BOOKING_CONFIRMED]: async ({ bookingId }) => {
+    const files = await documents()
+      .ensureBookingDocuments(bookingId)
+      .catch((err) => {
+        console.error(`Documents for booking ${bookingId} could not be created:`, err.message);
+        return [];
+      });
+    return toCustomer(bookingId, `confirmed:${bookingId}`, (b) => templates.confirmed(b, { attached: files.length > 0 }), files);
+  },
+
+  // FR-NOT-02: one receipt per payment.
+  [Events.PAYMENT_RECEIVED]: ({ bookingId, paymentId }) =>
+    toCustomer(bookingId, `receipt:${paymentId}`, (b) => templates.receipt(b, b.payments.find((p) => p.id === paymentId) ?? {})),
+
+  [Events.BOOKING_CANCELLED]: ({ bookingId, refundAmount = '0' }) =>
+    toCustomer(bookingId, `cancelled:${bookingId}`, (b) =>
+      templates.cancelled(b, { refundAmount, method: [...b.payments].reverse().find((p) => p.type === 'PAYMENT')?.method }),
+    ),
+
+  [Events.REFUND_COMPLETED]: ({ bookingId, paymentId }) =>
+    toCustomer(bookingId, `refund:${paymentId}`, (b) => templates.refunded(b, b.payments.find((p) => p.id === paymentId) ?? { amount: 0 })),
+
+  // FR-NOT-03: only after a successful upload (M6 emits nothing for a refused file).
+  [Events.DOCUMENT_ATTACHED]: async ({ bookingId, documentId }) => {
+    const doc = (await documents().listForBooking(bookingId)).find((d) => d.id === documentId);
+    return toCustomer(bookingId, `document:${documentId}`, (b) => templates.documentAttached(b, { typeLabel: doc?.typeLabel ?? 'Document' }));
+  },
+};
+
+function listen() {
+  for (const [event, handler] of Object.entries(handlers)) on(event, handler);
+}
+
+// FR-NOT-04, M12 "send-reminders" (daily 08:00): confirmed bookings leaving in 3 days. Running twice the same day
+// sends nothing more (dedupe key per booking).
+async function sendDepartureReminders() {
+  const leaving = await bookings().confirmedDepartingOn(addDays(agencyToday(), REMINDER_DAYS));
+  let queued = 0;
+  for (const b of leaving) if (await toCustomer(b.id, `reminder:${b.id}`, templates.reminder)) queued += 1;
+  return { queued };
+}
+
+module.exports = { queue, sendDue, listEmails, resend, sendDepartureReminders, listen, handlers, RETRY_MINUTES, RETRY_HOURS };

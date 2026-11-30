@@ -1,0 +1,70 @@
+// M8 email templates. Each returns { subject, html, text }. b: bookings.documentData() (names only, no passports).
+// Every value from the database is escaped in the HTML.
+const env = require('../../config/env');
+const agency = require('../../config/agency');
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const usd = (v) => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const date = (iso) => new Date(`${String(iso).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const METHOD = { CARD: 'to the card used for payment', CASH: 'in cash at the agency', BANK_TRANSFER: 'by bank transfer' };
+
+const bookingUrl = (b) => `${env.CLIENT_URL}/bookings/${b.reference}`;
+const trip = (b) => `${b.departure.package.title}, ${date(b.departure.departureDate)} to ${date(b.departure.returnDate)}`;
+
+// lines: plain-text paragraphs; the same content builds the HTML and the text part.
+function layout(b, subject, lines, { link = true } = {}) {
+  const html = [
+    `<p>Hello ${esc(b.customer.fullName)},</p>`,
+    ...lines.map((l) => `<p>${esc(l)}</p>`),
+    link ? `<p><a href="${bookingUrl(b)}">Open booking ${esc(b.reference)}</a></p>` : '',
+    `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+  ].join('');
+  const text = [`Hello ${b.customer.fullName},`, ...lines, link ? `Open your booking: ${bookingUrl(b)}` : '', `${agency.name}, ${agency.phone}, ${agency.email}`]
+    .filter(Boolean)
+    .join('\n\n');
+  return { subject, html, text };
+}
+
+module.exports = {
+  // FR-NOT-01
+  confirmed: (b, { attached }) =>
+    layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [
+      `Your booking ${b.reference} is confirmed: ${trip(b)}.`,
+      `Travelers: ${b.travelers.map((t) => t.fullName).join(', ')}. Total paid: ${usd(b.totalPrice)}.`,
+      attached ? 'Your invoice and itinerary are attached.' : 'Your invoice and itinerary are on your booking page.',
+    ]),
+
+  // FR-NOT-02
+  receipt: (b, p) =>
+    layout(b, `Payment receipt for booking ${b.reference}`, [
+      `We received ${usd(p.amount)} by ${p.method === 'CARD' ? 'card' : p.method === 'CASH' ? 'cash' : 'bank transfer'} on ${date(new Date(p.paidOn).toISOString())} for booking ${b.reference}.`,
+      `${p.method === 'CARD' ? 'Transaction' : 'Receipt'} number: ${p.transactionId ?? p.receiptNo ?? '-'}.`,
+    ]),
+
+  cancelled: (b, { refundAmount, method }) =>
+    layout(b, `Your booking ${b.reference} has been cancelled.`, [
+      `Your booking ${b.reference} (${trip(b)}) has been cancelled.${b.cancelReason ? ` Reason: ${b.cancelReason}.` : ''}`,
+      Number(refundAmount) > 0
+        ? `You will get a refund of ${usd(refundAmount)}, paid ${METHOD[method] ?? 'the way you paid'}. We will email you again when it has been processed.`
+        : 'Under the cancellation policy no refund is due for this booking.',
+    ]),
+
+  refunded: (b, refund) =>
+    layout(b, `Your refund of ${usd(refund.amount)} has been processed.`, [
+      `Your refund of ${usd(refund.amount)} for booking ${b.reference} has been processed ${METHOD[refund.method] ?? ''}.`.replace(/ \.$/, '.'),
+    ]),
+
+  // FR-NOT-03: a link only; personal travel documents are never attached to an email.
+  documentAttached: (b, { typeLabel }) =>
+    layout(b, `New travel documents for booking ${b.reference}`, [
+      `A new ${typeLabel.toLowerCase()} was added to your booking ${b.reference} (${trip(b)}).`,
+      'Log in and open your booking to download it.',
+    ]),
+
+  // FR-NOT-04
+  reminder: (b) =>
+    layout(b, `Your trip to ${b.departure.package.destination.name} starts in 3 days`, [
+      `${b.departure.package.title} leaves on ${date(b.departure.departureDate)}.`,
+      'Your itinerary and travel documents are on your booking page. Have a wonderful trip!',
+    ]),
+};

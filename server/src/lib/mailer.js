@@ -12,8 +12,9 @@ const transport =
     : nodemailer.createTransport({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: false, ignoreTLS: env.SMTP_HOST === 'localhost' });
 
 // Never throws: a mail failure must not undo a registration. The caller can offer "send a new link".
-async function send({ to, subject, text, html }) {
-  const message = { from: env.MAIL_FROM, to, subject, text, html };
+// attachments: [{ filename, path }] with absolute paths (the outbox resolves them through the storage adapter).
+async function send({ to, subject, text, html, attachments }) {
+  const message = { from: env.MAIL_FROM, to, subject, text, html, ...(attachments?.length && { attachments }) };
   if (!transport) {
     sent.push(message);
     return true;

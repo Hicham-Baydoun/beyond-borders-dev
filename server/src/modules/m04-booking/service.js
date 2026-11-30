@@ -373,7 +373,8 @@ async function cancel(reference, user, reason) {
     const change = await changeStatus(tx, booking, 'CANCELLED', { cancelReason: reason });
     return { booking, quote, change };
   });
-  announce(outcome.change, actor);
+  // The cancellation email (FR-NOT-02) states the refund, so the amount travels with the event.
+  announce({ ...outcome.change, reason, refundAmount: outcome.quote.refundAmount }, actor);
   const refund =
     Number(outcome.quote.refundAmount) > 0 ? await payments().startRefund({ booking: outcome.booking, amount: outcome.quote.refundAmount, reason, actor }) : null;
   return { booking: await getBooking(reference, user), quote: outcome.quote, refund };
