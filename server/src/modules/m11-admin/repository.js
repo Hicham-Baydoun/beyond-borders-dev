@@ -41,6 +41,12 @@ async function findRulesAt(at) {
   return prisma.cancellationRule.findMany({ where: { validFrom: latest.validFrom }, orderBy: { minDaysBefore: 'desc' } });
 }
 
+// Every rule set ever saved, newest first (rows are never edited: a change inserts a new full set).
+const listAllRules = () => prisma.cancellationRule.findMany({ orderBy: [{ validFrom: 'desc' }, { minDaysBefore: 'asc' }] });
+
+const createRuleSet = (rules, validFrom) =>
+  prisma.cancellationRule.createMany({ data: rules.map((r) => ({ ...r, validFrom })) });
+
 // ---------- Audit log (FR-ADM-01, FR-ADM-02) ----------
 // Insert and read only. The database refuses UPDATE, DELETE and TRUNCATE on this table (migration
 // 20261130150000), so there is deliberately no update or delete function here.
@@ -67,4 +73,4 @@ async function listAudit(filter, { page, pageSize }) {
   return { total, rows };
 }
 
-module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt, createAuditEntry, listAudit };
+module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt, listAllRules, createRuleSet, createAuditEntry, listAudit };

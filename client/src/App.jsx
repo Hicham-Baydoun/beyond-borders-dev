@@ -35,11 +35,13 @@ import StaffBooking from './pages/agent/StaffBooking.jsx';
 import Payments from './pages/agent/Payments.jsx';
 import AuditLog from './pages/admin/AuditLog.jsx';
 import EmailOutbox from './pages/admin/EmailOutbox.jsx';
+import CancellationPolicy from './pages/admin/CancellationPolicy.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
   '/admin/audit': <AuditLog />,
   '/admin/emails': <EmailOutbox />,
+  '/admin/cancellation-policy': <CancellationPolicy />,
   '/agent/customers': <Customers />,
   '/agent/bookings': <Bookings />,
   '/agent/bookings/new': <NewBooking />,

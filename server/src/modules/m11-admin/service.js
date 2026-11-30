@@ -98,6 +98,31 @@ async function rulesFor(bookingCreatedAt) {
   return rules.map(({ minDaysBefore, maxDaysBefore, refundPercent }) => ({ minDaysBefore, maxDaysBefore, refundPercent }));
 }
 
+// FR-ADM-04: the current policy and its history. Each set: { validFrom, rules }. The SRS default is shown as
+// the current policy on a database that has none yet.
+async function getPolicy() {
+  const rows = await repo.listAllRules();
+  const sets = [];
+  for (const r of rows) {
+    const key = r.validFrom.getTime();
+    if (!sets.length || sets[sets.length - 1].validFrom.getTime() !== key) sets.push({ validFrom: r.validFrom, rules: [] });
+    sets[sets.length - 1].rules.push({ minDaysBefore: r.minDaysBefore, maxDaysBefore: r.maxDaysBefore, refundPercent: r.refundPercent });
+  }
+  const now = clock.now();
+  const current = sets.find((s) => s.validFrom <= now) ?? { validFrom: null, rules: DEFAULT_RULES.map((r) => ({ ...r })) };
+  return { current, history: sets };
+}
+
+// FR-ADM-04: a change inserts a new full set valid from now. Bookings made before keep the old rules (rulesFor).
+// rules: validated by cancellationPolicySchema (no gaps, no overlaps, 0-100%).
+async function setPolicy(rules, actor) {
+  const validFrom = clock.now();
+  const sorted = [...rules].sort((a, b) => b.minDaysBefore - a.minDaysBefore);
+  await repo.createRuleSet(sorted, validFrom);
+  emit(Events.POLICY_CHANGED, { actor, entity: 'cancellation_policy', entityId: validFrom.toISOString(), rules: sorted });
+  return getPolicy();
+}
+
 // ---------- Audit log viewer (FR-ADM-02) ----------
 // Read only: there is no route that changes or deletes an entry, and the database refuses it too.
 
@@ -119,6 +144,8 @@ async function listAudit({ page = 1, from, to, ...filter } = {}) {
 }
 
 module.exports = {
+  getPolicy,
+  setPolicy,
   listAudit,
   rulesFor,
   DEFAULT_RULES,

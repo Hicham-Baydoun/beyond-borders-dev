@@ -3,6 +3,16 @@ const { handle, actor } = require('../../lib/http');
 const service = require('./service');
 
 module.exports = {
+  // ---------- Cancellation policy (FR-ADM-04) ----------
+  getPolicy: handle(async (_req, res) => {
+    res.json(await service.getPolicy());
+  }),
+
+  setPolicy: handle(async (req, res) => {
+    const policy = await service.setPolicy(req.body.rules, actor(req));
+    res.json({ ...policy, message: 'The new cancellation policy applies to bookings made from now on. Existing bookings keep their rules.' });
+  }),
+
   // ---------- Audit log (FR-ADM-02): read only ----------
   listAudit: handle(async (req, res) => {
     res.json(await service.listAudit(req.query));
