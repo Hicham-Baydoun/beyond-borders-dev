@@ -10,7 +10,7 @@ import { useApiForm } from '../../lib/useApiForm.js';
 import { fieldError, FormError, FormInput } from '../../components/ui/FormField.jsx';
 import { Alert, BookingStatusBadge, Button, Input, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
 import { useBooking } from '../booking/BookingSummary.jsx';
-import { CancelBookingDialog, EditTravelersDialog, PaymentsTable } from '../booking/BookingActions.jsx';
+import { CancelBookingDialog, DocumentsSection, EditTravelersDialog, PaymentsTable } from '../booking/BookingActions.jsx';
 import { RefundCompleteDialog, localToday } from './Payments.jsx';
 
 const travelerColumns = [
@@ -117,6 +117,8 @@ export default function StaffBooking() {
       )}
 
       <Table columns={travelerColumns} rows={b.travelers} caption="Travelers" />
+
+      <DocumentsSection booking={b} staff onUploaded={reload} />
 
       <section className="space-y-3" aria-labelledby="payments-title">
         <h2 id="payments-title" className="text-2xl">Payments</h2>

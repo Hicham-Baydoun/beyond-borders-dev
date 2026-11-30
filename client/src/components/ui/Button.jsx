@@ -37,6 +37,14 @@ const Button = forwardRef(function Button(
       </Link>
     );
   }
+  // href: a plain link outside the React app, for example a file download from the API.
+  if (props.href) {
+    return (
+      <a ref={ref} className={classes} {...props}>
+        {children}
+      </a>
+    );
+  }
   return (
     <button
       ref={ref}

@@ -35,6 +35,11 @@ const createBooking = (tx, data, travelers) =>
 // "Created by" on agent bookings (FR-BKG-07) reads the staff member's name.
 const detailInclude = { travelers: { orderBy: { id: 'asc' } }, createdByStaff: { select: { id: true, fullName: true } } };
 const findByReference = (reference) => prisma.booking.findUnique({ where: { reference }, include: detailInclude });
+const findById = (id) => prisma.booking.findUnique({ where: { id }, include: detailInclude });
+
+// FR-NOT-04: CONFIRMED bookings whose departure is on this calendar day ('YYYY-MM-DD').
+const listConfirmedDepartingOn = (date) =>
+  prisma.booking.findMany({ where: { status: 'CONFIRMED', departure: { departureDate: new Date(`${date}T00:00:00Z`) } }, select: { id: true, reference: true } });
 
 // Locks one booking for a status change made together with another write (M5 payment, a cancellation).
 async function lockByReference(tx, reference) {
@@ -114,6 +119,8 @@ module.exports = {
   listByCustomer,
   listForStaff,
   findManyByIds,
+  findById,
+  listConfirmedDepartingOn,
   countByCustomer,
   updateTravelers,
   expireDueHolds,

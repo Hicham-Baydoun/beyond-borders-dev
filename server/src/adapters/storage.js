@@ -18,6 +18,17 @@ async function save(folder, buffer, ext) {
   return rel;
 }
 
+// Writes (or replaces) a file at a path the caller chooses, inside the storage folder. For generated documents
+// with a fixed name (documents/K7P2QX/Invoice_K7P2QX.pdf), rewritten whenever they are produced again.
+async function write(rel, buffer) {
+  const full = resolve(rel);
+  await fs.mkdir(path.dirname(full), { recursive: true });
+  await fs.writeFile(full, buffer);
+  return rel;
+}
+
+const read = (rel) => fs.readFile(resolve(rel));
+
 // Absolute path for sending the file. Refuses anything that would leave the storage folder.
 function resolve(rel) {
   const full = path.resolve(ROOT, rel);
@@ -29,4 +40,4 @@ async function remove(rel) {
   await fs.rm(resolve(rel), { force: true });
 }
 
-module.exports = { save, resolve, remove };
+module.exports = { save, write, read, resolve, remove };

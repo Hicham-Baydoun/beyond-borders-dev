@@ -89,6 +89,9 @@ function fixtures(tag) {
   async function cleanup() {
     const where = { customer: { email: { endsWith: domain } } };
     await prisma.authToken.deleteMany({ where: { OR: [{ customer: { email: { endsWith: domain } } }, { staff: { email: { endsWith: domain } } }] } });
+    await prisma.travelDocument.deleteMany({
+      where: { OR: [{ booking: where }, { uploadedBy: { email: { endsWith: domain } } }, { booking: { departure: { package: { title: { endsWith: label } } } } }] },
+    });
     await prisma.payment.deleteMany({ where: { booking: where } });
     await prisma.booking.deleteMany({ where });
     const pkgs = { package: { title: { endsWith: label } } };
