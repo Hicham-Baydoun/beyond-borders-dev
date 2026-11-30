@@ -52,7 +52,7 @@ const updatePackage = (id, data) => prisma.package.update({ where: { id }, data,
 const findDeparture = (id, db = prisma) => db.departure.findUnique({ where: { id }, include: { package: { include: packageInclude } } });
 const createDeparture = (packageId, d) =>
   prisma.departure.create({
-    data: { packageId, departureDate: date(d.departureDate), returnDate: date(d.returnDate), totalPlaces: d.totalPlaces },
+    data: { packageId, departureDate: date(d.departureDate), returnDate: date(d.returnDate), totalPlaces: d.totalPlaces, costPerPerson: d.costPerPerson ?? null },
   });
 const updateDeparture = (id, d) =>
   prisma.departure.update({
@@ -61,6 +61,7 @@ const updateDeparture = (id, d) =>
       ...(d.departureDate && { departureDate: date(d.departureDate) }),
       ...(d.returnDate && { returnDate: date(d.returnDate) }),
       ...(d.totalPlaces !== undefined && { totalPlaces: d.totalPlaces }),
+      ...(d.costPerPerson !== undefined && { costPerPerson: d.costPerPerson }),
     },
   });
 
@@ -70,6 +71,9 @@ const findDeparturesByIds = (ids) =>
 // Figure 13: an OPEN departure becomes DEPARTED on its departure date (no new bookings or cancellations).
 const markDeparted = async (today) =>
   (await prisma.departure.updateMany({ where: { status: 'OPEN', departureDate: { lte: date(today) } }, data: { status: 'DEPARTED' } })).count;
+
+// BRN-03: what each traveler costs, for profit reports (M10).
+const findDepartureCosts = (ids) => prisma.departure.findMany({ where: { id: { in: ids } }, select: { id: true, costPerPerson: true } });
 
 // FR-CAT-05: the departure stops taking bookings for good.
 const cancelDeparture = (id, cancelReason) => prisma.departure.update({ where: { id }, data: { status: 'CANCELLED', cancelReason } });
@@ -117,6 +121,7 @@ module.exports = {
   findDeparturesByIds,
   markDeparted,
   cancelDeparture,
+  findDepartureCosts,
   createDeparture,
   updateDeparture,
   departuresForPricing,

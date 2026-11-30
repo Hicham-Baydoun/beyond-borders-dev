@@ -163,9 +163,10 @@ async function assertActiveDestination(destinationId) {
 async function getPackageForAdmin(id) {
   const p = await findPackageOrFail(id);
   const left = await bookings().placesLeft(p.departures.map((d) => d.id));
+  const withCost = (d) => ({ ...departureDto(d, left.get(d.id)), costPerPerson: d.costPerPerson === null ? null : d.costPerPerson.toFixed(2) });
   return {
     ...packageDto(p),
-    departures: p.departures.map((d) => departureDto(d, left.get(d.id))),
+    departures: p.departures.map(withCost),
     promotions: p.promotions.map(promotionDto),
   };
 }
@@ -204,8 +205,8 @@ async function createDeparture(packageId, data, actor) {
   if (p.status !== 'ACTIVE') throw conflict(MSG.archivedPackage);
   if (data.departureDate <= agencyToday()) throw fieldError('departureDate', MSG.future);
   const d = await repo.createDeparture(packageId, data);
-  changed(actor, 'departure', d.id, 'created', { packageId });
-  return departureDto(d, d.totalPlaces);
+  changed(actor, 'departure', d.id, 'created', { packageId, costPerPerson: d.costPerPerson === null ? null : d.costPerPerson.toFixed(2) });
+  return { ...departureDto(d, d.totalPlaces), costPerPerson: d.costPerPerson === null ? null : d.costPerPerson.toFixed(2) };
 }
 
 async function updateDeparture(id, data, actor) {
@@ -222,8 +223,8 @@ async function updateDeparture(id, data, actor) {
     throw conflict(`${taken} places are already held or booked on this departure, so it needs at least ${taken} places.`, { taken });
   }
   const d = await repo.updateDeparture(id, data);
-  changed(actor, 'departure', id, 'updated', { fields: Object.keys(data) });
-  return departureDto(d, d.totalPlaces - taken);
+  changed(actor, 'departure', id, 'updated', { fields: Object.keys(data), ...(data.costPerPerson !== undefined && { costPerPerson: data.costPerPerson }) });
+  return { ...departureDto(d, d.totalPlaces - taken), costPerPerson: d.costPerPerson === null ? null : d.costPerPerson.toFixed(2) };
 }
 
 // ---------- FR-CAT-05: cancel a departure ----------
@@ -320,6 +321,12 @@ async function getDeparture(id, db) {
   return { ...departureDto(d), package: packageDto(d.package) };
 }
 
+// BRN-03, for M10 profit reports: Map(departureId -> cost per traveler as a 2-decimal string, or null if missing).
+async function getDepartureCosts(ids) {
+  if (!ids.length) return new Map();
+  return new Map((await repo.findDepartureCosts(ids)).map((d) => [d.id, d.costPerPerson === null ? null : d.costPerPerson.toFixed(2)]));
+}
+
 // Map(id -> departure with package), for booking lists (one query for the whole page).
 async function getDepartures(ids) {
   if (!ids.length) return new Map();
@@ -330,6 +337,7 @@ async function getDepartures(ids) {
 const markDeparted = (today = agencyToday()) => repo.markDeparted(today);
 
 module.exports = {
+  getDepartureCosts,
   departureCancelPreview,
   cancelDeparture,
   getDepartures,

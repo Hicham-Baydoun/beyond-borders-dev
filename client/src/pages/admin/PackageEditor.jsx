@@ -41,12 +41,29 @@ function DetailsForm({ pkg, onSaved }) {
   );
 }
 
-function DepartureDialog({ pkgId, departure, onClose, onSaved }) {
+// BRN-03: what one traveler costs the agency (flights, hotel, transfers). Shown to staff only. The margin hint
+// warns before a departure is published at a loss.
+function CostField({ form, price }) {
+  const cost = form.watch('costPerPerson');
+  const margin = cost !== '' && !Number.isNaN(Number(cost)) ? Number(price) - Number(cost) : null;
+  return (
+    <FormInput
+      form={form}
+      name="costPerPerson"
+      label="Cost per traveler (USD)"
+      inputMode="decimal"
+      hint={margin === null ? 'Optional. Needed for the profit reports.' : margin < 0 ? `Loss of ${formatPrice(-margin)} per traveler at the normal price.` : `Margin of ${formatPrice(margin)} per traveler at the normal price (${formatPrice(price)}).`}
+    />
+  );
+}
+
+function DepartureDialog({ pkgId, price, departure, onClose, onSaved }) {
   const editing = Boolean(departure);
   const form = useApiForm(editing ? departureUpdateSchema : departureSchema, {
     departureDate: departure?.departureDate ?? '',
     returnDate: departure?.returnDate ?? '',
     totalPlaces: departure ? String(departure.totalPlaces) : '',
+    costPerPerson: departure?.costPerPerson ?? '',
   });
   const onSubmit = form.submit(async (values) => {
     const r = editing
@@ -71,6 +88,7 @@ function DepartureDialog({ pkgId, departure, onClose, onSaved }) {
           hint={editing ? `${departure.totalPlaces - departure.placesLeft} already held or booked.` : undefined}
           required
         />
+        <CostField form={form} price={price} />
         <DialogButtons form={form} onCancel={onClose} label={editing ? 'Save changes' : 'Add departure'} />
       </form>
     </Modal>
@@ -183,6 +201,7 @@ export default function PackageEditor() {
     { key: 'dates', header: 'Dates', render: (d) => <span className="font-medium text-primary-900">{formatRange(d.departureDate, d.returnDate)}</span> },
     { key: 'totalPlaces', header: 'Places', align: 'right', render: (d) => d.totalPlaces },
     { key: 'placesLeft', header: 'Left', align: 'right', render: (d) => (d.placesLeft === 0 ? <Badge tone="neutral">Full</Badge> : d.placesLeft) },
+    { key: 'cost', header: 'Cost / traveler', align: 'right', render: (d) => (d.costPerPerson === null ? <Badge tone="warning" icon="!">Cost missing</Badge> : formatPrice(d.costPerPerson)) },
     { key: 'status', header: 'Status', render: (d) => <Badge tone={d.status === 'OPEN' ? 'success' : 'neutral'}>{d.status === 'OPEN' ? 'Open' : d.status.toLowerCase()}</Badge> },
     {
       key: 'actions',
@@ -260,6 +279,7 @@ export default function PackageEditor() {
       {dialog?.kind === 'departure' && (
         <DepartureDialog
           pkgId={pkg.id}
+          price={pkg.pricePerPerson}
           departure={dialog.item}
           onClose={() => setDialog(null)}
           onSaved={() => {

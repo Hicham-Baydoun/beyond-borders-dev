@@ -243,6 +243,9 @@ model Departure {
   departureDate DateTime        @db.Date
   returnDate    DateTime        @db.Date
   totalPlaces   Int
+  // What the agency pays suppliers per traveler (flights, hotel, transfers). Staff only, never public (BRN-03).
+  // Null = not entered yet: reports flag it as "cost missing".
+  costPerPerson Decimal?        @db.Decimal(10, 2)
   status        DepartureStatus @default(OPEN)
   cancelReason  String?
 
