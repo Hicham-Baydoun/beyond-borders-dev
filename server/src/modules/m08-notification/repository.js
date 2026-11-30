@@ -33,4 +33,6 @@ const list = ({ status, take = 100 }) =>
     take,
   });
 
-module.exports = { create, findById, update, findDue, claim, list };
+const countFailed = () => prisma.emailMessage.count({ where: { status: 'FAILED' } });
+
+module.exports = { countFailed, create, findById, update, findDue, claim, list };

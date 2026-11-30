@@ -454,6 +454,27 @@ enum ExpenseCategory {
   OTHER
 }
 
+// ALERT-01 (KAN-101): payments and refunds an administrator must act on. Written by the M11 listener on
+// payment.late and refund.failed; "Mark as handled" records who and when. Never deleted.
+model AdminAlert {
+  id            Int       @id @default(autoincrement())
+  kind          String // WRONG_AMOUNT | PAID_LATE | REFUND_FAILED
+  bookingId     Int
+  reference     String
+  branchId      Int? // the booking's branch (null: online), for BRN-02 visibility
+  paymentId     Int? // the late payment, or the failed refund
+  amount        Decimal?  @db.Decimal(10, 2)
+  message       String
+  createdAt     DateTime  @default(now())
+  handledAt     DateTime?
+  handledById   Int?
+  handledByName String?
+
+  @@index([handledAt, createdAt])
+  @@index([kind, paymentId])
+  @@map("admin_alert")
+}
+
 model BranchExpense {
   id          Int             @id @default(autoincrement())
   branchId    Int

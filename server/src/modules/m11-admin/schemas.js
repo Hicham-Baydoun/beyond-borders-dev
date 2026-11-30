@@ -31,7 +31,11 @@ const auditQuery = z
   })
   .refine((v) => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be after the start date.' });
 
+// ALERT-01: which alerts to list.
+const alertQuery = z.object({ status: z.enum(['open', 'handled', 'all']).optional() });
+
 module.exports = {
+  alertQuery,
   auditQuery,
   maintenanceCreate,
   maintenanceActual,

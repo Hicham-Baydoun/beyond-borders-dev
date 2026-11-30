@@ -20,6 +20,8 @@ router.post('/payments/office', staff, validate({ body: officePaymentSchema }), 
 
 // FR-PAY-06: the agents' refund to-do list, and recording a cash or transfer refund as paid.
 router.get('/payments/refunds', staff, validate({ query: z.object({ status: z.enum(['PENDING', 'COMPLETED']).optional(), branchId: z.union([z.literal('online'), z.coerce.number().int().positive()]).optional() }) }), controller.listRefunds);
+// KAN-101: administrators send a failed card refund again (the same refund, never a second one).
+router.post('/payments/refunds/:id/retry', requireRole(Roles.ADMINISTRATOR), validate.id, controller.retryRefund);
 router.post('/payments/refunds/:id/complete', staff, validate.id, validate({ body: refundCompleteSchema }), controller.completeRefund);
 
 module.exports = router;

@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { StaffIcon } from '../../components/StaffLayout.jsx';
 import { roleAllows } from '@bb/shared';
 import Overview from './Overview.jsx';
+import { NeedsAttention } from '../admin/Alerts.jsx';
 
 const greeting = (h) => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -25,6 +26,8 @@ export default function Dashboard() {
         </h1>
         <p className="mt-3 text-primary-600">You are signed in as {roleLabel[user.role].toLowerCase()}. Here is everything you can open.</p>
       </header>
+
+      {roleAllows(user.role, ['ADMINISTRATOR']) && <NeedsAttention />}
 
       {roleAllows(user.role, ['ADMINISTRATOR']) && <Overview branchName={user.branchName} />}
 
