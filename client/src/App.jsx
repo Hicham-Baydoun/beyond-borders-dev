@@ -33,9 +33,11 @@ import Bookings from './pages/agent/Bookings.jsx';
 import NewBooking from './pages/agent/NewBooking.jsx';
 import StaffBooking from './pages/agent/StaffBooking.jsx';
 import Payments from './pages/agent/Payments.jsx';
+import AuditLog from './pages/admin/AuditLog.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
+  '/admin/audit': <AuditLog />,
   '/agent/customers': <Customers />,
   '/agent/bookings': <Bookings />,
   '/agent/bookings/new': <NewBooking />,

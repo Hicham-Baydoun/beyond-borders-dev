@@ -16,7 +16,22 @@ const maintenanceCreate = z.object({
 
 const maintenanceActual = z.object({ actualStart: isoDate('actual start time'), actualEnd: isoDate('actual end time') });
 
+// FR-ADM-02 filters. Dates are agency calendar days, both ends included.
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-03-01.');
+const auditQuery = z
+  .object({
+    actor: z.string().trim().max(120).optional(),
+    action: z.string().trim().max(60).optional(),
+    entity: z.string().trim().max(30).optional(),
+    entityId: z.string().trim().max(40).optional(),
+    from: day.optional(),
+    to: day.optional(),
+    page: z.coerce.number().int().min(1).max(100000).default(1),
+  })
+  .refine((v) => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be after the start date.' });
+
 module.exports = {
+  auditQuery,
   maintenanceCreate,
   maintenanceActual,
 };

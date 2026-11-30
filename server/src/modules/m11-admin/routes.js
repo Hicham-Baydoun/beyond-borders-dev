@@ -1,5 +1,6 @@
 // M11 Administration and Audit routes. Mounted under /api/v1.
-// Resources: /admin (audit log and cancellation policy come with FR-ADM-01, -02 and -04), /maintenance
+// Resources: /admin/audit (FR-ADM-02, read only), /admin/maintenance and /maintenance (NFR-AVA-01).
+// The cancellation policy editor comes with FR-ADM-04.
 const express = require('express');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
@@ -9,6 +10,10 @@ const controller = require('./controller');
 const router = express.Router();
 const admin = requireRole(Roles.ADMINISTRATOR);
 const idParam = validate.id;
+
+// FR-ADM-02: administrators search the audit log. No route changes it; writes answer 405.
+router.get('/admin/audit', admin, validate({ query: schemas.auditQuery }), controller.listAudit);
+router.all(['/admin/audit', '/admin/audit/:id'], admin, controller.auditReadOnly);
 
 // NFR-AVA-01 planned maintenance. The upcoming list is public: the site banner shows it to everyone.
 router.get('/maintenance/upcoming', publicRoute, controller.upcomingMaintenance);

@@ -535,7 +535,14 @@ async function customersByIds(ids) {
   return new Map((await repo.findCustomersByIds(ids)).map((c) => [c.id, customerDto(c)]));
 }
 
+// The full name of an account, for the audit log (FR-ADM-01). kind: 'STAFF' | 'CUSTOMER'. Null if it is gone.
+async function accountName(kind, id) {
+  const account = kind === 'STAFF' ? await repo.findStaffById(id) : await repo.findCustomerById(id);
+  return account?.fullName ?? null;
+}
+
 module.exports = {
+  accountName,
   createCustomerByStaff,
   getCustomer,
   updateCustomer,

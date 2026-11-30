@@ -1,6 +1,6 @@
 // M11 Administration and Audit: business rules. Other modules call these functions, never the repository.
 const clock = require('../../lib/clock');
-const { localTime } = require('../../lib/agencyTime');
+const { localTime, agencyDayStart, addDays } = require('../../lib/agencyTime');
 const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, conflict, notFound } = require('../../lib/errors');
 const repo = require('./repository');
@@ -98,7 +98,28 @@ async function rulesFor(bookingCreatedAt) {
   return rules.map(({ minDaysBefore, maxDaysBefore, refundPercent }) => ({ minDaysBefore, maxDaysBefore, refundPercent }));
 }
 
+// ---------- Audit log viewer (FR-ADM-02) ----------
+// Read only: there is no route that changes or deletes an entry, and the database refuses it too.
+
+const AUDIT_PAGE_SIZE = 50;
+
+// filter: { actor, action, entity, entityId, from, to ('YYYY-MM-DD', agency days, both inclusive), page }.
+async function listAudit({ page = 1, from, to, ...filter } = {}) {
+  const { total, rows } = await repo.listAudit(
+    { ...filter, from: from ? agencyDayStart(from) : undefined, to: to ? agencyDayStart(addDays(to, 1)) : undefined },
+    { page, pageSize: AUDIT_PAGE_SIZE },
+  );
+  return {
+    entries: rows.map((r) => ({ ...r, id: String(r.id) })), // BigInt ids travel as strings
+    page,
+    pageSize: AUDIT_PAGE_SIZE,
+    total,
+    pages: Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE)),
+  };
+}
+
 module.exports = {
+  listAudit,
   rulesFor,
   DEFAULT_RULES,
   scheduleMaintenance,

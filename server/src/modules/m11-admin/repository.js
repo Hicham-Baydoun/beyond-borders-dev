@@ -41,4 +41,30 @@ async function findRulesAt(at) {
   return prisma.cancellationRule.findMany({ where: { validFrom: latest.validFrom }, orderBy: { minDaysBefore: 'desc' } });
 }
 
-module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt };
+// ---------- Audit log (FR-ADM-01, FR-ADM-02) ----------
+// Insert and read only. The database refuses UPDATE, DELETE and TRUNCATE on this table (migration
+// 20261130150000), so there is deliberately no update or delete function here.
+
+const createAuditEntry = (data) => prisma.auditLogEntry.create({ data });
+
+// filter: { actor, action, entity, entityId, from, to } (from/to: Date, to exclusive). Newest first.
+function auditWhere({ actor, action, entity, entityId, from, to }) {
+  return {
+    ...(actor && { actorName: { contains: actor, mode: 'insensitive' } }),
+    ...(action && { action: { startsWith: action } }),
+    ...(entity && { entity }),
+    ...(entityId && { entityId: { equals: entityId, mode: 'insensitive' } }),
+    ...((from || to) && { createdAt: { ...(from && { gte: from }), ...(to && { lt: to }) } }),
+  };
+}
+
+async function listAudit(filter, { page, pageSize }) {
+  const where = auditWhere(filter);
+  const [total, rows] = await Promise.all([
+    prisma.auditLogEntry.count({ where }),
+    prisma.auditLogEntry.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
+  ]);
+  return { total, rows };
+}
+
+module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt, createAuditEntry, listAudit };

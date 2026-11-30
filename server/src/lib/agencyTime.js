@@ -24,4 +24,15 @@ function localTime(date, timeZone = env.TIME_ZONE) {
 // Today at the agency, as 'YYYY-MM-DD', from the staging clock.
 const agencyToday = () => localTime(clock.now()).date;
 
-module.exports = { localTime, agencyToday };
+// The instant an agency calendar day starts (00:00 in env.TIME_ZONE), for "from"/"to" date filters.
+function agencyDayStart(iso, timeZone = env.TIME_ZONE) {
+  const guess = new Date(`${iso}T00:00:00Z`);
+  const local = localTime(guess, timeZone);
+  const offsetMs = Date.parse(`${local.date}T00:00:00Z`) + local.minutes * 60_000 - guess.getTime();
+  return new Date(guess.getTime() - offsetMs);
+}
+
+// 'YYYY-MM-DD' plus n calendar days.
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+module.exports = { localTime, agencyToday, agencyDayStart, addDays };
