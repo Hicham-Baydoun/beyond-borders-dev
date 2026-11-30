@@ -54,6 +54,9 @@ jobs:
       # NFR-MNT-01 (KAN-80): twelve modules, each with its required files and a README purpose.
       - name: Module structure
         run: npm run check:modules
+      # Configuration safety (docs/operations/checks.md). The database checks need real data, so they run by hand.
+      - name: Safety checks
+        run: npm run check:safety
       - name: Tests
         run: npm test -w server
 

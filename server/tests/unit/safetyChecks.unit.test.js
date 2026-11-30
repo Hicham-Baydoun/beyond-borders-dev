@@ -1,0 +1,87 @@
+// Safety checks on the configuration (lib/checks/safety.js). No database.
+const crypto = require('crypto');
+const { runSafetyChecks } = require('../../src/lib/checks/safety');
+
+const randomHex = () => crypto.randomBytes(32).toString('hex');
+const randomSecret = () => crypto.randomBytes(32).toString('base64url');
+
+// A production configuration that passes every check.
+const goodProd = () => ({
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgresql://app:pw@ep-cool-name.eu-west-2.aws.neon.tech/neondb?sslmode=require',
+  SESSION_SECRET: randomSecret(),
+  ENCRYPTION_KEY: randomHex(),
+  CLIENT_URL: 'https://bbtravel.example',
+  SMTP_HOST: 'smtp.example.com',
+  ALLOW_CLOCK_CONTROL: 'false',
+  STRIPE_SECRET_KEY: 'sk_live_abc',
+  STRIPE_WEBHOOK_SECRET: 'whsec_abc',
+});
+
+const failed = (vars) => runSafetyChecks(vars).filter((r) => !r.ok).map((r) => `${r.level}:${r.id}`);
+
+test('a good production configuration passes everything', () => {
+  expect(failed(goodProd())).toEqual([]);
+});
+
+test('the development defaults pass, with only the placeholder-key warning', () => {
+  expect(failed({ DATABASE_URL: 'postgresql://bbtms:bbtms@localhost:5432/bbtms', SESSION_SECRET: 'x'.repeat(40), ENCRYPTION_KEY: '0'.repeat(64) })).toEqual([
+    'warning:encryption-key',
+  ]);
+});
+
+test('invalid settings are all listed by name, values are never shown', () => {
+  const secret = 'short';
+  const results = runSafetyChecks({ ...goodProd(), SESSION_SECRET: secret, ENCRYPTION_KEY: 'xyz', PORT: '0' });
+  expect(results).toHaveLength(1);
+  expect(results[0]).toMatchObject({ id: 'env-valid', level: 'error', ok: false });
+  for (const name of ['SESSION_SECRET', 'ENCRYPTION_KEY', 'PORT']) expect(results[0].hint).toContain(name);
+  expect(results[0].hint).not.toContain(`${secret} `);
+});
+
+test('a missing DATABASE_URL is reported', () => {
+  const vars = goodProd();
+  delete vars.DATABASE_URL;
+  expect(failed(vars)).toEqual(['error:env-valid']);
+});
+
+test('Stripe: one key without the other is an error, in any environment', () => {
+  expect(failed({ ...goodProd(), STRIPE_WEBHOOK_SECRET: '' })).toContain('error:stripe-pair');
+  expect(failed({ ...goodProd(), STRIPE_SECRET_KEY: '' })).toContain('error:stripe-pair');
+  const dev = { DATABASE_URL: 'postgresql://localhost/x', SESSION_SECRET: randomSecret(), ENCRYPTION_KEY: randomHex(), STRIPE_SECRET_KEY: 'sk_test_1' };
+  expect(failed(dev)).toEqual(['error:stripe-pair']);
+});
+
+test('Stripe: a test key in production or a live key outside it is a warning', () => {
+  expect(failed({ ...goodProd(), STRIPE_SECRET_KEY: 'sk_test_abc' })).toEqual(['warning:stripe-mode']);
+  const dev = { DATABASE_URL: 'postgresql://localhost/x', SESSION_SECRET: randomSecret(), ENCRYPTION_KEY: randomHex(), STRIPE_SECRET_KEY: 'sk_live_1', STRIPE_WEBHOOK_SECRET: 'whsec_1' };
+  expect(failed(dev)).toEqual(['warning:stripe-mode']);
+});
+
+test('production: clock control, placeholder secrets, plain HTTP and an unencrypted database are errors', () => {
+  expect(failed({ ...goodProd(), ALLOW_CLOCK_CONTROL: 'true' })).toEqual(['error:clock-control']);
+  expect(failed({ ...goodProd(), SESSION_SECRET: 'ci-only-session-secret-not-used-anywhere-else' })).toEqual(['error:session-secret']);
+  expect(failed({ ...goodProd(), SESSION_SECRET: 'a'.repeat(40) })).toEqual(['error:session-secret']);
+  expect(failed({ ...goodProd(), CLIENT_URL: 'http://bbtravel.example' })).toEqual(['error:client-https']);
+  expect(failed({ ...goodProd(), DATABASE_URL: 'postgresql://app:pw@db.example.com/neondb' })).toEqual(['error:database-ssl']);
+  expect(failed({ ...goodProd(), DATABASE_URL: 'postgresql://app:pw@db.example.com/neondb?sslmode=disable' })).toEqual(['error:database-ssl']);
+  expect(failed({ ...goodProd(), ENCRYPTION_KEY: '0'.repeat(64) })).toEqual(['error:encryption-key']);
+});
+
+test('production: a local database, localhost mail and no Stripe are warnings', () => {
+  expect(failed({ ...goodProd(), DATABASE_URL: 'postgresql://app:pw@localhost:5432/bbtms' })).toEqual(['warning:database-remote']);
+  expect(failed({ ...goodProd(), SMTP_HOST: 'localhost' })).toEqual(['warning:smtp']);
+  expect(failed({ ...goodProd(), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' })).toEqual(['warning:stripe-on']);
+});
+
+test('an unknown time zone is an error', () => {
+  expect(failed({ ...goodProd(), TIME_ZONE: 'Asia/Atlantis' })).toEqual(['error:time-zone']);
+  expect(failed({ ...goodProd(), TIME_ZONE: 'Europe/Paris' })).toEqual([]);
+});
+
+test('every failed check says what to do; passed checks carry no hint', () => {
+  for (const r of runSafetyChecks({ ...goodProd(), CLIENT_URL: 'http://x', SMTP_HOST: 'localhost' })) {
+    if (r.ok) expect(r.hint).toBeNull();
+    else expect(r.hint.length).toBeGreaterThan(20);
+  }
+});
