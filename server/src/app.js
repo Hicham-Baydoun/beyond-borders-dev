@@ -10,7 +10,7 @@ const env = require('./config/env');
 const prisma = require('./lib/prisma');
 const clock = require('./lib/clock');
 const sessionMiddleware = require('./middleware/session');
-const { csrfProtection } = require('./middleware/csrfProtection');
+const csrfProtection = require('./middleware/csrfProtection');
 const { sessionGuard } = require('./middleware/sessionGuard');
 const { httpsOnly } = require('./middleware/httpsOnly');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
@@ -51,7 +51,7 @@ function createApp() {
 
   app.use(sessionMiddleware);
   // Requests that change something must come from this site (middleware/csrfProtection.js).
-  app.use('/api', csrfProtection);
+  app.use('/api', csrfProtection());
   // Idle timeout, deactivation, password-reset logout and live roles (NFR-SEC-04, FR-ACC-05, FR-ACC-06).
   // API requests only: the React app's static files never need the account.
   app.use('/api', sessionGuard);

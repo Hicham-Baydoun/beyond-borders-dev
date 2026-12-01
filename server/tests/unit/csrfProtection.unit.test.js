@@ -1,6 +1,6 @@
 // CSRF protection (middleware/csrfProtection.js): a request that changes something must come from this site.
 const request = require('supertest');
-const { csrfProtection } = require('../../src/middleware/csrfProtection');
+const csrfProtection = require('../../src/middleware/csrfProtection')();
 
 // 'pass' when the request goes on to the route, otherwise the status it was refused with.
 function check(method, headers) {
