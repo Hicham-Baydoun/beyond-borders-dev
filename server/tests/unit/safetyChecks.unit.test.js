@@ -97,6 +97,27 @@ test('production: the example .test sender is a warning (providers only send fro
   expect(failed(vars)).toEqual(['warning:mail-from']);
 });
 
+test('Gmail relay: the link and the secret go together, in any environment', () => {
+  expect(failed({ ...goodProd(), MAIL_RELAY_URL: 'https://script.google.com/macros/s/abc/exec' })).toEqual(['error:mail-relay-pair']);
+  expect(failed({ ...goodProd(), MAIL_RELAY_SECRET: randomSecret() })).toEqual(['error:mail-relay-pair']);
+  expect(failed({ ...goodProd(), MAIL_RELAY_URL: 'http://script.google.com/macros/s/abc/exec', MAIL_RELAY_SECRET: randomSecret() })).toEqual([
+    'error:env-valid',
+  ]);
+});
+
+test('production: the Gmail relay counts as an email account, and its sender address is not checked', () => {
+  const vars = {
+    ...goodProd(),
+    SMTP_HOST: 'localhost',
+    MAIL_FROM: 'Beyond Borders <no-reply@bbtravel.test>',
+    MAIL_RELAY_URL: 'https://script.google.com/macros/s/abc/exec',
+    MAIL_RELAY_SECRET: randomSecret(),
+  };
+  delete vars.SMTP_USER;
+  delete vars.SMTP_PASS;
+  expect(failed(vars)).toEqual([]);
+});
+
 test('an unknown time zone is an error', () => {
   expect(failed({ ...goodProd(), TIME_ZONE: 'Asia/Atlantis' })).toEqual(['error:time-zone']);
   expect(failed({ ...goodProd(), TIME_ZONE: 'Europe/Paris' })).toEqual([]);

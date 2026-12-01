@@ -24,6 +24,10 @@ const envSchema = z.object({
   SMTP_USER: blankIsUnset(z.string().optional()),
   SMTP_PASS: blankIsUnset(z.string().optional()),
   MAIL_FROM: z.string().default('Beyond Borders <no-reply@bbtravel.test>'),
+  // The Gmail relay (docs/operations/email.md): a Google Apps Script web app that sends from the agency's Gmail over
+  // HTTPS, for Render's free plan, which blocks the mail ports. Used instead of SMTP when set.
+  MAIL_RELAY_URL: blankIsUnset(z.string().url().startsWith('https://', 'must start with https://').optional()),
+  MAIL_RELAY_SECRET: blankIsUnset(z.string().min(16, 'must be at least 16 characters').optional()),
   CLIENT_URL: z.string().default('http://localhost:5173'),
   // The agency's local time, for rules like 'maintenance only between 00:00 and 06:00' (NFR-AVA-01).
   TIME_ZONE: z.string().default(AGENCY_TIME_ZONE),
