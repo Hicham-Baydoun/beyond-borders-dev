@@ -45,8 +45,10 @@ const list = ({ status, take = 100 }) =>
 
 const countFailed = () => prisma.emailMessage.count({ where: { status: 'FAILED' } });
 
+// One send of the day's MAIL_DAILY_LIMIT; null when the day is used up. The day's row is created with ON CONFLICT:
+// Prisma's upsert reads then inserts, so two emails starting the day together both inserted and one failed (P2002).
 async function reserve(day, limit) {
-  await prisma.mailBudget.upsert({ where: { day }, create: { day }, update: {} });
+  await prisma.$executeRaw`INSERT INTO mail_budget (day, reserved) VALUES (${day}, 0) ON CONFLICT (day) DO NOTHING`;
   const rows = await prisma.$queryRaw`UPDATE mail_budget SET reserved = reserved + 1 WHERE day = ${day}
     AND reserved < ${limit} RETURNING reserved`;
   return rows[0]?.reserved ?? null;
