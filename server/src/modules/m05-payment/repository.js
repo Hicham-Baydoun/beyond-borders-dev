@@ -55,4 +55,12 @@ const listRefunds = ({ status, branch }) =>
     take: 200,
   });
 
-module.exports = { findByGatewayTxn, findById, create, update, listForBooking, totals, totalsByBooking, latestPayment, completePendingRefund, countPendingRefunds, listRefunds };
+// KAN-101: one retry at a time. A failed card refund has no gateway id; the retry marks it before calling the
+// gateway, so two administrators clicking at once never send two refunds.
+async function claimRefundRetry(id, marker) {
+  const { count } = await prisma.payment.updateMany({ where: { id, type: 'REFUND', method: 'CARD', refundStatus: 'PENDING', gatewayTxnId: null }, data: { gatewayTxnId: marker } });
+  return count === 1;
+}
+const findManyByIds = (ids) => prisma.payment.findMany({ where: { id: { in: ids } } });
+
+module.exports = { claimRefundRetry, findManyByIds, findByGatewayTxn, findById, create, update, listForBooking, totals, totalsByBooking, latestPayment, completePendingRefund, countPendingRefunds, listRefunds };

@@ -1,8 +1,20 @@
 // M11 Administration and Audit: turns HTTP requests into service calls.
 const { handle, actor } = require('../../lib/http');
 const service = require('./service');
+const alerts = require('./alerts');
 
 module.exports = {
+  // ---------- Alerts (ALERT-01, KAN-101) ----------
+  listAlerts: handle(async (req, res) => {
+    res.json({ alerts: await alerts.listAlerts(actor(req), req.query) });
+  }),
+  alertSummary: handle(async (req, res) => {
+    res.json(await alerts.summary(actor(req)));
+  }),
+  handleAlert: handle(async (req, res) => {
+    res.json({ alert: await alerts.markHandled(req.params.id, actor(req)), message: 'Marked as handled.' });
+  }),
+
   // ---------- Branch expenses (BRN-05) ----------
   listExpenses: handle(async (req, res) => {
     res.json({ expenses: await service.listExpenses(actor(req), req.query) });

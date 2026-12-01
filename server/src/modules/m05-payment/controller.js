@@ -3,6 +3,12 @@ const { handle, actor } = require('../../lib/http');
 const service = require('./service');
 
 module.exports = {
+  // KAN-101: send a failed card refund again.
+  retryRefund: handle(async (req, res) => {
+    const refund = await service.retryCardRefund(req.params.id, actor(req));
+    const message = refund.refundStatus === 'COMPLETED' ? 'The refund went through.' : refund.transactionId ? 'The refund was sent; the payment provider will confirm it.' : 'The refund failed again. Check the card with the customer.';
+    res.json({ refund, message });
+  }),
   checkout: handle(async (req, res) => {
     res.json(await service.startCheckout(req.user, req.body.reference));
   }),

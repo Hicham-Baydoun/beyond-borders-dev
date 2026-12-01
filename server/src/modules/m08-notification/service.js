@@ -157,4 +157,6 @@ async function sendDepartureReminders() {
   return { queued };
 }
 
-module.exports = { queue, sendDue, listEmails, resend, sendDepartureReminders, listen, handlers, RETRY_MINUTES, RETRY_HOURS };
+const countFailed = () => repo.countFailed();
+
+module.exports = { countFailed, queue, sendDue, listEmails, resend, sendDepartureReminders, listen, handlers, RETRY_MINUTES, RETRY_HOURS };

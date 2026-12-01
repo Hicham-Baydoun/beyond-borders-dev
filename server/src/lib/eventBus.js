@@ -44,6 +44,8 @@ const Events = Object.freeze({
   PAYMENT_LATE: 'payment.late',
   REFUND_COMPLETED: 'refund.completed',
   REFUND_FAILED: 'refund.failed',
+  REFUND_RETRIED: 'refund.retried',
+  ALERT_HANDLED: 'alert.handled',
   DOCUMENT_ATTACHED: 'document.attached',
   REVIEW_ADDED: 'review.added',
   REVIEW_HIDDEN: 'review.hidden',

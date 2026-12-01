@@ -518,6 +518,12 @@ async function documentData(bookingId) {
 // FR-NOT-04: confirmed bookings leaving on this agency day.
 const confirmedDepartingOn = (date) => repo.listConfirmedDepartingOn(date);
 
+// ---------- For M11 (alerts, KAN-101) ----------
+async function alertContext(id) {
+  const b = await repo.findById(id);
+  return b ? { id: b.id, reference: b.reference, branchId: b.branchId ?? null } : null;
+}
+
 // ---------- For M9 (reviews) ----------
 
 // The customer's own booking (others 404), with what a review needs.
@@ -577,6 +583,7 @@ module.exports = {
   documentData,
   confirmedDepartingOn,
   findForReview,
+  alertContext,
   bookingIdsForPackage,
   reviewContextOf,
   HOLD_MINUTES,

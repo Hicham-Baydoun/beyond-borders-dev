@@ -39,6 +39,7 @@ const administration = {
     { to: '/admin/maintenance', label: 'Maintenance', icon: 'moon', ticket: 'NFR-AVA-01 (KAN-72)', built: true },
     { to: '/admin/expenses', label: 'Expenses', icon: 'tag', ticket: 'BRN-05 (KAN-98)', built: true },
     { to: '/admin/cancellation-policy', label: 'Cancellation rules', icon: 'scale', ticket: 'FR-ADM-04 (KAN-67)', built: true },
+    { to: '/admin/alerts', label: 'Alerts', icon: 'card', ticket: 'ALERT-01 (KAN-101)', built: true },
     { to: '/admin/reviews', label: 'Reviews', icon: 'star', ticket: 'FR-REV-02 (KAN-61)', built: true },
     { to: '/admin/reports', label: 'Reports', icon: 'chart', ticket: 'M10 Reports (KAN-15)', built: true },
     { to: '/admin/audit', label: 'Audit log', icon: 'list', ticket: 'FR-ADM-02 (KAN-66)', built: true },

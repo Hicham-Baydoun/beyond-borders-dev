@@ -23,6 +23,11 @@ router.post('/admin/expenses', admin, validate({ body: expenseSchema }), control
 router.patch('/admin/expenses/:id', admin, idParam, validate({ body: expenseUpdateSchema }), controller.updateExpense);
 router.delete('/admin/expenses/:id', admin, idParam, controller.deleteExpense);
 
+// ALERT-01 (KAN-101): payments and refunds to act on. Agents: 403.
+router.get('/admin/alerts', admin, validate({ query: schemas.alertQuery }), controller.listAlerts);
+router.get('/admin/alerts/summary', admin, controller.alertSummary);
+router.post('/admin/alerts/:id/handled', admin, idParam, controller.handleAlert);
+
 // FR-ADM-02: administrators search the audit log. No route changes it; writes answer 405.
 router.get('/admin/audit', admin, validate({ query: schemas.auditQuery }), controller.listAudit);
 router.all(['/admin/audit', '/admin/audit/:id'], admin, controller.auditReadOnly);

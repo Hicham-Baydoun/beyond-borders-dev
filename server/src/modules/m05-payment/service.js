@@ -34,6 +34,8 @@ const MSG = {
   refundNotFound: 'We could not find this refund. Refresh the list and try again.',
   refundDone: 'This refund is already completed.',
   cardRefund: 'Card refunds are completed by the payment provider. Nothing to record here.',
+  notCard: 'Only card refunds are sent again; cash and bank-transfer refunds are recorded by an agent.',
+  inProgress: 'The payment provider is still processing this refund. Wait for its answer before trying again.',
 };
 
 const paymentDto = (p) => ({
@@ -184,27 +186,26 @@ async function recordCardPayment({ reference, paymentIntentId, amountCents, curr
   return outcome.result;
 }
 
-// A payment that can't confirm its booking is refunded in full, and the admin is told (PAYMENT_LATE).
+// Returning a payment that could not confirm its booking. Such a refund never changes the booking's status (a
+// cancelled booking that receives a stray payment stays CANCELLED), wherever it completes.
+const AUTOMATIC = 'Automatic refund';
+const isAutomatic = (refund) => refund.reason?.startsWith(AUTOMATIC) ?? false;
+
+// A payment that can't confirm its booking is refunded in full, and the admin is told (PAYMENT_LATE, KAN-101 alert).
+// The refund row is saved first, so a failed gateway call leaves a PENDING refund an administrator can retry.
 async function refundLatePayment({ booking, payment, reason }, amountCents, currency) {
-  emit(Events.PAYMENT_LATE, { bookingId: booking.id, reference: booking.reference, paymentId: payment.id, reason });
-  try {
-    const r = await gateway.refund(payment.gatewayTxnId, amountCents);
-    const refund = await repo.create({
-      bookingId: booking.id,
-      type: 'REFUND',
-      method: 'CARD',
-      amount: dollars(amountCents),
-      currency: currency.toUpperCase(),
-      gatewayTxnId: r.id,
-      refundStatus: r.status === 'succeeded' ? 'COMPLETED' : 'PENDING',
-      reason: reason === 'WRONG_AMOUNT' ? 'Automatic refund: amount did not match the booking total' : 'Automatic refund: paid after the booking stopped waiting for payment',
-      paidOn: clock.now(),
-    });
-    if (refund.refundStatus === 'COMPLETED') emit(Events.REFUND_COMPLETED, { bookingId: booking.id, paymentId: refund.id, automatic: true });
-  } catch (err) {
-    console.error(`Automatic refund failed for booking ${booking.reference}:`, err.message);
-    emit(Events.REFUND_FAILED, { bookingId: booking.id, reference: booking.reference, paymentId: payment.id });
-  }
+  emit(Events.PAYMENT_LATE, { bookingId: booking.id, reference: booking.reference, paymentId: payment.id, reason, amount: dollars(amountCents), expected: booking.totalPrice.toFixed(2) });
+  const refund = await repo.create({
+    bookingId: booking.id,
+    type: 'REFUND',
+    method: 'CARD',
+    amount: dollars(amountCents),
+    currency: currency.toUpperCase(),
+    refundStatus: 'PENDING',
+    reason: `${AUTOMATIC}: ${reason === 'WRONG_AMOUNT' ? 'amount did not match the booking total' : 'paid after the booking stopped waiting for payment'}`,
+    paidOn: clock.now(),
+  });
+  await sendCardRefund(refund, payment.gatewayTxnId, booking.reference);
 }
 
 // ---------- FR-PAY-06: refunds ----------
@@ -231,19 +232,51 @@ async function startRefund({ booking, amount, reason, actor }) {
   emit(Events.REFUND_STARTED, { actor, bookingId: booking.id, reference: booking.reference, paymentId: refund.id, method: refund.method, amount });
   if (original.method !== 'CARD') return paymentDto(refund);
 
-  try {
-    const r = await gateway.refund(original.gatewayTxnId, cents(amount));
-    refund = await repo.update(refund.id, { gatewayTxnId: r.id });
-    if (r.status === 'succeeded') await completeRefund(refund, {}, SYSTEM);
-    else if (r.status === 'failed' || r.status === 'canceled') refundFailed(refund, booking.reference);
-  } catch (err) {
-    console.error(`Card refund failed for booking ${booking.reference}:`, err.message);
-    refundFailed(refund, booking.reference);
-  }
+  await sendCardRefund(refund, original.gatewayTxnId, booking.reference);
   return paymentDto(await repo.findById(refund.id));
 }
 
-const refundFailed = (refund, reference) => emit(Events.REFUND_FAILED, { bookingId: refund.bookingId, reference, paymentId: refund.id });
+// Sends a PENDING card refund to the gateway. Success: the refund completes (now, or when Stripe's webhook says so).
+// Failure: it stays PENDING with no gateway id, which is what makes it retryable (KAN-101); never a second row.
+async function sendCardRefund(refund, paymentIntentId, reference) {
+  let r;
+  try {
+    r = await gateway.refund(paymentIntentId, cents(refund.amount));
+  } catch (err) {
+    console.error(`Card refund failed for booking ${reference}:`, err.message);
+    return refundFailed(refund, reference);
+  }
+  if (r.status === 'failed' || r.status === 'canceled') return refundFailed(refund, reference, r.id);
+  const saved = await repo.update(refund.id, { gatewayTxnId: r.id });
+  if (r.status === 'succeeded') await completeRefund(saved, {}, SYSTEM);
+}
+
+async function refundFailed(refund, reference, gatewayRefundId = null) {
+  if (refund.gatewayTxnId !== null || gatewayRefundId) await repo.update(refund.id, { gatewayTxnId: null });
+  emit(Events.REFUND_FAILED, { bookingId: refund.bookingId, reference, paymentId: refund.id, amount: Number(refund.amount).toFixed(2), gatewayRefundId });
+}
+
+// KAN-101: an administrator sends a failed card refund again, after the customer fixed their card.
+async function retryCardRefund(id, staff) {
+  const refund = await repo.findById(id);
+  if (!refund || refund.type !== 'REFUND') throw notFound(MSG.refundNotFound);
+  if (refund.refundStatus === 'COMPLETED') throw conflict(MSG.refundDone);
+  if (refund.method !== 'CARD') throw conflict(MSG.notCard);
+  await bookings.assertStaffMayChangeById(refund.bookingId, staff); // BRN-02
+  if (!(await repo.claimRefundRetry(id, `retry_${id}_${clock.now().getTime()}`))) throw conflict(MSG.inProgress);
+  const [original, summary] = await Promise.all([repo.latestPayment(refund.bookingId), bookings.summariesByIds([refund.bookingId])]);
+  const reference = summary.get(refund.bookingId)?.reference ?? null;
+  emit(Events.REFUND_RETRIED, { actor: staff, bookingId: refund.bookingId, reference, paymentId: id });
+  await sendCardRefund({ ...refund, gatewayTxnId: 'claimed' }, original.gatewayTxnId, reference);
+  return paymentDto(await repo.findById(id));
+}
+
+// KAN-101: which of these refunds an administrator can retry now (PENDING card refunds whose last try failed).
+async function retryableRefunds(ids) {
+  if (!ids.length) return new Set();
+  const rows = await repo.findManyByIds(ids);
+  return new Set(rows.filter((p) => p.type === 'REFUND' && p.method === 'CARD' && p.refundStatus === 'PENDING' && !p.gatewayTxnId).map((p) => p.id));
+}
 
 // Marks a pending refund COMPLETED and, if it was the last one, the cancelled booking REFUNDED; one transaction.
 // Returns false when it was already completed (a repeated webhook, or two agents at once).
@@ -251,7 +284,7 @@ async function completeRefund(refund, data, actor) {
   const outcome = await bookings.withLockedBookingById(refund.bookingId, async (tx, booking) => {
     if (!(await repo.completePendingRefund(refund.id, data, tx))) return { done: false };
     const stillPending = await repo.countPendingRefunds(booking.id, tx);
-    const changes = booking.status === 'CANCELLED' && stillPending === 0 ? [await bookings.changeStatus(tx, booking, 'REFUNDED')] : [];
+    const changes = booking.status === 'CANCELLED' && stillPending === 0 && !isAutomatic(refund) ? [await bookings.changeStatus(tx, booking, 'REFUNDED')] : [];
     return { done: true, booking, changes };
   });
   if (!outcome.done) return false;
@@ -266,7 +299,8 @@ async function handleRefundUpdate(stripeRefund) {
   if (!row || row.type !== 'REFUND') return 'ignored';
   if (stripeRefund.status === 'succeeded') return (await completeRefund(row, {}, SYSTEM)) ? 'refund_completed' : 'duplicate';
   if (stripeRefund.status === 'failed' || stripeRefund.status === 'canceled') {
-    refundFailed(row, stripeRefund.metadata?.bookingReference ?? null);
+    if (row.refundStatus !== 'PENDING') return 'ignored';
+    await refundFailed(row, stripeRefund.metadata?.bookingReference ?? null, stripeRefund.id);
     return 'refund_failed';
   }
   return 'ignored';
@@ -298,6 +332,8 @@ async function listRefunds(user, { status, branchId } = {}) {
 }
 
 module.exports = {
+  retryCardRefund,
+  retryableRefunds,
   startCheckout,
   handleWebhook,
   recordOfficePayment,
