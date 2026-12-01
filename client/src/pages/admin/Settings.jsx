@@ -30,10 +30,11 @@ export default function Settings() {
     try {
       const r = await api('/admin/settings', { method: 'PATCH', body: changes });
       setState((s) => ({ ...s, settings: r.settings }));
-      setHours(String(r.settings.paymentLinkHoldHours));
+      // Only a change to the hours touches the hours field: an unsaved edit survives the review-emails switch.
+      if ('paymentLinkHoldHours' in changes) setHours(String(r.settings.paymentLinkHoldHours));
       toast.success(r.message);
     } catch (err) {
-      setHours(String(state.settings.paymentLinkHoldHours));
+      if ('paymentLinkHoldHours' in changes) setHours(String(state.settings.paymentLinkHoldHours));
       toast.error('Not saved', err.message);
     } finally {
       setSaving(false);
