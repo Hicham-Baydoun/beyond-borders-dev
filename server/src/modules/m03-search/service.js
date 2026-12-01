@@ -18,11 +18,16 @@ const priceView = (p) => ({
 
 // filters: { destination, from, to, maxPrice, travelers } (validated by the route; travelers defaults to 1).
 // Only departures with at least `travelers` places left, priced at or under maxPrice (the effective BR-01 price).
-async function search({ destination, from, to, maxPrice, travelers = 1 }) {
+async function search({ destination, from, to, maxPrice, travelers = 1, sort = 'date' }) {
   const today = agencyToday();
   const rows = await repo.candidates({ today, term: destination?.trim() || null, from: from ?? null, to: to ?? null });
   const ids = rows.map((r) => r.departureId);
-  const [left, prices] = await Promise.all([bookings.placesLeft(ids), catalog.pricesFor(ids, today)]);
+  const packageIds = [...new Set(rows.map((r) => r.packageId))];
+  const [left, prices, popular] = await Promise.all([
+    bookings.placesLeft(ids),
+    catalog.pricesFor(ids, today),
+    bookings.popularityByPackage(packageIds, POPULAR_DAYS),
+  ]);
   const max = maxPrice ? new Prisma.Decimal(maxPrice) : null;
 
   return rows
@@ -39,9 +44,23 @@ async function search({ destination, from, to, maxPrice, travelers = 1 }) {
       durationDays: r.durationDays,
       placesLeft,
       photoUrl: photoUrl(r.photoId),
+      popularity: popular.get(r.packageId) ?? 0,
       ...priceView(price),
-    }));
+    }))
+    .sort(comparators[sort] ?? byDate);
 }
+
+// FR-SRC-02. price: the effective BR-01 price; popularity: confirmed bookings of the package in the last 90 days.
+// Ties are broken by departure date, then title, so the order is stable.
+const SORTS = ['date', 'price_asc', 'price_desc', 'popularity'];
+const POPULAR_DAYS = 90;
+const byDate = (a, b) => a.departureDate.localeCompare(b.departureDate) || a.title.localeCompare(b.title);
+const comparators = {
+  date: byDate,
+  price_asc: (a, b) => Number(a.pricePerPerson) - Number(b.pricePerPerson) || byDate(a, b),
+  price_desc: (a, b) => Number(b.pricePerPerson) - Number(a.pricePerPerson) || byDate(a, b),
+  popularity: (a, b) => b.popularity - a.popularity || byDate(a, b),
+};
 
 // FR-SRC-03. Archived packages are 404 for visitors; staff can still open them (seeStaffView).
 async function packageDetails(id, { seeStaffView = false } = {}) {
@@ -84,4 +103,4 @@ async function departureDetails(id) {
   };
 }
 
-module.exports = { search, packageDetails, departureDetails };
+module.exports = { search, packageDetails, departureDetails, SORTS };

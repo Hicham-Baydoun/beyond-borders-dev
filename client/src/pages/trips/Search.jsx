@@ -6,7 +6,14 @@ import { api } from '../../lib/api.js';
 import { formatRange } from '../../lib/format.js';
 import { Alert, Badge, Button, EmptyState, Input, Select, Spinner, formatPrice } from '../../components/ui';
 
-const FILTERS = ['destination', 'from', 'to', 'maxPrice', 'travelers'];
+const FILTERS = ['destination', 'from', 'to', 'maxPrice', 'travelers', 'sort'];
+// FR-SRC-02
+const sortOptions = [
+  { value: 'date', label: 'Soonest first' },
+  { value: 'price_asc', label: 'Lowest price first' },
+  { value: 'price_desc', label: 'Highest price first' },
+  { value: 'popularity', label: 'Most popular first' },
+];
 const travelerOptions = Array.from({ length: 9 }, (_, i) => ({ value: String(i + 1), label: `${i + 1} ${i ? 'travelers' : 'traveler'}` }));
 
 // The home page sends one "date"; here it is the earliest departure date.
@@ -102,9 +109,22 @@ export default function Search() {
         <EmptyState title="No trips match">Try changing the dates or the budget.</EmptyState>
       ) : (
         <section aria-label="Results">
-          <p className="mb-4 text-sm text-primary-600">
-            {state.results.length} {state.results.length === 1 ? 'departure' : 'departures'}
-          </p>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <p className="text-sm text-primary-600">
+              {state.results.length} {state.results.length === 1 ? 'departure' : 'departures'}
+            </p>
+            <Select
+              label="Sort"
+              className="w-56"
+              value={applied.sort || 'date'}
+              options={sortOptions}
+              onChange={(e) => {
+                const next = new URLSearchParams(params);
+                next.set('sort', e.target.value);
+                setParams(next);
+              }}
+            />
+          </div>
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {state.results.map((r) => <ResultCard key={r.departureId} r={r} travelers={applied.travelers} />)}
           </div>
