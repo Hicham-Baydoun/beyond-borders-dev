@@ -1,7 +1,7 @@
 // FR-REP-03: every report exports to CSV and PDF from the same shape { title, period, columns, rows, totals }, so a
 // new report gets both exports for free.
 const { createPdf } = require('../../adapters/pdf');
-const { formatUsd } = require('../../lib/format');
+const { formatUsd, csvCell } = require('../../lib/format');
 const clock = require('../../lib/clock');
 const { agencyToday } = require('../../lib/agencyTime');
 
@@ -12,11 +12,7 @@ function fileBase(name, { from, to }) {
   return `${name}_${wholeMonth ? from.slice(0, 7) : `${from}_${to}`}`;
 }
 
-// RFC 4180: values with a comma, quote or line break are quoted, quotes doubled. Amounts stay plain (1170.00).
-const csvCell = (v) => {
-  const s = String(v ?? '');
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
+// RFC 4180 cells with formula text neutralised (lib/format.js). Amounts stay plain (1170.00, -30.00).
 
 const BOM = String.fromCharCode(0xfeff);
 
