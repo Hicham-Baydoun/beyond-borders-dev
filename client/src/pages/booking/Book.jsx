@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { MAX_TRAVELERS, agentBookingCreateSchema, bookingCreateSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
+import BookingSteps from './BookingSteps.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { formatRange } from '../../lib/format.js';
 import { useApiForm } from '../../lib/useApiForm.js';
@@ -142,6 +143,7 @@ export default function Book() {
         <h1 className="mt-2 text-4xl">Book {d.package.title}</h1>
         <p className="mt-2 text-primary-600">{formatRange(d.departureDate, d.returnDate)}</p>
       </header>
+      <BookingSteps current={0} />
       {d.placesLeft === 0 ? (
         <Alert tone="warning" title="This date is full" action={<Button size="sm" variant="secondary" to={`/packages/${d.package.id}`}>Other dates</Button>}>
           Choose another date for this trip.

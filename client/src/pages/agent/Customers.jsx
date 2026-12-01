@@ -90,6 +90,13 @@ export default function Customers() {
     { key: 'phone', header: 'Phone', render: (c) => <span className="tabular-nums">{c.phone}</span> },
     { key: 'online', header: 'Online account', render: (c) => (c.hasPassword ? <Badge tone="success" icon="✓">Active</Badge> : <Badge tone="neutral" icon="–">No password yet</Badge>) },
     { key: 'bookings', header: 'Bookings', align: 'right', render: (c) => c.bookings },
+    // NFR-USA-02 (KAN-76): a phone booking starts straight from the search result.
+    {
+      key: 'book',
+      header: <span className="sr-only">New booking</span>,
+      align: 'right',
+      render: (c) => c.status !== 'DEACTIVATED' && <Button size="sm" variant="secondary" to={`/agent/bookings/new?customer=${c.id}`} aria-label={`New booking for ${c.fullName}`}>New booking</Button>,
+    },
   ];
 
   return (

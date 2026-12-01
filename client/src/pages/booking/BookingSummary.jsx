@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import BookingSteps from './BookingSteps.jsx';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { Alert, BookingStatusBadge, Button, Spinner, Table, formatPrice, useToast } from '../../components/ui';
 import { CancelBookingDialog, DocumentsSection, EditTravelersDialog, PaymentsTable } from './BookingActions.jsx';
@@ -80,6 +81,8 @@ export default function BookingSummary() {
         </div>
         <BookingStatusBadge status={booking.status} />
       </header>
+
+      {booking.status === 'PENDING' && <BookingSteps current={1} />}
 
       {booking.status === 'CONFIRMED' && (
         <Alert tone="success" title="Your booking is confirmed">
