@@ -19,7 +19,7 @@ module.exports = {
   }),
 
   listRefunds: handle(async (req, res) => {
-    res.json({ refunds: await service.listRefunds(req.query) });
+    res.json({ refunds: await service.listRefunds(req.user, req.query) });
   }),
 
   completeRefund: handle(async (req, res) => {

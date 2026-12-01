@@ -26,3 +26,9 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   on `/agent/bookings/:ref`.
 - Left for the team: invoices (KAN-50), payments by branch (KAN-96), an admin alert list for `payment.late` and
   `refund.failed`.
+
+## Branches (KAN-96)
+
+A payment belongs to its booking's branch (no copy on the payment row). The refunds list follows the same scope as
+bookings, with `?branchId=` for super admins; office payments and refund completion on another branch's booking
+answer 403 for branch staff.
