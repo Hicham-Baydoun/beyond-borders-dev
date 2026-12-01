@@ -2,6 +2,7 @@
 // { title, period, columns, rows, totals, empty }, so one table shows them all. A branch administrator always
 // sees their own branch; a super admin can pick a branch or online bookings.
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { branchFilterOptions, useBranches } from '../../lib/useBranches.js';
 import { Alert, Button, Input, Select, Table, formatPrice } from '../../components/ui';
@@ -22,12 +23,14 @@ export const REPORTS = [
     options: [{ name: 'groupBy', label: 'Group by', values: [{ value: 'month', label: 'Month' }, { value: 'day', label: 'Day' }, { value: 'destination', label: 'Destination' }] }],
   },
   { key: 'cancellations', label: 'Cancellations', path: '/reports/cancellations', options: [] },
+  { key: 'occupancy', label: 'Occupancy', path: '/reports/occupancy', options: [] },
+  { key: 'agents', label: 'Sales by agent', path: '/reports/agents', options: [] },
   { key: 'profit', label: 'Profit by branch', path: '/reports/profit', options: [] },
 ];
 
 function ReportTable({ report }) {
   const cell = (c, v) => (c.money ? <span className="tabular-nums">{formatPrice(v)}</span> : c.align === 'right' ? <span className="tabular-nums">{v}</span> : v);
-  const columns = report.columns.map((c) => ({ key: c.key, header: c.label, align: c.align, render: (r) => (r.isTotal ? <strong>{cell(c, r[c.key])}</strong> : cell(c, r[c.key])) }));
+  const columns = report.columns.map((c) => ({ key: c.key, header: c.label, align: c.align, render: (r) => c.key === 'opportunity' && r.opportunity ? <Link className="font-semibold text-amber-800 underline" to={'/admin/catalog/packages/' + r.packageId + '#prices-title'}>{r.opportunity}</Link> : (r.isTotal ? <strong>{cell(c, r[c.key])}</strong> : cell(c, r[c.key])) }));
   const rows = [...report.rows.map((r, i) => ({ ...r, _id: i })), ...(report.rows.length ? [{ ...report.totals, isTotal: true, _id: 'total' }] : [])];
   return <Table columns={columns} rows={rows} rowKey="_id" caption={report.title} empty={report.empty ?? 'Nothing in this period.'} />;
 }
@@ -35,6 +38,14 @@ function ReportTable({ report }) {
 export default function Reports() {
   const { isSuper, branches } = useBranches();
   const [tab, setTab] = useState(REPORTS[0].key);
+  // ENH-05 (KAN-110): the sales of one promo code (linked from /admin/promo-codes).
+  const [promoCodeId, setPromoCodeId] = useState(() => new URLSearchParams(window.location.search).get('promoCodeId') ?? '');
+  const [promoCodes, setPromoCodes] = useState([]);
+  useEffect(() => {
+    api('/promo-codes')
+      .then((r) => setPromoCodes(r.promoCodes))
+      .catch(() => setPromoCodes([]));
+  }, []);
   const [period, setPeriod] = useState(thisMonth());
   const [branchId, setBranchId] = useState('');
   const [extra, setExtra] = useState({});
@@ -43,6 +54,7 @@ export default function Reports() {
   const params = new URLSearchParams({
     ...period,
     ...(branchId && { branchId }),
+    ...(tab === 'sales' && promoCodeId && { promoCodeId }),
     ...Object.fromEntries(current.options.map((o) => [o.name, extra[o.name] ?? o.values[0].value])),
   }).toString();
 
@@ -77,6 +89,14 @@ export default function Reports() {
           <Select key={o.name} label={o.label} value={extra[o.name] ?? o.values[0].value} onChange={(e) => setExtra((x) => ({ ...x, [o.name]: e.target.value }))} options={o.values} />
         ))}
         {isSuper && <Select label="Branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
+        {tab === 'sales' && promoCodes.length > 0 && (
+          <Select
+            label="Promo code"
+            value={promoCodeId}
+            onChange={(e) => setPromoCodeId(e.target.value)}
+            options={[{ value: '', label: 'All bookings' }, ...promoCodes.map((c) => ({ value: String(c.id), label: c.code }))]}
+          />
+        )}
       </div>
 
       {state.report && (

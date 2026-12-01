@@ -47,7 +47,11 @@ async function main() {
 
   if ((await prisma.destination.count()) === 0) {
     const catalog = [
-      { dest: ['Istanbul', 'Turkey'], title: 'Istanbul City Break', days: 5, price: 650, dep: ['2027-06-12', '2027-06-16', 20] },
+      // ENH-02: children 2-11 pay 75%, infants 10% (the KAN-107 example).
+      // ENH-04: optional extras (the KAN-109 example).
+      { dest: ['Istanbul', 'Turkey'], title: 'Istanbul City Break', days: 5, price: 650, childPercent: 75, infantPercent: 10, singleSupplement: 180,
+        extras: [{ name: 'Travel insurance', price: 25, per: 'PERSON', refundable: false }, { name: 'Airport transfer', price: 40, per: 'BOOKING', refundable: true }],
+        dep: ['2027-06-12', '2027-06-16', 20] },
       { dest: ['Antalya', 'Turkey'], title: 'Antalya Beach Holiday', days: 7, price: 890, dep: ['2027-07-03', '2027-07-09', 30] },
       { dest: ['Paris', 'France'], title: 'Paris and Normandy', days: 8, price: 1450, dep: ['2027-09-10', '2027-09-17', 12] },
       { dest: ['Dubai', 'United Arab Emirates'], title: 'Dubai Getaway', days: 4, price: 720, dep: ['2027-04-15', '2027-04-18', 10] },
@@ -59,7 +63,9 @@ async function main() {
           packages: {
             create: {
               title: p.title, description: `${p.title} package.`, durationDays: p.days,
-              pricePerPerson: p.price, includedServices: 'Return flights, hotel, airport transfers',
+              pricePerPerson: p.price, childPercent: p.childPercent ?? null, infantPercent: p.infantPercent ?? null,
+              singleSupplement: p.singleSupplement ?? null, extras: { create: p.extras ?? [] },
+              includedServices: 'Return flights, hotel, airport transfers',
               departures: { create: { departureDate: d(p.dep[0]), returnDate: d(p.dep[1]), totalPlaces: p.dep[2] } },
             },
           },

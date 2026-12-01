@@ -9,6 +9,7 @@ import { useBranches } from '../../lib/useBranches.js';
 import { formatRange } from '../../lib/format.js';
 import { Alert, Button, Input, Select, Spinner, formatPrice, useToast } from '../../components/ui';
 import { BookingForm } from '../booking/Book.jsx';
+import { TagBadges } from './StaffNotes.jsx';
 import { CustomerDialog, useCustomerSearch } from './Customers.jsx';
 
 function Step({ number, title, done, children, onChange }) {
@@ -40,7 +41,7 @@ function ChooseCustomer({ onChoose }) {
           {customers.slice(0, 8).map((c) => (
             <li key={c.id}>
               <button type="button" onClick={() => onChoose(c)} className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-2 text-left hover:bg-primary-900/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-900/30">
-                <span className="font-medium">{c.fullName}</span>
+                <span className="font-medium">{c.fullName} <TagBadges tags={c.tags} /></span>
                 <span className="text-sm text-primary-600">{c.phone} · {c.email}</span>
               </button>
             </li>
@@ -129,7 +130,7 @@ export default function NewBooking() {
       {problem && <Alert tone="danger" title={problem} />}
 
       <Step number={1} title={customer ? customer.fullName : 'Customer'} done={Boolean(customer)} onChange={() => setCustomer(null)}>
-        {customer ? <p className="text-sm text-primary-600">{customer.phone} · {customer.email}</p> : <ChooseCustomer onChoose={setCustomer} />}
+        {customer ? <p className="text-sm text-primary-600">{customer.phone} · {customer.email} <TagBadges tags={customer.tags} /></p> : <ChooseCustomer onChoose={setCustomer} />}
       </Step>
 
       {customer && (

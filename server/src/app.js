@@ -10,6 +10,7 @@ const env = require('./config/env');
 const prisma = require('./lib/prisma');
 const clock = require('./lib/clock');
 const sessionMiddleware = require('./middleware/session');
+const csrfProtection = require('./middleware/csrfProtection');
 const { sessionGuard } = require('./middleware/sessionGuard');
 const { httpsOnly } = require('./middleware/httpsOnly');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
@@ -23,7 +24,9 @@ function createApp() {
   // NFR-SEC-01: plain-HTTP requests that came through the proxy are sent to HTTPS (production only).
   app.use(httpsOnly({ enabled: env.NODE_ENV === 'production' }));
   // Helmet's defaults include Strict-Transport-Security (1 year) and CSP upgrade-insecure-requests.
-  app.use(helmet());
+  app.use(helmet(process.env.TURNSTILE_SECRET_KEY ? { contentSecurityPolicy: { directives: {
+    scriptSrc: ["'self'", 'https://challenges.cloudflare.com'], frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
+  } } } : {}));
 
   // Basic flood protection for every route, applied before sessions so floods never reach the database.
   // Stricter limits for login and password reset belong to M1 (FR-ACC).
@@ -47,11 +50,21 @@ function createApp() {
   app.get('/api/v1/health/live', (_req, res) => res.json({ status: 'ok' }));
 
   app.use(sessionMiddleware);
+  // Requests that change something must come from this site (middleware/csrfProtection.js).
+  app.use('/api', csrfProtection());
   // Idle timeout, deactivation, password-reset logout and live roles (NFR-SEC-04, FR-ACC-05, FR-ACC-06).
   // API requests only: the React app's static files never need the account.
   app.use('/api', sessionGuard);
 
   const api = express.Router();
+  if (process.env.SENTRY_DSN) {
+    api.post('/client-error', rateLimit({ windowMs: 60000, limit: 10 }), validate({
+      body: z.object({ name: z.string().max(32), stack: z.string().max(4000) }).strict(),
+    }), (req, res) => {
+      void require('./lib/sentry').capture('browser', req.body);
+      res.sendStatus(202);
+    });
+  }
 
   // Full health including the database. Monitored by Uptime Kuma (NFR-AVA-01); used by the site footer.
   api.get('/health', async (_req, res) => {
@@ -104,8 +117,10 @@ function createApp() {
   // In production one server hosts both: the API above and the built React app (client/dist).
   // Same origin means the session cookie works without any CORS setup.
   if (env.NODE_ENV === 'production' && fs.existsSync(CLIENT_DIST)) {
+    require('./modules/m03-search/publicPages').mountPublicPages(app, CLIENT_DIST);
     // NFR-PER-01: Vite names the files in /assets after their content, so a changed file gets a new name and
     // browsers may keep these for a year. A missing asset is a 404, never the React page.
+    app.get(/\.map$/i, (_req, res) => res.sendStatus(404));
     app.use('/assets', express.static(path.join(CLIENT_DIST, 'assets'), { immutable: true, maxAge: '1y' }), notFoundHandler);
     app.use(express.static(CLIENT_DIST, { index: false, maxAge: '1h' }));
     // Any other GET is a React route (/api was handled above): send index.html, React Router takes over. It is

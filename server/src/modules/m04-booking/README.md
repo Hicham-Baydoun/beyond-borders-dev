@@ -37,3 +37,41 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   `?branchId=<id>|online`. Any staff member can open any booking by reference.
 - Changing, cancelling, recording a payment or refund, or attaching a document on another branch's booking answers
   403 for branch staff (`assertStaffMayChange`); head office can.
+
+## Child and infant prices (ENH-02, KAN-107)
+
+- A package may have `childPercent` (ages 2 to 11) and `infantPercent` (under 2), whole percentages of the adult
+  price. Empty means that age pays the adult price. The age is counted on the departure date (`ageOn()` in
+  `shared/priceCategory.js`, shared with the booking form's running total).
+- Price order: the BR-01 price (seasonal, then the best discount) is the adult price; the age percentage applies on
+  top, rounded half-up to cents (`pricing.js` `travelerPrices()`).
+- Each traveler stores `price` and `priceCategory` (ADULT, CHILD, INFANT), frozen at creation; `booking.totalPrice`
+  is their sum and `booking.pricePerPerson` is the adult price. `priceLines` (one line per category) is in the
+  booking API, in Stripe Checkout and on the invoice.
+- Traveler changes (FR-BKG-05): a new date of birth that moves someone to another category is refused for customers
+  ("contact the agency"); staff may make it, and the total follows (the frozen adult price times the package's rate).
+
+## Extras (ENH-04, KAN-109)
+
+- M2 owns `package_extra` (name, price, PERSON or BOOKING, refundable, active): `POST /packages/:id/extras`,
+  `PATCH /extras/:id` (`{ active: false }` takes it off the package). M4 owns `booking_extra`, a frozen copy.
+- `POST /bookings` takes optional `extras: [packageExtraId]`; per-traveler extras count every traveler. The total
+  adds them; `linesOf(booking)` (exported as `priceLinesOf`) gives every price line, used by the review step, Stripe
+  (M5) and the invoice (M6).
+- Cancellation (FR-BKG-06): the policy percentage applies to the trip part of what was paid; refundable extras come
+  back in full, non-refundable ones (insurance) never. The quote shows `tripRefund` and `extrasRefund` then.
+- Reports (M10): the sales report has "Of which extras"; profit and loss already counts them in sales and revenue.
+
+## Rooms and the single supplement (ENH-03, KAN-108)
+
+- A package may have a `singleSupplement` (per single room); empty means single rooms are not offered.
+- `POST /bookings` takes optional `rooms: [{ type: DOUBLE | TWIN | SINGLE, travelers: [index] }]`. Without it the
+  server uses `defaultRooms()` (pairs in doubles, an odd one out in a single when offered). `roomProblem()` in
+  `shared/rooms.js` is the one rule set, used by the booking form and the server: every adult and child in exactly
+  one room, at most 2 in a double or twin (1 in a single), infants (under 2 on the departure date) need no bed.
+- Each traveler stores `roomNo` and `roomType`; the booking freezes `singleSupplement`. The total is the travelers'
+  prices plus single rooms x supplement, shown as its own line on the review step, in Stripe and on the invoice.
+- Rooming list for the hotel: `GET /departures/:id/rooming-list` (staff; `?format=csv`), page
+  `/agent/departures/:id/rooming-list`, linked from the staff booking page and the package editor. Confirmed (and
+  completed) bookings only; names, dates of birth and age groups, no passports or prices. The whole departure, every
+  branch, because the hotel needs one list.

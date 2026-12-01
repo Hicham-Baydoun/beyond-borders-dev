@@ -4,7 +4,11 @@ const service = require('./service');
 
 const id = (req) => req.params.id;
 
+const { departureSeries, duplicatePackage } = require('./series');
 module.exports = {
+  previewSeries: handle(async (req, res) => res.json(await departureSeries(id(req), req.body, actor(req), false))),
+  saveSeries: handle(async (req, res) => res.json(await departureSeries(id(req), req.body, actor(req), true))),
+  duplicate: handle(async (req, res) => res.status(201).json({ package: await duplicatePackage(id(req), actor(req)) })),
   // ---------- Destinations ----------
   publicDestinations: handle(async (_req, res) => {
     res.json({ destinations: await service.listDestinations() });
@@ -69,6 +73,21 @@ module.exports = {
   }),
   updateDeparture: handle(async (req, res) => {
     res.json({ departure: await service.updateDeparture(id(req), req.body, actor(req)) });
+  }),
+  listPromoCodes: handle(async (req, res) => {
+    res.json({ promoCodes: await service.listPromoCodes() });
+  }),
+  createPromoCode: handle(async (req, res) => {
+    res.status(201).json({ promoCode: await service.createPromoCode(req.body, actor(req)) });
+  }),
+  setPromoCodeActive: handle(async (req, res) => {
+    res.json({ promoCode: await service.setPromoCodeActive(id(req), req.body.active, actor(req)) });
+  }),
+  createExtra: handle(async (req, res) => {
+    res.status(201).json({ extra: await service.createExtra(id(req), req.body, actor(req)) });
+  }),
+  updateExtra: handle(async (req, res) => {
+    res.json({ extra: await service.updateExtra(id(req), req.body, actor(req)) });
   }),
   createPromotion: handle(async (req, res) => {
     res.status(201).json({ promotion: await service.createPromotion(id(req), req.body, actor(req)) });

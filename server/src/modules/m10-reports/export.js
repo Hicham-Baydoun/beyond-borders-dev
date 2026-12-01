@@ -1,7 +1,7 @@
 // FR-REP-03: every report exports to CSV and PDF from the same shape { title, period, columns, rows, totals }, so a
 // new report gets both exports for free.
 const { createPdf } = require('../../adapters/pdf');
-const { formatUsd } = require('../../lib/format');
+const { formatUsd, csvCell } = require('../../lib/format');
 const clock = require('../../lib/clock');
 const { agencyToday } = require('../../lib/agencyTime');
 
@@ -12,11 +12,7 @@ function fileBase(name, { from, to }) {
   return `${name}_${wholeMonth ? from.slice(0, 7) : `${from}_${to}`}`;
 }
 
-// RFC 4180: values with a comma, quote or line break are quoted, quotes doubled. Amounts stay plain (1170.00).
-const csvCell = (v) => {
-  const s = String(v ?? '');
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
+// RFC 4180 cells with formula text neutralised (lib/format.js). Amounts stay plain (1170.00, -30.00).
 
 const BOM = String.fromCharCode(0xfeff);
 
@@ -27,8 +23,7 @@ function toCsv(report) {
   return `${BOM}${lines.join('\r\n')}\r\n`;
 }
 
-function toPdf(report) {
-  const pdf = createPdf({ title: report.title });
+function writeReport(pdf, report) {
   pdf.text(report.title, { size: 16, bold: true });
   pdf.text(`Period: ${report.period.from} to ${report.period.to}  ·  Produced on ${agencyToday()} (${clock.now().toISOString().slice(11, 16)} UTC)`, { size: 9 });
   pdf.space(8);
@@ -37,7 +32,7 @@ function toPdf(report) {
   const cells = (row, bold) =>
     report.columns.map((c, i) => {
       const raw = row[c.key];
-      const text = c.money ? formatUsd(raw) : String(raw ?? '');
+      const text = c.money && raw !== c.label ? formatUsd(raw) : String(raw ?? '');
       const right = c.align === 'right';
       return { text: text.length > 28 ? `${text.slice(0, 27)}…` : text, x: right ? pdf.left + width * (i + 1) - 4 : pdf.left + width * i, align: right ? 'right' : 'left', bold };
     });
@@ -45,6 +40,12 @@ function toPdf(report) {
   for (const row of report.rows) pdf.row(cells(row), { size: 9 });
   if (!report.rows.length) pdf.text(report.empty ?? 'Nothing in this period.', { size: 9 });
   pdf.rule().row(cells(report.totals, true), { size: 9 });
+  pdf.space(12);
+}
+
+function toPdf(report, ...additional) {
+  const pdf = createPdf({ title: report.title });
+  for (const section of [report, ...additional]) writeReport(pdf, section);
   return pdf.toBuffer();
 }
 

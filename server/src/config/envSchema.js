@@ -23,6 +23,7 @@ const envSchema = z.object({
   // The mail provider's login. Mailpit (development) needs none; every real provider does.
   SMTP_USER: blankIsUnset(z.string().optional()),
   SMTP_PASS: blankIsUnset(z.string().optional()),
+  MAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(300),
   MAIL_FROM: z.string().default('Beyond Borders <no-reply@bbtravel.test>'),
   // The Gmail relay (docs/operations/email.md): a Google Apps Script web app that sends from the agency's Gmail over
   // HTTPS, for Render's free plan, which blocks the mail ports. Used instead of SMTP when set.

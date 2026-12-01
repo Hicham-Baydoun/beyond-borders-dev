@@ -2,6 +2,8 @@
 // (destination, photo, package, promotion, departure).
 const prisma = require('../../lib/prisma');
 
+const { conflict } = require('../../lib/errors');
+
 const date = (s) => new Date(`${s}T00:00:00Z`); // 'YYYY-MM-DD' -> DATE column value
 
 // ---------- Destinations and photos (FR-CAT-01) ----------
@@ -26,6 +28,7 @@ const deletePhoto = (id) => prisma.photo.delete({ where: { id } });
 // ---------- Packages (FR-CAT-02) ----------
 
 const packageInclude = {
+  photos: { select: photoFields, orderBy: { id: 'asc' } },
   destination: { select: { id: true, name: true, country: true, status: true, photos: { select: photoFields, orderBy: { id: 'asc' } } } },
 };
 const listPackages = (where = {}) =>
@@ -50,10 +53,14 @@ const updatePackage = (id, data) => prisma.package.update({ where: { id }, data,
 
 // db: prisma, or a transaction that must not reach for a second connection (M4 booking lock).
 const findDeparture = (id, db = prisma) => db.departure.findUnique({ where: { id }, include: { package: { include: packageInclude } } });
-const createDeparture = (packageId, d) =>
-  prisma.departure.create({
+const createDeparture = (packageId, d) => prisma.$transaction(async tx => {
+  await tx.$queryRaw`SELECT id FROM package WHERE id = ${packageId} FOR UPDATE`;
+  const existing = await tx.departure.findFirst({ where: { packageId, departureDate: date(d.departureDate) }, select: { id: true } });
+  if (existing) throw conflict('A departure already exists on this date. Edit the existing departure or choose another date.');
+  return tx.departure.create({
     data: { packageId, departureDate: date(d.departureDate), returnDate: date(d.returnDate), totalPlaces: d.totalPlaces, costPerPerson: d.costPerPerson ?? null },
   });
+});
 const updateDeparture = (id, d) =>
   prisma.departure.update({
     where: { id },
@@ -82,8 +89,30 @@ const cancelDeparture = (id, cancelReason) => prisma.departure.update({ where: {
 const departuresForPricing = (ids) =>
   prisma.departure.findMany({
     where: { id: { in: ids } },
-    select: { id: true, departureDate: true, package: { select: { pricePerPerson: true, promotions: true } } },
+    select: { id: true, departureDate: true, package: { select: { pricePerPerson: true, childPercent: true, infantPercent: true, promotions: true } } },
   });
+
+// ---------- Extras (ENH-04, KAN-109) ----------
+
+const listExtras = (packageId, { activeOnly = false } = {}) =>
+  prisma.packageExtra.findMany({ where: { packageId, ...(activeOnly && { active: true }) }, orderBy: [{ active: 'desc' }, { id: 'asc' }] });
+const findExtra = (id) => prisma.packageExtra.findUnique({ where: { id } });
+const createExtra = (packageId, data) => prisma.packageExtra.create({ data: { packageId, ...data } });
+const updateExtra = (id, data) => prisma.packageExtra.update({ where: { id }, data });
+
+// ---------- Promo codes (ENH-05, KAN-110) ----------
+
+const promoData = (c) => ({ ...c, validFrom: date(c.validFrom), validTo: date(c.validTo) });
+const listPromoCodes = () => prisma.promoCode.findMany({ orderBy: [{ active: 'desc' }, { validTo: 'desc' }, { code: 'asc' }] });
+const findPromoCode = (id) => prisma.promoCode.findUnique({ where: { id } });
+const findPromoCodeByCode = (code) => prisma.promoCode.findUnique({ where: { code } });
+const createPromoCode = (c) => prisma.promoCode.create({ data: promoData(c) });
+const updatePromoCode = (id, data) => prisma.promoCode.update({ where: { id }, data });
+// FR-BKG-03 style: the booking transaction locks the code row, so two customers cannot both take its last use.
+async function lockPromoCode(tx, id) {
+  const [row] = await tx.$queryRaw`SELECT id FROM promo_code WHERE id = ${id} FOR UPDATE`;
+  return row ?? null;
+}
 
 // ---------- Promotions (FR-CAT-04) ----------
 
@@ -105,7 +134,42 @@ const overlappingSeasonal = (packageId, start, end, exceptId) =>
     },
   });
 
+const publicPackages = { status: 'ACTIVE', destination: { status: 'ACTIVE' } };
+const visiblePackage = id => prisma.package.findFirst({ where: { id, ...publicPackages }, select: { id: true } });
+const publicListings = () => Promise.all([
+  prisma.package.findMany({ where: publicPackages, select: { id: true }, orderBy: { id: 'asc' } }),
+  prisma.destination.findMany({ where: { status: 'ACTIVE' }, select: { name: true }, orderBy: { name: 'asc' } }),
+]);
+
+const MAX_RESULTS = 200;
+const likeTerm = (s) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`; // a typed % or _ is a letter, not a wildcard
+
+// Bookable departures: OPEN, leaving after `today`, package and destination ACTIVE, matching the filters.
+// Places left and prices are added by the service (M4 and M2 own those rules).
+// term matches the destination name or country, or the package title.
+function candidates({ today, term, from, to }) {
+  const like = term ? likeTerm(term) : null;
+  return prisma.$queryRaw`
+    SELECT d.id AS "departureId", d."departureDate", d."returnDate",
+           p.id AS "packageId", p.title, p."durationDays",
+           dest.name AS destination, dest.country,
+           (SELECT MIN(ph.id) FROM photo ph WHERE (p."ownPhotos" AND ph."packageId" = p.id) OR (NOT p."ownPhotos" AND ph."destinationId" = dest.id)) AS "photoId"
+    FROM departure d
+    JOIN package p ON p.id = d."packageId"
+    JOIN destination dest ON dest.id = p."destinationId"
+    WHERE d.status = 'OPEN' AND d."departureDate" > ${today}::date
+      AND p.status = 'ACTIVE' AND dest.status = 'ACTIVE'
+      AND (${like}::text IS NULL OR dest.name ILIKE ${like} OR dest.country ILIKE ${like} OR p.title ILIKE ${like})
+      AND (${from}::date IS NULL OR d."departureDate" >= ${from}::date)
+      AND (${to}::date IS NULL OR d."departureDate" <= ${to}::date)
+    ORDER BY d."departureDate", p.title
+    LIMIT ${MAX_RESULTS}`;
+}
+
 module.exports = {
+  visiblePackage,
+  publicListings,
+  candidates,
   listDestinations,
   findDestination,
   createDestination,
@@ -125,6 +189,16 @@ module.exports = {
   createDeparture,
   updateDeparture,
   departuresForPricing,
+  listExtras,
+  listPromoCodes,
+  findPromoCode,
+  findPromoCodeByCode,
+  createPromoCode,
+  updatePromoCode,
+  lockPromoCode,
+  findExtra,
+  createExtra,
+  updateExtra,
   findPromotion,
   createPromotion,
   updatePromotion,

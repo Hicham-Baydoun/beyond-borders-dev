@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { PASSWORD_HINT, registerSchema } from '@bb/shared';
+import { useChallenge } from './Turnstile.jsx';
 import { api } from '../../lib/api.js';
 import { roleHome, useAuth } from '../../lib/auth.jsx';
 import { useApiForm } from '../../lib/useApiForm.js';
@@ -14,6 +15,7 @@ import AuthShell from './AuthShell.jsx';
 import ResendConfirmation from './ResendConfirmation.jsx';
 
 export default function Register() {
+  const challenge = useChallenge();
   const { user, login } = useAuth();
   const navigate = useNavigate();
   // { email, ready }: ready = the account is already active (no confirmation email on this site).
@@ -23,7 +25,7 @@ export default function Register() {
   if (user) return <Navigate to={roleHome[user.role] ?? '/'} replace />;
 
   const onSubmit = form.submit(async (values) => {
-    const { customer } = await api('/auth/register', { method: 'POST', body: values });
+    const { customer } = await api('/auth/register', { method: 'POST', body: { ...values, challengeToken: challenge.token } }).finally(challenge.reset);
     if (customer.status !== 'ACTIVE') {
       setDone({ email: values.email, ready: false });
       return;
@@ -79,7 +81,7 @@ export default function Register() {
         <FormInput form={form} name="email" label="Email" type="email" autoComplete="email" required />
         <FormInput form={form} name="phone" label="Phone" type="tel" autoComplete="tel" placeholder="+961 70 123 456" required />
         <FormInput form={form} name="password" label="Password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} required />
-        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Create account</Button>
+        {challenge.widget}        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Create account</Button>
       </form>
     </AuthShell>
   );

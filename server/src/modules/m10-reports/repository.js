@@ -27,13 +27,18 @@ async function departuresSoon(today, days) {
 const branchSql = (branch) =>
   branch === undefined ? Prisma.sql`TRUE` : branch.only === null ? Prisma.sql`b."branchId" IS NULL` : Prisma.sql`b."branchId" = ${branch.only}`;
 
+// ENH-04 (KAN-109): the extras part of each booking (0 when it has none). Payments are always the full total
+// (FR-PAY-02), so a payment carries its booking's extras.
+const extrasJoin = Prisma.sql`LEFT JOIN LATERAL (SELECT COALESCE(SUM(e.amount), 0) AS total FROM booking_extra e WHERE e."bookingId" = b.id) be ON TRUE`;
+
 // A payment's agency calendar day.
 const localDay = (tz) => Prisma.sql`(p."paidOn" AT TIME ZONE 'UTC' AT TIME ZONE ${tz})::date`;
 
 // FR-REP-01: one line per day, month or destination. Sales = payments in the period; refunds = refunds completed in
 // the period; bookings = distinct bookings paid in the period. groupBy is whitelisted by the route.
-function salesLines({ from, to, groupBy, branch, timeZone }) {
+function salesLines({ from, to, groupBy, branch, promoCodeId, timeZone }) {
   const key = {
+    agent: Prisma.sql`COALESCE(s."fullName", 'Online')`,
     day: Prisma.sql`to_char(${localDay(timeZone)}, 'YYYY-MM-DD')`,
     month: Prisma.sql`to_char(${localDay(timeZone)}, 'YYYY-MM')`,
     destination: Prisma.sql`dest.name`,
@@ -42,16 +47,20 @@ function salesLines({ from, to, groupBy, branch, timeZone }) {
     SELECT ${key} AS key,
       COUNT(DISTINCT p."bookingId") FILTER (WHERE p.type = 'PAYMENT')::int AS bookings,
       COALESCE(SUM(p.amount) FILTER (WHERE p.type = 'PAYMENT'), 0)::text AS sales,
+      COALESCE(SUM(be.total) FILTER (WHERE p.type = 'PAYMENT'), 0)::text AS extras,
       COALESCE(SUM(p.amount) FILTER (WHERE p.type = 'REFUND'), 0)::text AS refunds
     FROM payment p
     JOIN booking b ON b.id = p."bookingId"
+    ${extrasJoin}
+    LEFT JOIN staff_user s ON s.id = b."createdByStaffId"
     JOIN departure d ON d.id = b."departureId"
     JOIN package pk ON pk.id = d."packageId"
     JOIN destination dest ON dest.id = pk."destinationId"
     WHERE ${localDay(timeZone)} BETWEEN ${from}::date AND ${to}::date
       AND (p.type = 'PAYMENT' OR (p.type = 'REFUND' AND p."refundStatus" = 'COMPLETED'))
       AND ${branchSql(branch)}
-    GROUP BY 1
+      AND ${promoCodeId ? Prisma.sql`b."promoCodeId" = ${promoCodeId}` : Prisma.sql`TRUE`}
+    GROUP BY 1, ${groupBy === 'agent' ? Prisma.sql`b."createdByStaffId"` : Prisma.sql`NULL::int`}
     ORDER BY 1`;
 }
 
@@ -75,8 +84,10 @@ function moneyByBranch({ from, to, branch, timeZone }) {
   return prisma.$queryRaw`
     SELECT b."branchId" AS "branchId",
       COALESCE(SUM(p.amount) FILTER (WHERE p.type = 'PAYMENT'), 0)::text AS sales,
+      COALESCE(SUM(be.total) FILTER (WHERE p.type = 'PAYMENT'), 0)::text AS extras,
       COALESCE(SUM(p.amount) FILTER (WHERE p.type = 'REFUND'), 0)::text AS refunds
     FROM payment p JOIN booking b ON b.id = p."bookingId"
+    ${extrasJoin}
     WHERE ${localDay(timeZone)} BETWEEN ${from}::date AND ${to}::date
       AND (p.type = 'PAYMENT' OR (p.type = 'REFUND' AND p."refundStatus" = 'COMPLETED'))
       AND ${branchSql(branch)}
@@ -94,4 +105,17 @@ function travelersByBranchAndDeparture({ from, to, branch, timeZone }) {
     GROUP BY 1, 2`;
 }
 
-module.exports = { moneyBetween, departuresSoon, salesLines, cancellationLines, moneyByBranch, travelersByBranchAndDeparture, branchSql };
+function occupancyLines({ today, from, to, now, branch }) {
+  return prisma.$queryRaw`
+    SELECT d.id, pk.id AS "packageId", pk.title AS key, to_char(d."departureDate", 'YYYY-MM-DD') AS date,
+      d."totalPlaces" AS capacity, d."departureDate" - ${today}::date AS days,
+      (SELECT COUNT(t.id)::int FROM booking b JOIN traveler t ON t."bookingId" = b.id
+       WHERE b."departureId" = d.id AND ${branchSql(branch)} AND
+       (b.status = 'CONFIRMED' OR (b.status = 'PENDING' AND b."holdUntil" > (${now}::timestamptz AT TIME ZONE 'UTC')))) AS taken
+    FROM departure d JOIN package pk ON pk.id = d."packageId"
+    WHERE d.status = 'OPEN' AND d."departureDate" >= ${today}::date
+    AND d."departureDate" BETWEEN ${from}::date AND ${to}::date
+    ORDER BY d."departureDate", pk.title, d.id`;
+}
+
+module.exports = { occupancyLines, moneyBetween, departuresSoon, salesLines, cancellationLines, moneyByBranch, travelersByBranchAndDeparture, branchSql };

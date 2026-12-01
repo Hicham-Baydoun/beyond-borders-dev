@@ -3,6 +3,15 @@ const prisma = require('../../lib/prisma');
 
 // Null when an email with the same dedupe key already exists (the event was handled before).
 async function create(data) {
+  if (data.linkExpiresAt) {
+    const since = new Date(data.createdAt.getTime() - 3600000);
+    return prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${data.recipient.toLowerCase()}, 123))`;
+      const count = await tx.emailMessage.count({ where: { recipient: { equals: data.recipient, mode: 'insensitive' }, linkExpiresAt: { not: null }, createdAt: { gt: since } } });
+      if (count >= 3) return null;
+      return tx.emailMessage.create({ data });
+    });
+  }
   try {
     return await prisma.emailMessage.create({ data });
   } catch (err) {
@@ -14,9 +23,10 @@ async function create(data) {
 const findById = (id) => prisma.emailMessage.findUnique({ where: { id } });
 const update = (id, data) => prisma.emailMessage.update({ where: { id }, data });
 
-// WAITING emails whose next try is due, oldest first.
+// WAITING emails whose next try is due: one-time links first, soonest to expire first (they stop working), then the
+// others oldest first. Under the daily limit, a password link is never left waiting behind ordinary emails.
 const findDue = (now, take = 50) =>
-  prisma.emailMessage.findMany({ where: { status: 'WAITING', nextTryAt: { lte: now } }, orderBy: { nextTryAt: 'asc' }, take });
+  prisma.emailMessage.findMany({ where: { status: 'WAITING', nextTryAt: { lte: now } }, orderBy: [{ linkExpiresAt: { sort: 'asc', nulls: 'last' } }, { nextTryAt: 'asc' }], take });
 
 // Takes an email for one send attempt: pushes its next try to `leaseUntil`, but only if it is still WAITING and
 // due. The minute job and an immediate try can't both send it. True when this caller got it.
@@ -35,4 +45,11 @@ const list = ({ status, take = 100 }) =>
 
 const countFailed = () => prisma.emailMessage.count({ where: { status: 'FAILED' } });
 
-module.exports = { countFailed, create, findById, update, findDue, claim, list };
+async function reserve(day, limit) {
+  await prisma.mailBudget.upsert({ where: { day }, create: { day }, update: {} });
+  const rows = await prisma.$queryRaw`UPDATE mail_budget SET reserved = reserved + 1 WHERE day = ${day}
+    AND reserved < ${limit} RETURNING reserved`;
+  return rows[0]?.reserved ?? null;
+}
+const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
+module.exports = { reserve, release, countFailed, create, findById, update, findDue, claim, list };

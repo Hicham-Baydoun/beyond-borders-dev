@@ -4,6 +4,7 @@
 const express = require('express');
 const { z } = require('zod');
 const {
+  isoDateSchema,
   destinationSchema,
   destinationUpdateSchema,
   packageSchema,
@@ -11,6 +12,9 @@ const {
   departureSchema,
   departureUpdateSchema,
   promotionSchema,
+  extraSchema,
+  extraUpdateSchema,
+  promoCodeSchema,
   bookingCancelSchema,
 } = require('@bb/shared');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
@@ -53,6 +57,15 @@ router.patch('/packages/:id', admin, validate.id, body(packageUpdateSchema), con
 router.post('/packages/:id/archive', admin, validate.id, controller.archivePackage);
 router.post('/packages/:id/restore', admin, validate.id, controller.restorePackage);
 
+const seriesBody = body(z.object({
+  first: isoDateSchema('Enter the first departure date.'), repeat: z.enum(['weekly', 'days', 'monthly']),
+  interval: z.number().int().min(1).max(365).default(1), totalPlaces: z.number().int().min(1).max(500),
+  count: z.number().int().min(1).max(500).optional(), end: isoDateSchema('Enter an end date.').optional(),
+}).refine(v => Boolean(v.count) !== Boolean(v.end) && (!v.end || v.end >= v.first), 'Choose a count or an end date on or after the first date.'));
+router.post('/packages/:id/series/preview', admin, validate.id, seriesBody, controller.previewSeries);
+router.post('/packages/:id/series', admin, validate.id, seriesBody, controller.saveSeries);
+router.post('/packages/:id/duplicate', admin, validate.id, controller.duplicate);
+
 // Departures (FR-CAT-03)
 router.post('/packages/:id/departures', admin, validate.id, body(departureSchema), controller.createDeparture);
 router.patch('/departures/:id', admin, validate.id, body(departureUpdateSchema), controller.updateDeparture);
@@ -64,5 +77,14 @@ router.post('/departures/:id/cancel', admin, validate.id, body(bookingCancelSche
 router.post('/packages/:id/promotions', admin, validate.id, body(promotionSchema), controller.createPromotion);
 router.patch('/promotions/:id', admin, validate.id, body(promotionSchema), controller.updatePromotion);
 router.delete('/promotions/:id', admin, validate.id, controller.deletePromotion);
+
+// ENH-04 (KAN-109): optional extras. "Remove" is PATCH { active: false }; bookings keep their frozen copy.
+router.post('/packages/:id/extras', admin, validate.id, body(extraSchema), controller.createExtra);
+router.patch('/extras/:id', admin, validate.id, body(extraUpdateSchema), controller.updateExtra);
+
+// ENH-05 (KAN-110): promo codes. Created and deactivated, never edited (bookings refer to them).
+router.get('/promo-codes', admin, controller.listPromoCodes);
+router.post('/promo-codes', admin, body(promoCodeSchema), controller.createPromoCode);
+router.patch('/promo-codes/:id', admin, validate.id, body(z.object({ active: z.boolean({ required_error: 'Say whether the code is active.' }) })), controller.setPromoCodeActive);
 
 module.exports = router;

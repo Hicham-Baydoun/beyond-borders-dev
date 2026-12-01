@@ -39,7 +39,8 @@ describe('NOT-05 account emails through the outbox', () => {
     clock.setNow('2027-03-01T10:11:00Z');
     await notification.sendDue();
     expect(mailer.sent.slice(before).map((m) => m.to)).toContain(email);
-    expect(mailer.sent.at(-1).text).toMatch(/\/confirm\?token=/);
+    // Other tests' waiting emails may go out in the same run (one-time links go first), so look for this address.
+    expect(mailer.sent.slice(before).filter((m) => m.to === email).at(-1).text).toMatch(/\/confirm\?token=/);
     const row = await emailTo(email);
     expect(row.status).toBe('SENT');
     // The link is wiped from the table once sent.

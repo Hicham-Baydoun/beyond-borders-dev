@@ -7,6 +7,7 @@ import { api } from '../../lib/api.js';
 import { Alert, Badge, Button, Select, Table, formatPrice, useToast } from '../../components/ui';
 
 const KIND = {
+  MAIL_BUDGET: { tone: 'warning', label: 'Daily email usage' },
   WRONG_AMOUNT: { label: 'Wrong amount', tone: 'warning' },
   PAID_LATE: { label: 'Paid late', tone: 'warning' },
   REFUND_FAILED: { label: 'Refund failed', tone: 'danger' },
@@ -79,7 +80,7 @@ export default function Alerts() {
       render: (a) => (
         <span className="block max-w-md">
           {a.message}
-          <Link className="block font-mono text-xs text-primary-600 underline-offset-2 hover:underline" to={`/agent/bookings/${a.reference}`}>Open booking {a.reference}</Link>
+          {a.reference && <Link className="block font-mono text-xs text-primary-600 underline-offset-2 hover:underline" to={`/agent/bookings/${a.reference}`}>Open booking {a.reference}</Link>}
         </span>
       ),
     },

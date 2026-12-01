@@ -33,6 +33,7 @@ const STAFF_PAGES = [
   { path: '/admin/reports', heading: 'Reports' },
   { path: '/admin/alerts', heading: 'Alerts' },
   { path: '/admin/reviews', heading: 'Reviews' },
+  { path: '/admin/promo-codes', heading: 'Promo codes' },
   { path: '/search?sort=price_asc', heading: 'Explore trips' },
 ];
 
@@ -180,6 +181,12 @@ test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
     await expect(page.getByRole('heading', { name: 'Record payment' })).toHaveCount(0); // confirmed: nothing left to pay
     await expect(page.getByText(`Invoice_${reference}.pdf`)).toBeVisible(); // FR-PAY-05
     await expect(page.getByRole('button', { name: 'Attach' })).toBeVisible(); // FR-DOC-01
+
+    // ENH-03 (KAN-108): the hotel's rooming list shows the confirmed traveler in a room.
+    await page.getByRole('link', { name: 'Rooming list for this departure' }).click();
+    await expect(page.getByText('Smoke Walk-in')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Export CSV' })).toBeVisible();
+    await expectNoSidewaysScroll(page);
 
     // The customer finds it in My bookings, opens it and cancels: the refund is shown before confirming.
     await page.context().clearCookies();

@@ -89,6 +89,7 @@ function fixtures(tag) {
           create: Array.from({ length: travelers }, (_, i) => ({
             fullName: `Traveler ${i + 1}`,
             dateOfBirth: day('1990-01-01'),
+            price: total / travelers, // ENH-02: adults at the booking's price
             ...protectPassport(`LR10${i}8123`),
             passportExpiry: day('2030-01-01'),
           })),
@@ -111,6 +112,7 @@ function fixtures(tag) {
     await prisma.booking.deleteMany({ where: { departure: pkgs } });
     await prisma.departure.deleteMany({ where: pkgs });
     await prisma.promotion.deleteMany({ where: pkgs });
+    await prisma.packageExtra.deleteMany({ where: pkgs }); // ENH-04
     await prisma.package.deleteMany({ where: { title: { endsWith: label } } });
     await prisma.photo.deleteMany({ where: { destination: { name: { endsWith: label } } } });
     await prisma.destination.deleteMany({ where: { name: { endsWith: label } } });

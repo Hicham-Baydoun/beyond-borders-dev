@@ -40,6 +40,33 @@ enum PromotionType {
   DISCOUNT // value = percentage
 }
 
+// ENH-02 (KAN-107): by age on the departure date. ADULT also when the package has no rate for the traveler's age.
+enum PriceCategory {
+  ADULT
+  CHILD // 2 to 11
+  INFANT // under 2
+}
+
+// ENH-03 (KAN-108): a double has one bed for two, a twin two beds; both sleep 2. A single sleeps 1 and costs the
+// package's single supplement. Infants need no bed.
+enum RoomType {
+  DOUBLE
+  TWIN
+  SINGLE
+}
+
+// ENH-04 (KAN-109): an extra is priced per traveler or once per booking.
+enum ExtraUnit {
+  PERSON
+  BOOKING
+}
+
+// ENH-05 (KAN-110): a promo code takes a percentage or a fixed amount off the trip price.
+enum PromoKind {
+  PERCENT
+  AMOUNT
+}
+
 enum BookingStatus {
   PENDING
   CONFIRMED
@@ -92,6 +119,9 @@ enum EmailStatus {
 // ---------- Users (M1, M7) ----------
 
 model Customer {
+  staffNotes CustomerNote[]
+  staffTags CustomerTagLink[]
+  deletedAt         DateTime?
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
@@ -116,6 +146,7 @@ model Customer {
 }
 
 model StaffUser {
+  customerNotes CustomerNote[]
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
@@ -194,15 +225,20 @@ model Destination {
 }
 
 model Photo {
+  packageId     Int?
+  package       Package? @relation(fields: [packageId], references: [id])
   id            Int         @id @default(autoincrement())
-  destinationId Int
-  destination   Destination @relation(fields: [destinationId], references: [id])
+  destinationId Int?
+  // Restrict, as when the column was required (KAN-121 only made it optional): a destination with photos stays.
+  destination   Destination? @relation(fields: [destinationId], references: [id], onDelete: Restrict)
   filePath      String
 
   @@map("photo")
 }
 
 model Package {
+  ownPhotos        Boolean @default(false)
+  photos           Photo[]
   id               Int           @id @default(autoincrement())
   destinationId    Int
   destination      Destination   @relation(fields: [destinationId], references: [id])
@@ -210,6 +246,11 @@ model Package {
   description      String
   durationDays     Int
   pricePerPerson   Decimal       @db.Decimal(10, 2)
+  // ENH-02: child (2-11) and infant (under 2) prices as a whole % of the adult price; null = adult price applies.
+  childPercent     Int?
+  infantPercent    Int?
+  // ENH-03: the extra for a single room, per room; null = single rooms are not offered.
+  singleSupplement Decimal?      @db.Decimal(10, 2)
   currency         String        @default("USD")
   includedServices String
   status           CatalogStatus @default(ACTIVE)
@@ -218,6 +259,7 @@ model Package {
 
   departures Departure[]
   promotions Promotion[]
+  extras     PackageExtra[]
 
   @@index([destinationId])
   @@index([pricePerPerson])
@@ -236,6 +278,47 @@ model Promotion {
 
   @@index([packageId])
   @@map("promotion")
+}
+
+// ENH-04 (KAN-109): optional extras sold with a package (travel insurance, airport transfer, visa help). Never
+// deleted: an extra taken off the package is made inactive, and bookings keep their own frozen copy (BookingExtra).
+model PackageExtra {
+  id         Int       @id @default(autoincrement())
+  packageId  Int
+  package    Package   @relation(fields: [packageId], references: [id])
+  name       String    @db.VarChar(80)
+  price      Decimal   @db.Decimal(10, 2)
+  per        ExtraUnit
+  refundable Boolean   @default(true)
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  bookingExtras BookingExtra[]
+
+  @@index([packageId])
+  @@map("package_extra")
+}
+
+// ENH-05 (KAN-110): codes for campaigns and partners (M2). Stored upper-case; matched case-insensitively.
+// A use is a booking that holds the code: paid, or PENDING with its hold still running (M4 counts them).
+model PromoCode {
+  id             Int       @id @default(autoincrement())
+  code           String    @unique @db.VarChar(30)
+  kind           PromoKind
+  value          Decimal   @db.Decimal(10, 2) // a percentage (PERCENT) or dollars (AMOUNT)
+  validFrom      DateTime  @db.Date
+  validTo        DateTime  @db.Date
+  maxUses        Int? // null = no total limit
+  maxPerCustomer Int? // null = no limit per customer
+  packageIds     Int[]     @default([]) // empty = every package
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  bookings Booking[]
+
+  @@map("promo_code")
 }
 
 model Departure {
@@ -274,8 +357,14 @@ model Booking {
   branchId          Int?
   branch            Branch?        @relation(fields: [branchId], references: [id])
   status            BookingStatus  @default(PENDING)
-  pricePerPerson    Decimal        @db.Decimal(10, 2) // frozen at creation (BR-01)
-  totalPrice        Decimal        @db.Decimal(10, 2)
+  pricePerPerson    Decimal        @db.Decimal(10, 2) // the ADULT price, frozen at creation (BR-01)
+  totalPrice        Decimal        @db.Decimal(10, 2) // travelers' prices + single rooms x singleSupplement
+  // ENH-03: the package's single supplement, frozen at creation (null = singles were not offered).
+  singleSupplement  Decimal?       @db.Decimal(10, 2)
+  // ENH-05: the promo code used and what it took off the trip price (frozen); null when none.
+  promoCodeId       Int?
+  promoCode         PromoCode?     @relation(fields: [promoCodeId], references: [id])
+  promoDiscount     Decimal?       @db.Decimal(10, 2)
   currency          String         @default("USD")
   holdUntil         DateTime
   cancelReason      String?
@@ -287,6 +376,7 @@ model Booking {
   updatedAt         DateTime       @updatedAt
 
   travelers Traveler[]
+  extras    BookingExtra[]
   payments  Payment[]
   documents TravelDocument[]
   review    Review?
@@ -294,6 +384,7 @@ model Booking {
   @@index([departureId, status])
   @@index([customerId])
   @@index([branchId, createdAt])
+  @@index([promoCodeId])
   @@map("booking")
 }
 
@@ -306,10 +397,35 @@ model Traveler {
   passportNoEncrypted String // AES-256-GCM (NFR-SEC-03)
   passportLast3       String   @db.VarChar(3)
   passportExpiry      DateTime @db.Date
+  // ENH-02: what this traveler pays, frozen when the booking is created (BR-01 price, then the age rate).
+  price               Decimal       @db.Decimal(10, 2)
+  priceCategory       PriceCategory @default(ADULT)
+  // ENH-03: the room this traveler sleeps in (1, 2, ... within the booking) and its type. Null on bookings made before
+  // rooms were chosen.
+  roomNo              Int?
+  roomType            RoomType?
 
   // NFR-PER-01 (KAN-70): places left joins travelers to bookings on every search and every booking.
   @@index([bookingId])
   @@map("traveler")
+}
+
+// ENH-04 (KAN-109): an extra chosen at booking, with its name and price frozen then (M4).
+model BookingExtra {
+  id             Int           @id @default(autoincrement())
+  bookingId      Int
+  booking        Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  packageExtraId Int?
+  packageExtra   PackageExtra? @relation(fields: [packageExtraId], references: [id], onDelete: SetNull)
+  name           String        @db.VarChar(80)
+  unitPrice      Decimal       @db.Decimal(10, 2)
+  per            ExtraUnit
+  quantity       Int
+  amount         Decimal       @db.Decimal(10, 2) // unitPrice x quantity
+  refundable     Boolean
+
+  @@index([bookingId])
+  @@map("booking_extra")
 }
 
 // ---------- Payment (M5) - rows are never deleted (Appendix B.2) ----------
@@ -461,8 +577,9 @@ enum ExpenseCategory {
 model AdminAlert {
   id            Int       @id @default(autoincrement())
   kind          String // WRONG_AMOUNT | PAID_LATE | REFUND_FAILED
-  bookingId     Int
-  reference     String
+  bookingId     Int?
+  reference     String?
+  budgetDay     String? @unique
   branchId      Int? // the booking's branch (null: online), for BRN-02 visibility
   paymentId     Int? // the late payment, or the failed refund
   amount        Decimal?  @db.Decimal(10, 2)
@@ -492,4 +609,39 @@ model BranchExpense {
 
   @@index([branchId, month])
   @@map("branch_expense")
+}
+
+model CustomerNote {
+  id Int @id @default(autoincrement())
+  customerId Int
+  authorId Int
+  text String @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  author StaffUser @relation(fields: [authorId], references: [id], onDelete: NoAction) // as created by its migration
+  @@index([customerId, createdAt])
+  @@map("customer_note")
+}
+
+model CustomerTag {
+  id Int @id @default(autoincrement())
+  name String @unique @db.VarChar(60)
+  customers CustomerTagLink[]
+  @@map("customer_tag")
+}
+
+model CustomerTagLink {
+  customerId Int
+  tagId Int
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tag CustomerTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@id([customerId, tagId])
+  @@index([tagId])
+  @@map("customer_tag_link")
+}
+
+model MailBudget {
+  day String @id
+  reserved Int @default(0)
+  @@map("mail_budget")
 }

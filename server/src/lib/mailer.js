@@ -96,6 +96,7 @@ async function send({ to, subject, text, html, attachments }) {
     return true;
   } catch (err) {
     // The reason ("connect ECONNREFUSED", "Invalid login", "Wrong secret", "fetch failed") never holds a password.
+    void require('./sentry').capture('mail', err);
     console.error('Email could not be sent', { to, subject, code: err?.code ?? err?.cause?.code, reason: err?.message });
     return false;
   }
