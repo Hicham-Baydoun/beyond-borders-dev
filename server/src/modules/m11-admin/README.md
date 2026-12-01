@@ -25,3 +25,10 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 `PUT /admin/cancellation-policy { rules }` (super admin only, the policy applies to every branch) saves a new full set
 valid from now; old rows are never edited. `rulesFor(createdAt)` gives each booking the set that was in force when it
 was made. The shared schema refuses gaps, overlaps and percentages outside 0-100.
+
+## Branch expenses (KAN-98)
+
+Table `branch_expense` (month = 1st of the month, category, amount > 0, note). `/admin/expenses` GET/POST and
+`/admin/expenses/:id` PATCH/DELETE: branch administrators work on their own branch only (other branches answer 404),
+a super admin on every branch (and must choose one when adding). Each change emits expense.added / changed / deleted
+for the audit log. `getExpenseTotals({ from, to, branchId })` gives totals per branch and month for M10.
