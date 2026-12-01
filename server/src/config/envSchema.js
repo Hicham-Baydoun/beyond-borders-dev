@@ -28,6 +28,10 @@ const envSchema = z.object({
   // Stripe test mode (FR-PAY-01). Optional: without them, card checkout answers 'not set up' and the webhook refuses.
   STRIPE_SECRET_KEY: blankIsUnset(z.string().startsWith('sk_', 'must start with sk_').optional()),
   STRIPE_WEBHOOK_SECRET: blankIsUnset(z.string().startsWith('whsec_', 'must start with whsec_').optional()),
+  // FR-ADM-03 backups: the folder on the backup storage (another disk or a mounted bucket). Unset: no backups.
+  BACKUP_DIR: blankIsUnset(z.string().optional()),
+  // Folder holding pg_dump and pg_restore when they are not on PATH (Windows: C:Program FilesPostgreSQLin).
+  PG_BIN: blankIsUnset(z.string().optional()),
 });
 
 module.exports = { envSchema };

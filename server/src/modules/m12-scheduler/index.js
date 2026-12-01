@@ -27,6 +27,9 @@ const jobs = [
     run: fromService('../m04-booking/service', 'completeFinishedTrips', 'FR-BKG-09 (KAN-43)'),
   },
   { name: 'send-reminders', schedule: '0 8 * * *', run: fromService('../m08-notification/service', 'sendDepartureReminders', 'FR-NOT-04 (KAN-59)') },
+  // FR-ADM-03 (KAN-68): backups to BACKUP_DIR (skipped when it is not set). Not business rules, so not a module.
+  { name: 'backup-full', schedule: '0 2 * * *', run: () => require('../../ops/backup').fullBackup() },
+  { name: 'backup-hourly', schedule: '0 * * * *', run: () => require('../../ops/backup').hourlyBackup() },
 ];
 
 const running = new Set();
@@ -65,7 +68,8 @@ module.exports = {
   register() {
     if (env.NODE_ENV === 'test') return;
     for (const job of jobs) {
-      cron.schedule(job.schedule, () => runJob(job));
+      // In the agency's time zone: "02:00" is 02:00 in Beirut whatever the server clock is set to.
+      cron.schedule(job.schedule, () => runJob(job), { timezone: env.TIME_ZONE });
       if (job.runAtStartup) runJob(job);
     }
   },
