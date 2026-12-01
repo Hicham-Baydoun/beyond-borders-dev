@@ -25,6 +25,7 @@ const Events = Object.freeze({
   BRANCH_DEACTIVATED: 'branch.deactivated',
   BRANCH_REACTIVATED: 'branch.reactivated',
   MAINTENANCE_SCHEDULED: 'maintenance.scheduled',
+  POLICY_CHANGED: 'policy.changed',
   CATALOG_CHANGED: 'catalog.changed',
   BOOKING_CREATED: 'booking.created',
   BOOKING_STATUS_CHANGED: 'booking.status_changed',

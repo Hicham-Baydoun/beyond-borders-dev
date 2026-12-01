@@ -8,4 +8,5 @@ module.exports = {
   ...require('./schemas/payment'),
   ...require('./schemas/customer'),
   ...require('./schemas/document'),
+  ...require('./schemas/policy'),
 };

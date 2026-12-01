@@ -18,3 +18,10 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 - `GET /admin/audit` (administrators): filters actor, action prefix, entity, entityId, from/to (agency days), page
   of 50. Every write route answers 405, and the database refuses UPDATE, DELETE and TRUNCATE on audit_log_entry
   (trigger in migration 20261130150000).
+
+## Cancellation policy (KAN-67)
+
+`GET /admin/cancellation-policy` (administrators) returns the current rules and their history.
+`PUT /admin/cancellation-policy { rules }` (super admin only, the policy applies to every branch) saves a new full set
+valid from now; old rows are never edited. `rulesFor(createdAt)` gives each booking the set that was in force when it
+was made. The shared schema refuses gaps, overlaps and percentages outside 0-100.
