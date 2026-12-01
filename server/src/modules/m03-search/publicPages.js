@@ -2,24 +2,24 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const execFile = promisify(require('node:child_process').execFile);
-const prisma = require('../../lib/prisma');
+const { z } = require('zod');
+const validate = require('../../middleware/validate');
 const { handle } = require('../../lib/http');
 const env = require('../../config/env');
 const { packageDetails } = require('./service');
-const { photoFile } = require('../m02-catalog/service');
+const { photoFile, visiblePackage, publicListings } = require('../m02-catalog/service');
 const { packageMeta, render, sitemap } = require('./previewHtml');
 
-const active = { status: 'ACTIVE', destination: { status: 'ACTIVE' } };
+const idRoute = validate({ params: z.object({ id: z.coerce.number().int().min(1).max(2147483647) }) });
+const searchRoute = validate({ query: z.object({ destination: z.preprocess(v => typeof v === 'string' ? v.trim().slice(0, 80) : '', z.string()) }) });
 
 function mountPublicPages(app, dist) {
   const origin = new URL(process.env.RENDER_EXTERNAL_URL || env.CLIENT_URL).origin;
   const template = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
   const cache = new Map();
-  async function details(value) {
-    const id = Number(value);
-    if (!Number.isInteger(id) || id < 1 || id > 2147483647) return null;
+  async function details(id) {
     // Recheck visibility on every request, including cache hits and after an archive in another process.
-    const visible = await prisma.package.findFirst({ where: { id, ...active }, select: { id: true } });
+    const visible = await visiblePackage(id);
     if (!visible) { cache.delete(id); return null; }
     const hit = cache.get(id);
     if (hit && hit.until > Date.now()) return hit.pkg;
@@ -28,13 +28,13 @@ function mountPublicPages(app, dist) {
     cache.set(id, { pkg, until: Date.now() + 300000 });
     return pkg;
   }
-  app.get('/packages/:id', handle(async (req, res) => {
+  app.get('/packages/:id', idRoute, handle(async (req, res) => {
     if (req.session?.user) return res.set('Cache-Control', 'private, no-store').send(template);
     const pkg = await details(req.params.id);
     if (!pkg) return res.status(404).set('Cache-Control', 'no-store').send(template);
     res.set('Cache-Control', 'private, no-cache').send(render(template, packageMeta(pkg, origin)));
   }));
-  app.get('/share-images/packages/:id.jpg', handle(async (req, res) => {
+  app.get('/share-images/packages/:id.jpg', idRoute, handle(async (req, res) => {
     const pkg = await details(req.params.id);
     if (!pkg) return res.sendStatus(404);
     const file = pkg.photos.length ? await photoFile(pkg.photos[0].id) : path.join(dist, 'brand', 'beyond-borders-logo.png');
@@ -46,9 +46,9 @@ function mountPublicPages(app, dist) {
     ], { encoding: 'buffer', timeout: 8000, maxBuffer: 4 * 1024 * 1024 });
     res.type('jpeg').set('Cache-Control', 'public, max-age=300').send(stdout);
   }));
-  app.get('/search', (req, res, next) => {
+  app.get('/search', searchRoute, (req, res, next) => {
     if (req.session?.user) return next();
-    const destination = typeof req.query.destination === 'string' ? req.query.destination.trim().slice(0, 80) : '';
+    const destination = req.query.destination;
     const url = new URL('/search', origin);
     if (destination) url.searchParams.set('destination', destination);
     res.set('Cache-Control', 'private, no-cache').send(render(template, {
@@ -58,10 +58,7 @@ function mountPublicPages(app, dist) {
     }));
   });
   app.get('/sitemap.xml', handle(async (_req, res) => {
-    const [packages, destinations] = await Promise.all([
-      prisma.package.findMany({ where: active, select: { id: true }, orderBy: { id: 'asc' } }),
-      prisma.destination.findMany({ where: { status: 'ACTIVE' }, select: { name: true }, orderBy: { name: 'asc' } }),
-    ]);
+    const [packages, destinations] = await publicListings();
     const urls = new Set([origin + '/search', ...packages.map(p => origin + '/packages/' + p.id)]);
     for (const d of destinations) {
       const url = new URL('/search', origin);

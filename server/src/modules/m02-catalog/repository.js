@@ -105,7 +105,16 @@ const overlappingSeasonal = (packageId, start, end, exceptId) =>
     },
   });
 
+const publicPackages = { status: 'ACTIVE', destination: { status: 'ACTIVE' } };
+const visiblePackage = id => prisma.package.findFirst({ where: { id, ...publicPackages }, select: { id: true } });
+const publicListings = () => Promise.all([
+  prisma.package.findMany({ where: publicPackages, select: { id: true }, orderBy: { id: 'asc' } }),
+  prisma.destination.findMany({ where: { status: 'ACTIVE' }, select: { name: true }, orderBy: { name: 'asc' } }),
+]);
+
 module.exports = {
+  visiblePackage,
+  publicListings,
   listDestinations,
   findDestination,
   createDestination,
