@@ -17,10 +17,14 @@ const searchRoute = validate({ query: z.object({ destination: z.preprocess(v => 
 // ImageMagick on every request let a burst of requests use up the small server's memory. When ImageMagick is missing
 // or fails, the original picture is sent as it is: the preview still shows it, only not cropped to 1200x630.
 const SHARE_IMAGE_MS = 600_000;
-const shareImages = new Map(); // key -> { until, image: Promise<Buffer | null> }
+const MAX_CACHED = 32;
+const MAX_WAITING = 3; // crops queued or running; beyond that the original is sent at once
+const shareImages = new Map(); // key -> { until, settled, image: Promise<Buffer | null> }
 let converting = Promise.resolve();
+let waiting = 0;
 
 function crop(file) {
+  waiting += 1;
   const decoder = path.extname(file).toLowerCase() === '.png' ? 'png:' : 'jpeg:';
   const run = () =>
     execFile(process.platform === 'win32' ? 'magick' : 'convert', [
@@ -30,16 +34,29 @@ function crop(file) {
     ], { encoding: 'buffer', timeout: 8000, maxBuffer: 4 * 1024 * 1024 }).then(({ stdout }) => stdout);
   const next = converting.then(run, run);
   converting = next.catch(() => {});
-  return next;
+  return next.finally(() => {
+    waiting -= 1;
+  });
 }
 
+// null: send the original picture.
 function shareImage(key, file) {
   const hit = shareImages.get(key);
-  if (hit && hit.until > Date.now()) return hit.image;
-  const image = crop(file).catch(() => null); // null: send the original picture
-  if (shareImages.size >= 32) shareImages.delete(shareImages.keys().next().value);
-  shareImages.set(key, { until: Date.now() + SHARE_IMAGE_MS, image });
-  return image;
+  if (hit && hit.until > Date.now()) return hit.image; // also a crop still running: it is never made twice
+  if (waiting >= MAX_WAITING) return Promise.resolve(null); // busy: not cached, so it is cropped later
+  const entry = { until: Date.now() + SHARE_IMAGE_MS, settled: false };
+  entry.image = crop(file)
+    .catch(() => null)
+    .finally(() => {
+      entry.settled = true;
+    });
+  // Make room by dropping the oldest finished picture; one still being made is kept.
+  if (shareImages.size >= MAX_CACHED) {
+    const done = [...shareImages].find(([, e]) => e.settled);
+    if (done) shareImages.delete(done[0]);
+  }
+  if (shareImages.size < MAX_CACHED) shareImages.set(key, entry);
+  return entry.image;
 }
 
 function mountPublicPages(app, dist) {
