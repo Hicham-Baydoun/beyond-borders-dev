@@ -63,6 +63,16 @@ function runSafetyChecks(vars = process.env) {
     prod ? 'Production uses a Stripe TEST key: no real money is taken. Switch to the live key when the agency is ready.' : 'A Stripe LIVE key is used outside production: real cards would be charged. Use a test key.',
   );
 
+  add(
+    'smtp-login',
+    'error',
+    Boolean(env.SMTP_USER) === Boolean(env.SMTP_PASS),
+    'The mail login is set together',
+    env.SMTP_USER
+      ? 'SMTP_USER is set but SMTP_PASS is not: the mail server will refuse every email. Add the password (for Brevo, the SMTP key).'
+      : 'SMTP_PASS is set but SMTP_USER is not: the password is never used. Add the login or remove both.',
+  );
+
   const sameChar = /^(.)\1+$/.test(env.ENCRYPTION_KEY);
   add(
     'encryption-key',
@@ -90,7 +100,14 @@ function runSafetyChecks(vars = process.env) {
       'Add ?sslmode=require to DATABASE_URL so passwords and passport data never cross the internet in clear.',
     );
     add('database-remote', 'warning', !LOCAL_HOST.test(env.DATABASE_URL), 'Production uses the hosted database', 'DATABASE_URL points to a local database in production.');
-    add('smtp', 'warning', env.SMTP_HOST !== 'localhost', 'Emails go to a real mail server', 'SMTP_HOST is localhost: confirmation and password emails will not reach anyone.');
+    add('smtp', 'warning', env.SMTP_HOST !== 'localhost', 'Emails go to a real mail server', 'SMTP_HOST is localhost: confirmation and password emails will not reach anyone. See docs/operations/email.md.');
+    add(
+      'mail-from',
+      'warning',
+      !/@[^\s>]+\.test\b/i.test(env.MAIL_FROM),
+      'Emails come from a real address',
+      'MAIL_FROM is a .test address, which no mail provider accepts. Use the sender address verified with the provider, for example: Beyond Borders <you@gmail.com>.',
+    );
     add('stripe-on', 'warning', hasKey, 'Card payments are switched on', 'No Stripe keys: customers can only pay at the office.');
   }
 

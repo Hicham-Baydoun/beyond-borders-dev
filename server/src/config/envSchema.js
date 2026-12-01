@@ -20,6 +20,9 @@ const envSchema = z.object({
   ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'must be 64 hex characters'),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().default(1025),
+  // The mail provider's login. Mailpit (development) needs none; every real provider does.
+  SMTP_USER: blankIsUnset(z.string().optional()),
+  SMTP_PASS: blankIsUnset(z.string().optional()),
   MAIL_FROM: z.string().default('Beyond Borders <no-reply@bbtravel.test>'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
   // The agency's local time, for rules like 'maintenance only between 00:00 and 06:00' (NFR-AVA-01).

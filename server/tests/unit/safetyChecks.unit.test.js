@@ -13,6 +13,9 @@ const goodProd = () => ({
   ENCRYPTION_KEY: randomHex(),
   CLIENT_URL: 'https://bbtravel.example',
   SMTP_HOST: 'smtp.example.com',
+  SMTP_USER: 'login@smtp.example.com',
+  SMTP_PASS: randomSecret(),
+  MAIL_FROM: 'Beyond Borders <bookings@bbtravel.example>',
   ALLOW_CLOCK_CONTROL: 'false',
   STRIPE_SECRET_KEY: 'sk_live_abc',
   STRIPE_WEBHOOK_SECRET: 'whsec_abc',
@@ -72,6 +75,20 @@ test('production: a local database, localhost mail and no Stripe are warnings', 
   expect(failed({ ...goodProd(), DATABASE_URL: 'postgresql://app:pw@localhost:5432/bbtms' })).toEqual(['warning:database-remote']);
   expect(failed({ ...goodProd(), SMTP_HOST: 'localhost' })).toEqual(['warning:smtp']);
   expect(failed({ ...goodProd(), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' })).toEqual(['warning:stripe-on']);
+});
+
+test('mail login: a user without a password (or the reverse) is an error, in any environment', () => {
+  expect(failed({ ...goodProd(), SMTP_PASS: '' })).toEqual(['error:smtp-login']);
+  expect(failed({ ...goodProd(), SMTP_USER: '' })).toEqual(['error:smtp-login']);
+  const dev = { DATABASE_URL: 'postgresql://localhost/x', SESSION_SECRET: randomSecret(), ENCRYPTION_KEY: randomHex(), SMTP_USER: 'me' };
+  expect(failed(dev)).toEqual(['error:smtp-login']);
+});
+
+test('production: the example .test sender is a warning (providers only send from a verified address)', () => {
+  expect(failed({ ...goodProd(), MAIL_FROM: 'Beyond Borders <no-reply@bbtravel.test>' })).toEqual(['warning:mail-from']);
+  const vars = goodProd();
+  delete vars.MAIL_FROM; // the default is the .test address
+  expect(failed(vars)).toEqual(['warning:mail-from']);
 });
 
 test('an unknown time zone is an error', () => {
