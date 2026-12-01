@@ -576,8 +576,9 @@ enum ExpenseCategory {
 model AdminAlert {
   id            Int       @id @default(autoincrement())
   kind          String // WRONG_AMOUNT | PAID_LATE | REFUND_FAILED
-  bookingId     Int
-  reference     String
+  bookingId     Int?
+  reference     String?
+  budgetDay     String? @unique
   branchId      Int? // the booking's branch (null: online), for BRN-02 visibility
   paymentId     Int? // the late payment, or the failed refund
   amount        Decimal?  @db.Decimal(10, 2)
@@ -636,4 +637,10 @@ model CustomerTagLink {
   @@id([customerId, tagId])
   @@index([tagId])
   @@map("customer_tag_link")
+}
+
+model MailBudget {
+  day String @id
+  reserved Int @default(0)
+  @@map("mail_budget")
 }

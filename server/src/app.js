@@ -23,7 +23,9 @@ function createApp() {
   // NFR-SEC-01: plain-HTTP requests that came through the proxy are sent to HTTPS (production only).
   app.use(httpsOnly({ enabled: env.NODE_ENV === 'production' }));
   // Helmet's defaults include Strict-Transport-Security (1 year) and CSP upgrade-insecure-requests.
-  app.use(helmet());
+  app.use(helmet(process.env.TURNSTILE_SECRET_KEY ? { contentSecurityPolicy: { directives: {
+    scriptSrc: ["'self'", 'https://challenges.cloudflare.com'], frameSrc: ["'self'", 'https://challenges.cloudflare.com'],
+  } } } : {}));
 
   // Basic flood protection for every route, applied before sessions so floods never reach the database.
   // Stricter limits for login and password reset belong to M1 (FR-ACC).

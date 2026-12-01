@@ -5,6 +5,7 @@ const { rateLimit } = require('express-rate-limit');
 const env = require('../../config/env');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
+const challenge = require('./turnstile');
 const schemas = require('./schemas');
 const controller = require('./controller');
 
@@ -21,15 +22,15 @@ const authLimiter = rateLimit({
     res.status(429).json({ error: 'Too many attempts from your network. Wait 15 minutes, then try again.' }),
 });
 
-router.post('/auth/register', publicRoute, authLimiter, validate({ body: schemas.register }), controller.register);
+router.post('/auth/register', publicRoute, authLimiter, challenge, validate({ body: schemas.register }), controller.register);
 router.post('/auth/confirm', publicRoute, validate({ body: schemas.token }), controller.confirm);
-router.post('/auth/confirm/resend', publicRoute, authLimiter, validate({ body: schemas.resend }), controller.resend);
+router.post('/auth/confirm/resend', publicRoute, authLimiter, challenge, validate({ body: schemas.resend }), controller.resend);
 router.post('/auth/login', publicRoute, authLimiter, validate({ body: schemas.login }), controller.login);
 router.post('/auth/logout', publicRoute, controller.logout);
 router.get('/auth/me', requireRole(Roles.CUSTOMER, Roles.AGENT, Roles.ADMINISTRATOR, Roles.SUPER_ADMIN), controller.me);
 
 // FR-ACC-05 forgotten password (also completes staff invitations)
-router.post('/auth/password/forgot', publicRoute, authLimiter, validate({ body: schemas.resend }), controller.forgotPassword);
+router.post('/auth/password/forgot', publicRoute, authLimiter, challenge, validate({ body: schemas.resend }), controller.forgotPassword);
 router.post('/auth/password/reset', publicRoute, authLimiter, validate({ body: schemas.resetPassword }), controller.resetPassword);
 
 // FR-ACC-06 staff accounts. Administrators and super admins; the service limits a branch administrator

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { emailOnlySchema } from '@bb/shared';
+import { useChallenge } from './Turnstile.jsx';
 import { api } from '../../lib/api.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { Alert, Button } from '../../components/ui';
@@ -10,11 +11,12 @@ import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 import AuthShell from './AuthShell.jsx';
 
 export default function ForgotPassword() {
+  const challenge = useChallenge();
   const [sentTo, setSentTo] = useState(null);
   const form = useApiForm(emailOnlySchema, { email: '' });
 
   const onSubmit = form.submit(async ({ email }) => {
-    await api('/auth/password/forgot', { method: 'POST', body: { email } });
+    await api('/auth/password/forgot', { method: 'POST', body: { email, challengeToken: challenge.token } }).finally(challenge.reset);
     setSentTo(email);
   });
 
@@ -43,7 +45,7 @@ export default function ForgotPassword() {
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <FormError form={form} />
           <FormInput form={form} name="email" label="Email" type="email" autoComplete="email" required />
-          <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Send me a link</Button>
+          {challenge.widget}          <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Send me a link</Button>
         </form>
       )}
     </AuthShell>
