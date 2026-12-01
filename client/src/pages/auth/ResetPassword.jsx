@@ -69,8 +69,8 @@ export default function ResetPassword() {
             linkProblem && !welcome ? <Button size="sm" variant="secondary" to="/forgot-password">Get a new link</Button> : null
           }
         />
-        <FormInput form={form} name="newPassword" label="New password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} required />
-        <FormInput form={form} name="repeat" label="Repeat the password" type="password" autoComplete="new-password" required />
+        <FormInput form={form} name="newPassword" label="New password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
+        <FormInput form={form} name="repeat" label="Repeat the password" type="password" autoComplete="new-password" revealable required />
         <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Save password</Button>
       </form>
     </AuthShell>

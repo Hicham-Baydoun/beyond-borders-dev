@@ -82,6 +82,19 @@ test.describe('public pages', () => {
   });
 });
 
+  test('the show password button makes the typed password readable (UI-05)', async ({ page }) => {
+    await page.goto('/login');
+    const password = page.locator('input[name="password"]');
+    await password.fill('Secret-123');
+    await expect(password).toHaveAttribute('type', 'password');
+    await page.getByRole('button', { name: 'Show password' }).click();
+    await expect(password).toHaveAttribute('type', 'text');
+    await expect(password).toHaveValue('Secret-123');
+    await expect(page.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Hide password' }).click();
+    await expect(password).toHaveAttribute('type', 'password');
+  });
+
 test.describe('staff area', () => {
   test('super admin logs in, lands on the dashboard and every built page fits the screen', async ({ page }) => {
     test.slow(); // opens every staff page; on a busy CI machine Firefox needs more than 30 s
