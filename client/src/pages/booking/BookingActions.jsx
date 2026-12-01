@@ -74,7 +74,10 @@ export function CancelBookingDialog({ booking, onClose, onDone }) {
         <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
           {Number(q.refundAmount) > 0 ? (
             <Alert tone="info" title={`Refund: ${formatPrice(q.refundAmount)}`}>
-              {q.percent}% of the {formatPrice(q.amountPaid)} paid, because departure is {q.daysBefore} days away. It is paid back the same way the booking was paid.
+              {q.extrasRefund !== undefined
+                ? `${q.percent}% of the trip (${formatPrice(q.tripRefund)}) because departure is ${q.daysBefore} days away, plus ${formatPrice(q.extrasRefund)} of refundable extras. Non-refundable extras such as insurance are kept.`
+                : `${q.percent}% of the ${formatPrice(q.amountPaid)} paid, because departure is ${q.daysBefore} days away.`}{' '}
+              It is paid back the same way the booking was paid.
             </Alert>
           ) : (
             <Alert tone="warning" title="No refund">

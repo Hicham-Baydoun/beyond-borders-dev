@@ -5,7 +5,7 @@ const { agencyToday } = require('../../lib/agencyTime');
 const { notFound } = require('../../lib/errors');
 const catalog = require('../m02-catalog/service');
 const bookings = require('../m04-booking/service');
-const { day } = require('../m02-catalog/pricing');
+const { computePrice, day } = require('../m02-catalog/pricing');
 const repo = require('./repository');
 // M9 loads M4, which loads this module's neighbours; loaded on first use.
 const reviews = () => require('../m09-reviews/service');
@@ -16,6 +16,9 @@ const priceView = (p) => ({
   // The price before the discount, shown crossed out; null when no discount applies.
   oldPrice: p.discountPercent > 0 ? p.priceBeforeDiscount : null,
   discountPercent: p.discountPercent,
+  // ENH-02: "Children 2-11: $487.50, infants: $65"; null when the package has no such rate.
+  childPrice: p.childPrice ?? null,
+  infantPrice: p.infantPrice ?? null,
 });
 
 // filters: { destination, from, to, maxPrice, travelers } (validated by the route; travelers defaults to 1).
@@ -71,15 +74,23 @@ async function packageDetails(id, { seeStaffView = false } = {}) {
   const today = agencyToday();
   const upcoming = pkg.departures.filter((d) => d.status === 'OPEN' && d.departureDate > today);
   const ids = upcoming.map((d) => d.id);
-  const [left, prices, reviewSummary] = await Promise.all([bookings.placesLeft(ids), catalog.pricesFor(ids, today), reviews().summaryFor(pkg.id)]);
+  const [left, prices, reviewSummary, extras] = await Promise.all([
+    bookings.placesLeft(ids),
+    catalog.pricesFor(ids, today),
+    reviews().summaryFor(pkg.id),
+    catalog.activeExtras(pkg.id), // ENH-04
+  ]);
   const departures = upcoming.map((d) => ({ ...d, placesLeft: left.get(d.id) ?? 0, ...priceView(prices.get(d.id)) }));
   const cheapest = departures.reduce((min, d) => (!min || Number(d.pricePerPerson) < Number(min.pricePerPerson) ? d : min), null);
 
   return {
     ...pkg,
     departures,
+    extras,
     // "From $X": the lowest price among the upcoming departures, or the package price when there are none.
-    fromPrice: cheapest ? priceView(cheapest) : { pricePerPerson: pkg.pricePerPerson, oldPrice: null, discountPercent: 0 },
+    fromPrice: cheapest
+      ? priceView(cheapest)
+      : priceView(computePrice({ basePrice: pkg.pricePerPerson, departureDate: today, bookingDate: today, childPercent: pkg.childPercent, infantPercent: pkg.infantPercent })),
     // FR-SRC-03: average and count of visible reviews only (M9).
     ...reviewSummary,
   };
@@ -92,7 +103,7 @@ async function departureDetails(id) {
   const today = agencyToday();
   const bookable = d && d.status === 'OPEN' && d.departureDate > today && d.package.status === 'ACTIVE' && d.package.destination.status === 'ACTIVE';
   if (!bookable) throw notFound('This departure can no longer be booked. Choose another date.');
-  const [left, prices] = await Promise.all([bookings.placesLeft([id]), catalog.pricesFor([id], today)]);
+  const [left, prices, extras] = await Promise.all([bookings.placesLeft([id]), catalog.pricesFor([id], today), catalog.activeExtras(d.package.id)]);
   const { id: packageId, title, durationDays, destination, photos } = d.package;
   return {
     id: d.id,
@@ -100,6 +111,8 @@ async function departureDetails(id) {
     returnDate: d.returnDate,
     placesLeft: left.get(id) ?? 0,
     ...priceView(prices.get(id)),
+    singleSupplement: d.package.singleSupplement, // ENH-03: null = single rooms not offered
+    extras, // ENH-04: the extras that can be added on the booking form
     package: { id: packageId, title, durationDays, destination: { name: destination.name, country: destination.country }, photoUrl: photos[0]?.url ?? null },
   };
 }

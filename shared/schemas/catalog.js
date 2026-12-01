@@ -32,6 +32,23 @@ const destination = z.object({
   description: text('Description is required.', 2000),
 });
 
+// An amount that may be empty (null) or 0, as a 2-decimal string.
+const optionalMoney = (msg) =>
+  z.preprocess(
+    (v) => (v === '' || v === undefined || v === null ? null : typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : v),
+    z.string({ invalid_type_error: msg }).regex(MONEY, msg).nullable(),
+  );
+
+// ENH-02 (KAN-107): a child (2-11) or infant (under 2) rate, as a whole percentage of the adult price.
+// Empty = no such rate: the traveler pays the adult price.
+const percentOfAdult = (label) => {
+  const msg = `Enter the ${label} price as a percentage of the adult price, from 0 to 100, or leave it empty.`;
+  return z.preprocess(
+    (v) => (v === '' || v === undefined || v === null ? null : typeof v === 'string' ? Number(v.trim()) : v),
+    z.number({ invalid_type_error: msg }).int(msg).min(0, msg).max(100, msg).nullable(),
+  );
+};
+
 // FR-CAT-02
 const packageFields = z.object({
   destinationId: id('Choose a destination.'),
@@ -44,6 +61,10 @@ const packageFields = z.object({
     .max(60, 'Duration can be at most 60 days.'),
   pricePerPerson: money('Price must be greater than 0.'),
   includedServices: text('List the included services.', 1000),
+  // ENH-03 (KAN-108): the extra for a single room, per room. Empty: single rooms are not offered. 0 is allowed.
+  singleSupplement: optionalMoney('Enter the single room supplement in dollars, for example 180, or leave it empty.').optional(),
+  childPercent: percentOfAdult('child').optional(),
+  infantPercent: percentOfAdult('infant').optional(),
 });
 
 // FR-CAT-03. "In the future" is checked by the server against the staging clock.
@@ -87,7 +108,49 @@ const promotion = z
     path: ['value'],
   });
 
+// ENH-04 (KAN-109): an optional extra sold with the package. Its price is per traveler or once per booking.
+const EXTRA_UNITS = ['PERSON', 'BOOKING'];
+const extraFields = z.object({
+  name: text('Name the extra, for example "Travel insurance".', 80),
+  price: money('Enter a price greater than 0.'),
+  per: z.enum(EXTRA_UNITS, { errorMap: () => ({ message: 'Choose per traveler or per booking.' }) }),
+  refundable: z.boolean({ invalid_type_error: 'Say whether the extra is refunded when the booking is cancelled.' }).default(true),
+});
+const extraUpdate = extraFields
+  .extend({ active: z.boolean() })
+  .partial()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Change a field, then save.');
+
+// ENH-05 (KAN-110): a promo code. Codes are letters, digits and dashes, stored upper-case.
+const PROMO_KINDS = ['PERCENT', 'AMOUNT'];
+const promoCodeText = z
+  .string({ required_error: 'Enter the code.' })
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9-]{3,30}$/, 'A code has 3 to 30 letters, digits or dashes, for example SUMMER10.');
+const optionalCount = (msg) =>
+  z.preprocess((v) => (v === '' || v === undefined || v === null ? null : Number(v)), z.number({ invalid_type_error: msg }).int(msg).min(1, msg).nullable()).optional();
+const promoCode = z
+  .object({
+    code: promoCodeText,
+    kind: z.enum(PROMO_KINDS, { errorMap: () => ({ message: 'Choose a percentage or a fixed amount.' }) }),
+    value: money('Enter a value greater than 0.'),
+    validFrom: isoDate('Enter the first day the code works.'),
+    validTo: isoDate('Enter the last day the code works.'),
+    maxUses: optionalCount('Enter how many bookings may use the code in total (1 or more), or leave it empty.'),
+    maxPerCustomer: optionalCount('Enter how many times one customer may use it (1 or more), or leave it empty.'),
+    packageIds: z.array(z.coerce.number().int().positive()).max(200).default([]),
+  })
+  .refine((v) => v.validTo >= v.validFrom, { message: 'The last day must be on or after the first day.', path: ['validTo'] })
+  .refine((v) => v.kind !== 'PERCENT' || Number(v.value) <= 100, { message: 'A percentage can be at most 100.', path: ['value'] });
+
 module.exports = {
+  promoCodeSchema: promoCode,
+  promoCodeTextSchema: promoCodeText,
+  PROMO_KINDS,
+  extraSchema: extraFields,
+  extraUpdateSchema: extraUpdate,
+  EXTRA_UNITS,
   destinationSchema: destination,
   destinationUpdateSchema: someField(destination, 'Change a field, then save.'),
   packageSchema: packageFields,

@@ -17,15 +17,17 @@ const isConfigured = () => Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_S
 const MIN_SESSION_SECONDS = 31 * 60;
 
 // Returns { id, url }. amountCents: the booking's full total (FR-PAY-02).
-async function createCheckout({ reference, amountCents, currency, successUrl, cancelUrl, customerEmail }) {
+// lines (ENH-02): [{ name, unitAmountCents, quantity }], one per price category; they must add up to amountCents,
+// otherwise (or when missing) the checkout shows the total as one line.
+async function createCheckout({ reference, amountCents, currency, successUrl, cancelUrl, customerEmail, lines = [] }) {
+  const linesTotal = lines.reduce((sum, l) => sum + l.unitAmountCents * l.quantity, 0);
+  const items = lines.length && linesTotal === amountCents ? lines : [{ name: 'Trip', unitAmountCents: amountCents, quantity: 1 }];
   const session = await stripe().checkout.sessions.create({
     mode: 'payment',
-    line_items: [
-      {
-        quantity: 1,
-        price_data: { currency, unit_amount: amountCents, product_data: { name: `Beyond Borders Travel, booking ${reference}` } },
-      },
-    ],
+    line_items: items.map((l) => ({
+      quantity: l.quantity,
+      price_data: { currency, unit_amount: l.unitAmountCents, product_data: { name: `Beyond Borders Travel, booking ${reference}: ${l.name}` } },
+    })),
     customer_email: customerEmail,
     metadata: { bookingReference: reference },
     payment_intent_data: { metadata: { bookingReference: reference } },

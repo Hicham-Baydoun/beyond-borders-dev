@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatRange, nightsBetween } from '../../lib/format.js';
+import { agePriceNote } from '../../lib/agePrices.js';
 import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../components/ui';
 import { PackageReviews } from '../booking/Review.jsx';
 
@@ -65,6 +66,7 @@ export default function PackageDetails() {
   }
 
   const p = state.pkg;
+  const ageNote = agePriceNote(p.fromPrice, formatPrice); // ENH-02
   const services = p.includedServices.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
   const columns = [
     {
@@ -109,6 +111,12 @@ export default function PackageDetails() {
           <span aria-hidden="true">·</span>
           <span>{p.reviewCount ? `${p.averageRating} ★ from ${p.reviewCount} ${p.reviewCount === 1 ? 'review' : 'reviews'}` : 'No reviews yet'}</span>
         </p>
+        {ageNote && <p className="mt-1 text-sm text-primary-600">{ageNote}</p>}
+        {/* ENH-03: prices are per person sharing a room. */}
+        <p className="mt-1 text-sm text-primary-600">
+          Per person sharing a double or twin room.{' '}
+          {p.singleSupplement != null ? `Single room: ${formatPrice(p.singleSupplement)} more.` : 'Single rooms are not offered on this trip.'}
+        </p>
       </header>
 
       <div className="grid gap-10 lg:grid-cols-[3fr_2fr]">
@@ -128,6 +136,23 @@ export default function PackageDetails() {
           </section>
         </div>
       </div>
+
+      {p.extras?.length > 0 && (
+        <section aria-labelledby="extras-title">
+          <h2 id="extras-title" className="text-2xl">Optional extras</h2>
+          <ul className="mt-2 space-y-1 text-primary-700">
+            {p.extras.map((e) => (
+              <li key={e.id} className="flex flex-wrap gap-x-2">
+                <span>{e.name}</span>
+                <span className="text-primary-500">
+                  {formatPrice(e.price)} {e.per === 'PERSON' ? 'per traveler' : 'per booking'}
+                  {!e.refundable && ', not refunded on cancellation'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="dates-title">
         <h2 id="dates-title" className="text-3xl">Dates and prices</h2>

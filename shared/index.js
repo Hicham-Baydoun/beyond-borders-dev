@@ -11,4 +11,6 @@ module.exports = {
   ...require('./schemas/policy'),
   ...require('./schemas/expense'),
   ...require('./schemas/review'),
+  ...require('./priceCategory'),
+  ...require('./rooms'),
 };

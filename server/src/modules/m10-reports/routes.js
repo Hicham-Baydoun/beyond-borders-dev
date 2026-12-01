@@ -24,7 +24,13 @@ const reportQuery = z
     format: z.enum(['json', 'csv', 'pdf'], { errorMap: () => ({ message: 'Export as csv or pdf.' }) }).optional(),
   })
   .refine((q) => q.to >= q.from, { path: ['to'], message: 'The end date must be after the start date.' });
-const salesQuery = reportQuery.and(z.object({ groupBy: z.enum(['day', 'month', 'destination'], { errorMap: () => ({ message: 'Group by day, month or destination.' }) }).default('month') }));
+const salesQuery = reportQuery.and(
+  z.object({
+    groupBy: z.enum(['day', 'month', 'destination'], { errorMap: () => ({ message: 'Group by day, month or destination.' }) }).default('month'),
+    // ENH-05 (KAN-110): only the bookings that used this promo code.
+    promoCodeId: z.coerce.number().int().positive().optional(),
+  }),
+);
 
 router.get('/reports/sales', requireRole(Roles.ADMINISTRATOR), validate({ query: salesQuery }), controller.sales);
 router.get('/reports/cancellations', requireRole(Roles.ADMINISTRATOR), validate({ query: reportQuery }), controller.cancellations);

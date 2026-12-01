@@ -16,13 +16,26 @@ const ruleFor = (rules, daysBefore) =>
   rules.find((r) => daysBefore >= r.minDaysBefore && (r.maxDaysBefore === null || r.maxDaysBefore === undefined || daysBefore <= r.maxDaysBefore));
 
 // amountPaid: Decimal | string | number. departureDate, today: 'YYYY-MM-DD'.
-// Returns { amountPaid, daysBefore, percent, refundAmount } with money as 2-decimal strings.
-function calculateRefund({ amountPaid, departureDate, today, rules }) {
+// extras (ENH-04, KAN-109): the booking's extras, { refundable, nonRefundable } totals. The percentage applies to the
+// TRIP part of what was paid; refundable extras come back in full, non-refundable ones (insurance) never.
+// Returns { amountPaid, daysBefore, percent, refundAmount, tripRefund, extrasRefund } with money as 2-decimal strings.
+function calculateRefund({ amountPaid, departureDate, today, rules, extras = { refundable: 0, nonRefundable: 0 } }) {
   const paid = new D(amountPaid);
   const daysBefore = daysBetween(today, departureDate);
   const percent = ruleFor(rules, daysBefore)?.refundPercent ?? 0;
-  const refundAmount = paid.times(percent).div(100).toDecimalPlaces(2, D.ROUND_HALF_UP);
-  return { amountPaid: paid.toFixed(2), daysBefore, percent, refundAmount: refundAmount.toFixed(2) };
+  const extrasPaid = D.min(paid, new D(extras.refundable).plus(extras.nonRefundable));
+  const tripPaid = paid.minus(extrasPaid);
+  const tripRefund = tripPaid.times(percent).div(100).toDecimalPlaces(2, D.ROUND_HALF_UP);
+  const extrasRefund = D.min(extrasPaid, new D(extras.refundable));
+  const refundAmount = tripRefund.plus(extrasRefund);
+  return {
+    amountPaid: paid.toFixed(2),
+    daysBefore,
+    percent,
+    refundAmount: refundAmount.toFixed(2),
+    // The split is only shown when the booking has extras; without them the quote is exactly as before.
+    ...(extrasPaid.gt(0) && { tripRefund: tripRefund.toFixed(2), extrasRefund: extrasRefund.toFixed(2) }),
+  };
 }
 
 module.exports = { calculateRefund, daysBetween };

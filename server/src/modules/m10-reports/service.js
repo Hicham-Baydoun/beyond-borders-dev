@@ -87,9 +87,10 @@ function reportBranch(user, requested) {
 const GROUP_LABEL = { day: 'Day', month: 'Month', destination: 'Destination' };
 
 // FR-REP-01. Returns { title, period, columns, rows, totals, empty } (the same shape every report export uses).
-async function sales(user, { groupBy = 'month', from, to, branchId }) {
-  const lines = await repo.salesLines({ from, to, groupBy, branch: reportBranch(user, branchId), timeZone: env.TIME_ZONE });
-  const rows = lines.map((l) => ({ key: l.key, bookings: l.bookings, sales: money(l.sales), refunds: money(l.refunds) }));
+async function sales(user, { groupBy = 'month', from, to, branchId, promoCodeId }) {
+  const lines = await repo.salesLines({ from, to, groupBy, branch: reportBranch(user, branchId), promoCodeId, timeZone: env.TIME_ZONE });
+  // ENH-04: extras are shown apart, as the part of sales that came from extras (sales still add up to the total).
+  const rows = lines.map((l) => ({ key: l.key, bookings: l.bookings, sales: money(l.sales), extras: money(l.extras), refunds: money(l.refunds) }));
   const sum = (k) => rows.reduce((t, r) => t.plus(r[k]), new D(0)).toFixed(2);
   return {
     title: 'Sales report',
@@ -99,10 +100,11 @@ async function sales(user, { groupBy = 'month', from, to, branchId }) {
       { key: 'key', label: GROUP_LABEL[groupBy] },
       { key: 'bookings', label: 'Confirmed bookings', align: 'right' },
       { key: 'sales', label: 'Sales', align: 'right', money: true },
+      { key: 'extras', label: 'Of which extras', align: 'right', money: true },
       { key: 'refunds', label: 'Refunds', align: 'right', money: true },
     ],
     rows,
-    totals: { key: 'Total', bookings: rows.reduce((n, r) => n + r.bookings, 0), sales: sum('sales'), refunds: sum('refunds') },
+    totals: { key: 'Total', bookings: rows.reduce((n, r) => n + r.bookings, 0), sales: sum('sales'), extras: sum('extras'), refunds: sum('refunds') },
     empty: rows.length ? null : 'No sales in this period.',
   };
 }
@@ -125,14 +127,14 @@ async function profit(user, { from, to, branchId }) {
   ]);
   const costs = await catalog.getDepartureCosts([...new Set(travelerRows.map((r) => r.departureId))]);
 
-  const line = (branchId, name) => ({ branchId, key: name, sales: new D(0), refunds: new D(0), tripCosts: new D(0), expenses: new D(0), costMissing: 0, paidBookings: 0 });
+  const line = (branchId, name) => ({ branchId, key: name, sales: new D(0), extras: new D(0), refunds: new D(0), tripCosts: new D(0), expenses: new D(0), costMissing: 0, paidBookings: 0 });
   const lines = new Map();
   const get = (id) => lines.get(id);
   // Which lines to show: the branches in scope, plus Online for head office.
   for (const b of branches) if (branch === undefined || branch.only === b.id) lines.set(b.id, line(b.id, b.name));
   if (branch === undefined || branch.only === null) lines.set(null, line(null, 'Online'));
 
-  for (const r of moneyRows) if (get(r.branchId)) Object.assign(get(r.branchId), { sales: new D(r.sales), refunds: new D(r.refunds) });
+  for (const r of moneyRows) if (get(r.branchId)) Object.assign(get(r.branchId), { sales: new D(r.sales), extras: new D(r.extras), refunds: new D(r.refunds) });
   for (const r of travelerRows) {
     const l = get(r.branchId);
     if (!l) continue;
@@ -149,6 +151,7 @@ async function profit(user, { from, to, branchId }) {
       branchId: l.branchId,
       key: l.key,
       sales: l.sales.toFixed(2),
+      extras: l.extras.toFixed(2), // ENH-04: extras revenue, already inside sales
       refunds: l.refunds.toFixed(2),
       revenue: revenue.toFixed(2),
       tripCosts: l.tripCosts.toFixed(2),
@@ -164,6 +167,7 @@ async function profit(user, { from, to, branchId }) {
   const totals = {
     key: 'Company total',
     sales: sum('sales'),
+    extras: sum('extras'),
     refunds: sum('refunds'),
     revenue: sum('revenue'),
     tripCosts: sum('tripCosts'),

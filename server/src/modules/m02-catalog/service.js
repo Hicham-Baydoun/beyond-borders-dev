@@ -16,6 +16,7 @@ const MSG = {
   packageNotFound: 'We could not find this package. Refresh the list and try again.',
   departureNotFound: 'We could not find this departure. Refresh the page and try again.',
   promotionNotFound: 'We could not find this price or promotion. Refresh the page and try again.',
+  extraNotFound: 'We could not find this extra. Refresh the page and try again.',
   photoNotFound: 'We could not find this photo. Refresh the page and try again.',
   inactiveDestination: 'Choose an active destination. Restore the destination first if it is archived.',
   archivedPackage: 'This package is archived. Restore it before adding departures or prices.',
@@ -46,6 +47,9 @@ const packageDto = (p) => ({
   description: p.description,
   durationDays: p.durationDays,
   pricePerPerson: p.pricePerPerson.toFixed(2),
+  childPercent: p.childPercent ?? null, // ENH-02
+  infantPercent: p.infantPercent ?? null,
+  singleSupplement: money(p.singleSupplement), // ENH-03: null = single rooms not offered
   currency: p.currency,
   includedServices: p.includedServices,
   status: p.status,
@@ -64,6 +68,9 @@ const departureDto = (d, placesLeft) => ({
 // Nullable Decimal -> '480.00' | null. Staff views add the cost; the public departureDto never has it (BRN-03).
 const money = (v) => v?.toFixed(2) ?? null;
 const adminDepartureDto = (d, placesLeft) => ({ ...departureDto(d, placesLeft), costPerPerson: money(d.costPerPerson) });
+
+// ENH-04: an extra as shown to customers and staff.
+const extraDto = (e) => ({ id: e.id, name: e.name, price: e.price.toFixed(2), per: e.per, refundable: e.refundable, active: e.active });
 
 const promotionDto = (p) => ({
   id: p.id,
@@ -167,6 +174,7 @@ async function getPackageForAdmin(id) {
     ...packageDto(p),
     departures: p.departures.map((d) => adminDepartureDto(d, left.get(d.id))),
     promotions: p.promotions.map(promotionDto),
+    extras: (await repo.listExtras(id)).map(extraDto), // ENH-04: active and inactive
   };
 }
 
@@ -183,9 +191,13 @@ async function updatePackage(id, data, actor) {
   if (data.destinationId !== undefined && data.destinationId !== before.destinationId) await assertActiveDestination(data.destinationId);
   const p = await repo.updatePackage(id, data);
   const priceChange = data.pricePerPerson !== undefined && !before.pricePerPerson.equals(data.pricePerPerson);
+  const rateChange = ['childPercent', 'infantPercent'].filter((k) => data[k] !== undefined && data[k] !== before[k]);
+  const supplementChange = data.singleSupplement !== undefined && money(before.singleSupplement) !== money(p.singleSupplement);
   changed(actor, 'package', id, 'updated', {
     fields: Object.keys(data),
     ...(priceChange && { price: { from: before.pricePerPerson.toFixed(2), to: p.pricePerPerson.toFixed(2) } }),
+    ...(rateChange.length && { rates: Object.fromEntries(rateChange.map((k) => [k, { from: before[k], to: p[k] }])) }),
+    ...(supplementChange && { singleSupplement: { from: money(before.singleSupplement), to: money(p.singleSupplement) } }),
   });
   return packageDto(p);
 }
@@ -285,23 +297,117 @@ async function deletePromotion(id, actor) {
 
 // Prices of many departures for one booking date, in one query: Map(departureId -> computePrice result).
 // bookingDate defaults to today at the agency.
-async function pricesFor(departureIds, bookingDate = agencyToday()) {
+// opts.ignoreDiscounts (ENH-05): the price before any automatic discount (seasonal prices still apply).
+async function pricesFor(departureIds, bookingDate = agencyToday(), opts = {}) {
   if (!departureIds.length) return new Map();
   const rows = await repo.departuresForPricing(departureIds);
   return new Map(
     rows.map((d) => [
       d.id,
-      computePrice({ basePrice: d.package.pricePerPerson, departureDate: d.departureDate, bookingDate, promotions: d.package.promotions }),
+      computePrice({
+        basePrice: d.package.pricePerPerson,
+        departureDate: d.departureDate,
+        bookingDate,
+        promotions: d.package.promotions,
+        childPercent: d.package.childPercent,
+        infantPercent: d.package.infantPercent,
+        ignoreDiscounts: Boolean(opts.ignoreDiscounts),
+      }),
     ]),
   );
 }
 
 // BR-01 for one departure. Used by M4 when a booking is created (the price is then frozen on the booking).
-async function priceFor(departureId, bookingDate = agencyToday()) {
-  const price = (await pricesFor([departureId], bookingDate)).get(departureId);
+async function priceFor(departureId, bookingDate = agencyToday(), opts = {}) {
+  const price = (await pricesFor([departureId], bookingDate, opts)).get(departureId);
   if (!price) throw notFound(MSG.departureNotFound);
   return price;
 }
+
+// ---------- Extras (ENH-04, KAN-109) ----------
+// Taking an extra off the package makes it inactive: new bookings can't choose it, bookings already made keep their
+// frozen copy (M4 booking_extra), so their totals never change.
+
+async function createExtra(packageId, data, actor) {
+  const p = await findPackageOrFail(packageId);
+  if (p.status !== 'ACTIVE') throw conflict(MSG.archivedPackage);
+  const e = await repo.createExtra(packageId, data);
+  changed(actor, 'extra', e.id, 'created', { packageId, name: e.name, price: e.price.toFixed(2), per: e.per });
+  return extraDto(e);
+}
+
+async function updateExtra(id, data, actor) {
+  const before = await repo.findExtra(id);
+  if (!before) throw notFound(MSG.extraNotFound);
+  const e = await repo.updateExtra(id, data);
+  const action = data.active === false ? 'deactivated' : data.active === true && !before.active ? 'reactivated' : 'updated';
+  changed(actor, 'extra', id, action, { packageId: before.packageId, fields: Object.keys(data) });
+  return extraDto(e);
+}
+
+// The extras a customer may choose now, for the package page, the booking form and M4's booking check.
+const activeExtras = async (packageId) => (await repo.listExtras(packageId, { activeOnly: true })).map(extraDto);
+
+// ---------- Promo codes (ENH-05, KAN-110) ----------
+
+const PROMO_MSG = {
+  unknown: "We don't know this code. Check the spelling, or leave the field empty.",
+  inactive: 'This code is no longer valid.',
+  notYet: (d) => `This code works from ${d}.`,
+  expired: 'This code has expired.',
+  otherTrip: 'This code is not valid for this trip.',
+  taken: 'A code with this name already exists. Choose another name.',
+};
+const promoDto = (c) => ({
+  id: c.id,
+  code: c.code,
+  kind: c.kind,
+  value: c.value.toFixed(2),
+  validFrom: day(c.validFrom),
+  validTo: day(c.validTo),
+  maxUses: c.maxUses,
+  maxPerCustomer: c.maxPerCustomer,
+  packageIds: c.packageIds,
+  active: c.active,
+  createdAt: c.createdAt,
+});
+
+// Admin list, with uses and revenue from M4.
+async function listPromoCodes() {
+  const rows = await repo.listPromoCodes();
+  const stats = await bookings().promoStats(rows.map((c) => c.id));
+  return rows.map((c) => ({ ...promoDto(c), ...(stats.get(c.id) ?? { uses: 0, paidBookings: 0, revenue: '0.00', saved: '0.00' }) }));
+}
+
+async function createPromoCode(data, actor) {
+  if (await repo.findPromoCodeByCode(data.code)) throw fieldError('code', PROMO_MSG.taken);
+  const c = await repo.createPromoCode(data);
+  changed(actor, 'promo_code', c.id, 'created', { code: c.code, kind: c.kind, value: c.value.toFixed(2) });
+  return promoDto(c);
+}
+
+async function setPromoCodeActive(id, active, actor) {
+  if (!(await repo.findPromoCode(id))) throw notFound('We could not find this code. Refresh the list and try again.');
+  const c = await repo.updatePromoCode(id, { active });
+  changed(actor, 'promo_code', id, active ? 'reactivated' : 'deactivated', { code: c.code });
+  return promoDto(c);
+}
+
+// The code a customer typed, checked for this trip and day (uses are counted by M4 under a lock). Throws a
+// message under "promoCode" when it can't be used.
+async function promoCodeFor(text, { packageId, today = agencyToday() }) {
+  const promoErr = (m) => badRequest(m, { promoCode: [m] });
+  const c = await repo.findPromoCodeByCode(String(text).trim().toUpperCase());
+  if (!c) throw promoErr(PROMO_MSG.unknown);
+  if (!c.active) throw promoErr(PROMO_MSG.inactive);
+  if (today < day(c.validFrom)) throw promoErr(PROMO_MSG.notYet(day(c.validFrom)));
+  if (today > day(c.validTo)) throw promoErr(PROMO_MSG.expired);
+  if (c.packageIds.length && !c.packageIds.includes(packageId)) throw promoErr(PROMO_MSG.otherTrip);
+  return { id: c.id, code: c.code, kind: c.kind, value: c.value.toFixed(2), maxUses: c.maxUses, maxPerCustomer: c.maxPerCustomer };
+}
+
+// For M4, inside its booking transaction.
+const lockPromoCode = (tx, id) => repo.lockPromoCode(tx, id);
 
 // ---------- For other modules (M3 package page, M4 booking) ----------
 
@@ -360,6 +466,14 @@ module.exports = {
   deletePromotion,
   priceFor,
   pricesFor,
+  createExtra,
+  updateExtra,
+  activeExtras,
+  listPromoCodes,
+  createPromoCode,
+  setPromoCodeActive,
+  promoCodeFor,
+  lockPromoCode,
   getPublicPackage,
   getDeparture,
   MSG,
