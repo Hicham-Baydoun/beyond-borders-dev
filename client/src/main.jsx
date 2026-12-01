@@ -1,6 +1,8 @@
+/* global __BB_TRACK_ERRORS__ */
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import TrackingBoundary from './components/TrackingBoundary.jsx';
 import App from './App.jsx';
 import { AuthProvider } from './lib/auth.jsx';
 import { ThemeProvider } from './lib/theme.jsx';
@@ -15,7 +17,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <BrowserRouter>
         <AuthProvider>
           <ToastProvider>
-            <App />
+            {__BB_TRACK_ERRORS__ ? <TrackingBoundary><App /></TrackingBoundary> : <App />}
           </ToastProvider>
         </AuthProvider>
       </BrowserRouter>

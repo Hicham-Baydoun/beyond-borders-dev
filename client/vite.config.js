@@ -25,6 +25,7 @@ function sharedFingerprint(dir = sharedDir) {
 // In development, /api calls go to the Express server (in production one Express server serves both).
 export default defineConfig({
   plugins: [react()],
+  define: { __BB_TRACK_ERRORS__: JSON.stringify(Boolean(process.env.SENTRY_DSN)) },
   server: {
     port: 5173,
     proxy: { '/api': 'http://localhost:4000' },
@@ -34,5 +35,5 @@ export default defineConfig({
     // Vite 8 builds its cache key from optimizeDeps.rolldownOptions (esbuildOptions is no longer part of it).
     rolldownOptions: { transform: { define: { __BB_SHARED_VERSION__: JSON.stringify(sharedFingerprint().slice(0, 12)) } } },
   },
-  build: { commonjsOptions: { include: [/shared/, /node_modules/] } },
+  build: { sourcemap: process.env.SENTRY_AUTH_TOKEN ? 'hidden' : false, commonjsOptions: { include: [/shared/, /node_modules/] } },
 });
