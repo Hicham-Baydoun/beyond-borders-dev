@@ -80,7 +80,7 @@ export default function Register() {
         <FormInput form={form} name="fullName" label="Full name" autoComplete="name" required />
         <FormInput form={form} name="email" label="Email" type="email" autoComplete="email" required />
         <FormInput form={form} name="phone" label="Phone" type="tel" autoComplete="tel" placeholder="+961 70 123 456" required />
-        <FormInput form={form} name="password" label="Password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} required />
+         <FormInput form={form} name="password" label="Password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
         {challenge.widget}        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Create account</Button>
       </form>
     </AuthShell>
