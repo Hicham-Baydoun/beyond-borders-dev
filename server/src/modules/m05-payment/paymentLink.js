@@ -71,6 +71,8 @@ async function emailLink({ bookingId, reference, holdUntil, actor }) {
     linkExpiresAt: until,
   });
   if (!row) return null; // not queued (for example, too many link emails to this address this hour)
+  // ENH-12 (KAN-117): the same link on WhatsApp for a customer who opted in; it stops when the link expires.
+  await notifications().whatsappPaymentLink({ customer: data.customer, reference, amount: data.totalPrice, until: when, link, expiresAt: until });
   await bookings.notePaymentLink(bookingId, 'sent');
   emit(Events.PAYMENT_LINK_SENT, { actor, bookingId, reference });
   return row;

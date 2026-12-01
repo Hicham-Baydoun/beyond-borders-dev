@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -11,6 +11,17 @@ export default function Profile() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // ENH-12 (KAN-117): { available, optIn }; the section only shows when the site has WhatsApp on.
+  const [whatsapp, setWhatsapp] = useState(null);
+  const [whatsappError, setWhatsappError] = useState(null);
+  useEffect(() => {
+    api('/profile/whatsapp').then(setWhatsapp).catch(() => setWhatsapp(null));
+  }, []);
+  async function changeWhatsapp(optIn) {
+    setWhatsappError(null);
+    try { setWhatsapp(await api('/profile/whatsapp', { method: 'PUT', body: { optIn } })); }
+    catch (err) { setWhatsappError(err); }
+  }
   async function close(e) {
     e.preventDefault();
     setBusy(true);
@@ -23,6 +34,12 @@ export default function Profile() {
   }
   return <main className="space-y-6">
     <h1 className="text-4xl">My profile</h1><p>{user.name} · {user.email}</p>
+    {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">WhatsApp updates</h2>
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={whatsapp.optIn} onChange={e => changeWhatsapp(e.target.checked)} />
+        <span>Send my booking confirmations, payment links, reminders and new travel documents on WhatsApp too, to the phone number on my account.</span>
+      </label>
+      {whatsappError && <Alert tone="danger" title={whatsappError.message} />}</section>}
     <section className="space-y-2"><h2 className="text-2xl">Download my data</h2>
       <Button href="/api/v1/profile/export?format=json" download>Download JSON</Button>{' '}
       <Button href="/api/v1/profile/export?format=pdf" download>Download PDF</Button></section>

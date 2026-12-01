@@ -743,7 +743,7 @@ async function documentData(bookingId) {
     priceLines: linesOf(b), // ENH-02, ENH-03, ENH-04
     extras: (b.extras ?? []).map(extraDto),
     currency: b.currency,
-    customer: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone },
+    customer: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, whatsappOptIn: customer.whatsappOptIn }, // ENH-12
     travelers: b.travelers.map((t) => ({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth), priceCategory: t.priceCategory, price: t.price.toFixed(2), roomNo: t.roomNo, roomType: t.roomType })),
     departure: { ...departureDto(departure), package: departure.package },
     payments: paymentRows,

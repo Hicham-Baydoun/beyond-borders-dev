@@ -70,4 +70,10 @@ router.delete('/profile', customer, authLimiter, validate({ body: z.object({ pas
   res.clearCookie('bbtms.sid').sendStatus(204);
 }));
 
+// ENH-12 (KAN-117): booking updates on WhatsApp, chosen by the customer.
+const service = require('./service');
+router.get('/profile/whatsapp', customer, handle(async (req, res) => res.json(await service.whatsappPreference(req.user.id))));
+router.put('/profile/whatsapp', customer, validate({ body: z.object({ optIn: z.boolean({ required_error: 'Say whether you want WhatsApp updates.' }) }) }), handle(async (req, res) =>
+  res.json(await service.setWhatsappOptIn(req.user, req.body.optIn))));
+
 module.exports = router;

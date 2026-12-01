@@ -67,7 +67,26 @@ function waitlistOffer({ customer, departure, travelers, offerExpiresAt }) {
   return { subject, html, text };
 }
 
+// ENH-12 (KAN-117): the WhatsApp copies. WhatsApp only delivers templates approved by Meta, so each returns the
+// template's name and its parameters ({{1}}, {{2}}...) in order, plus a readable copy for the admin outbox. The
+// approved texts are in docs/operations/whatsapp.md. Parameters are names, references, dates, amounts and links:
+// never a passport number, a traveler's date of birth or a file.
+const whatsappMessage = (template, params) => ({ template, params, preview: `WhatsApp ${template}: ${params.join(' | ')}` });
+const whatsapp = {
+  // {{1}} name, {{2}} reference, {{3}} trip, {{4}} booking page
+  bookingConfirmed: (b) => whatsappMessage('booking_confirmed', [b.customer.fullName, b.reference, trip(b), bookingUrl(b)]),
+  // {{1}} name, {{2}} reference, {{3}} amount, {{4}} pay before, {{5}} payment link
+  paymentLink: ({ customer, reference, amount, until, link }) =>
+    whatsappMessage('payment_link', [customer.fullName, reference, usd(amount), until, link]),
+  // {{1}} name, {{2}} trip title, {{3}} departure date, {{4}} booking page
+  departureReminder: (b) =>
+    whatsappMessage('departure_reminder', [b.customer.fullName, b.departure.package.title, date(b.departure.departureDate), bookingUrl(b)]),
+  // {{1}} name, {{2}} document type, {{3}} reference, {{4}} booking page (the file itself is never sent)
+  travelDocuments: (b, { typeLabel }) => whatsappMessage('travel_documents', [b.customer.fullName, typeLabel, b.reference, bookingUrl(b)]),
+};
+
 module.exports = {
+  whatsapp,
   waitlistOffer,
   reviewRequest,
 

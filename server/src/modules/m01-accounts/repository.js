@@ -25,7 +25,7 @@ const createCustomer = (data) => prisma.customer.create({ data });
 
 // ---------- Customer records for staff (FR-CUS-01, FR-CUS-02) ----------
 
-const customerFields = { id: true, fullName: true, email: true, phone: true, status: true, passwordHash: true, createdAt: true, createdByStaff: { select: { fullName: true } } };
+const customerFields = { id: true, fullName: true, email: true, phone: true, whatsappOptIn: true, status: true, passwordHash: true, createdAt: true, createdByStaff: { select: { fullName: true } } };
 
 const findCustomerRecord = (id) => prisma.customer.findUnique({ where: { id }, select: customerFields });
 const findCustomersByIds = (ids) => prisma.customer.findMany({ where: { id: { in: ids } }, select: customerFields });

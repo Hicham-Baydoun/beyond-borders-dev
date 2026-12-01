@@ -2,7 +2,7 @@
 // Built with the shared form pattern (KAN-83): the password rule is the server's own schema from @bb/shared.
 // The new account waits for the emailed link (FR-ACC-02), unless the site has email confirmation switched off
 // (REQUIRE_EMAIL_CONFIRMATION=false, docs/operations/email.md): the customer is then logged in straight away.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { PASSWORD_HINT, registerSchema } from '@bb/shared';
 import { useChallenge } from './Turnstile.jsx';
@@ -20,7 +20,12 @@ export default function Register() {
   const navigate = useNavigate();
   // { email, ready }: ready = the account is already active (no confirmation email on this site).
   const [done, setDone] = useState(null);
-  const form = useApiForm(registerSchema, { fullName: '', email: '', phone: '', password: '' });
+  const form = useApiForm(registerSchema, { fullName: '', email: '', phone: '', password: '', whatsappOptIn: false });
+  // ENH-12 (KAN-117): WhatsApp updates are offered only when the site has WhatsApp on.
+  const [whatsapp, setWhatsapp] = useState(false);
+  useEffect(() => {
+    api('/channels').then((c) => setWhatsapp(Boolean(c.whatsapp))).catch(() => setWhatsapp(false));
+  }, []);
 
   if (user) return <Navigate to={roleHome[user.role] ?? '/'} replace />;
 
@@ -81,6 +86,12 @@ export default function Register() {
         <FormInput form={form} name="email" label="Email" type="email" autoComplete="email" required />
         <FormInput form={form} name="phone" label="Phone" type="tel" autoComplete="tel" placeholder="+961 70 123 456" required />
          <FormInput form={form} name="password" label="Password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
+        {whatsapp && (
+          <label className="flex items-start gap-3 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" {...form.register('whatsappOptIn')} />
+            <span>Also send my booking confirmations, payment links, reminders and new travel documents to this number on WhatsApp.</span>
+          </label>
+        )}
         {challenge.widget}        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Create account</Button>
       </form>
     </AuthShell>

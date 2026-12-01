@@ -28,3 +28,17 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 - M12 `review-reminders` (daily 08:30): one reminder 7 days after the request if there is still no review
   (`review-reminder:<bookingId>`), never more; requests older than 30 days are left alone.
 - Setting `reviewEmails` (M11, `/admin/settings`): an administrator can turn both emails off.
+
+## WhatsApp (ENH-12, KAN-117)
+
+- A WhatsApp copy of four customer messages, for customers who opted in (`customer.whatsappOptIn`, at sign-up or
+  `PUT /profile/whatsapp`): booking confirmed, payment link, departure reminder, new travel document. The email is
+  always sent too.
+- Same outbox, `channel = WHATSAPP`: the template name in `subject`, its parameters (JSON) in `bodyText`, a readable
+  preview in `bodyHtml`. Same retries and dedupe keys (the email's key with `wa:` in front); not counted in
+  `MAIL_DAILY_LIMIT`. Admins filter the outbox with `GET /admin/emails?channel=WHATSAPP`.
+- Never a passport number, a date of birth or a file: names, references, trips, dates and links only.
+- Switched off on the site, or the customer opting out, stops the messages still waiting (FAILED, with the reason);
+  an opted-out message cannot be resent.
+- `GET /channels` (public): `{ whatsapp: true }` when it is on, so the sign-up page shows the checkbox.
+- Meta setup, the four templates and the Render settings: [docs/operations/whatsapp.md](../../../../docs/operations/whatsapp.md).

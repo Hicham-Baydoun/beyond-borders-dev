@@ -24,6 +24,8 @@ const register = z.object({
     .regex(/^\+?[\d\s()-]{7,20}$/, 'Enter a valid phone number, for example +961 70 123 456.')
     .refine((v) => v.replace(/\D/g, '').length >= 7, 'Enter a phone number with at least 7 digits, for example +961 70 123 456.'),
   password: newPassword,
+  // ENH-12 (KAN-117): also send booking updates on WhatsApp (offered only when the site has WhatsApp on).
+  whatsappOptIn: z.boolean().optional(),
 });
 
 const login = z.object({

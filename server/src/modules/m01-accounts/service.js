@@ -118,7 +118,7 @@ async function sendConfirmation(customer) {
 // FR-ACC-01. Public registration only ever creates customers.
 // The account waits for the emailed link (FR-ACC-02), unless REQUIRE_EMAIL_CONFIRMATION=false (a site with no mail
 // provider yet): it is then active at once and no email is sent.
-async function register({ fullName, email, phone, password }) {
+async function register({ fullName, email, phone, password, whatsappOptIn = false }) {
   if (await findAccountByEmail(email)) throw conflict(MSG.duplicate);
   const customer = await repo
     .createCustomer({
@@ -126,6 +126,7 @@ async function register({ fullName, email, phone, password }) {
       email,
       phone,
       phoneDigits: phone.replace(/\D/g, ''),
+      whatsappOptIn, // ENH-12 (KAN-117)
       passwordHash: await bcrypt.hash(password, BCRYPT_COST),
       status: env.REQUIRE_EMAIL_CONFIRMATION ? 'UNCONFIRMED' : 'ACTIVE',
     })
@@ -607,7 +608,27 @@ async function accountName(kind, id) {
   return account?.fullName ?? null;
 }
 
+// ENH-12 (KAN-117): the customer's WhatsApp choice on the profile page. available: the site has WhatsApp on (M8).
+const whatsappAvailable = () => require('../m08-notification/service').whatsappAvailable();
+async function whatsappPreference(customerId) {
+  const customer = await repo.findCustomerRecord(customerId);
+  if (!customer) throw notFound(MSG.customerNotFound);
+  return { available: whatsappAvailable(), optIn: customer.whatsappOptIn };
+}
+async function setWhatsappOptIn(customer, optIn) {
+  const before = await repo.findCustomerRecord(customer.id);
+  if (!before) throw notFound(MSG.customerNotFound);
+  await repo.updateCustomer(customer.id, { whatsappOptIn: optIn });
+  if (!optIn) await notifications().stopWhatsApp(before.phone); // messages still waiting for a retry stop too
+  if (before.whatsappOptIn !== optIn) {
+    emit(Events.CUSTOMER_CHANGED, { actor: { kind: 'CUSTOMER', id: customer.id, name: customer.name }, customerId: customer.id, changes: { whatsappOptIn: { from: before.whatsappOptIn, to: optIn } } });
+  }
+  return { available: whatsappAvailable(), optIn };
+}
+
 module.exports = {
+  whatsappPreference,
+  setWhatsappOptIn,
   issuePaymentLinkToken,
   findPaymentLinkToken,
   extendPaymentLinkTokens,

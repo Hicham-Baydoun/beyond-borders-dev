@@ -134,6 +134,12 @@ test("production without CLIENT_URL uses Render's own address for links; with ne
   expect(failed({ ...goodProd(), RENDER_EXTERNAL_URL: 'http://ignored.example' })).toEqual([]); // CLIENT_URL wins
 });
 
+test('production: WhatsApp switched on without its keys is a warning (KAN-117)', () => {
+  expect(failed({ ...goodProd(), WHATSAPP_ENABLED: 'true' })).toEqual(['warning:whatsapp-keys']);
+  expect(failed({ ...goodProd(), WHATSAPP_ENABLED: 'true', WHATSAPP_TOKEN: randomSecret(), WHATSAPP_PHONE_NUMBER_ID: '1234567890' })).toEqual([]);
+  expect(failed({ ...goodProd(), WHATSAPP_PHONE_NUMBER_ID: 'not-a-number' })).toEqual(['error:env-valid']);
+});
+
 test('an unknown time zone is an error', () => {
   expect(failed({ ...goodProd(), TIME_ZONE: 'Asia/Atlantis' })).toEqual(['error:time-zone']);
   expect(failed({ ...goodProd(), TIME_ZONE: 'Europe/Paris' })).toEqual([]);

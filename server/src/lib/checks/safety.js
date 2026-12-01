@@ -136,6 +136,13 @@ function runSafetyChecks(vars = process.env) {
       'REQUIRE_EMAIL_CONFIRMATION=false: anyone can sign up with an email address that is not theirs. Set it back to true once emails arrive.',
     );
     add(
+      'whatsapp-keys',
+      'warning',
+      !env.WHATSAPP_ENABLED || Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID),
+      'WhatsApp, when switched on, has its keys',
+      'WHATSAPP_ENABLED=true but WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID is missing: no WhatsApp message is sent. See docs/operations/whatsapp.md (KAN-117).',
+    );
+    add(
       'mail-from',
       'warning',
       // Through the relay only the name is used: Gmail always sends from its own address.

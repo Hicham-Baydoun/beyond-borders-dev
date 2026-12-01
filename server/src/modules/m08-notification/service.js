@@ -8,8 +8,12 @@
 // - One email per event: each has a dedupe key ("receipt:<paymentId>"), so a replayed event sends nothing new.
 // - Account emails from M1 (NOT-05) carry a one-time link: retries stop when it expires, and the body (the link) is
 //   wiped from the table once the email is sent or given up, so the database never keeps a working link.
+// - ENH-12 (KAN-117): customers who opted in also get WhatsApp copies of the most useful messages (confirmation,
+//   payment link, reminder, new documents). They are outbox rows with channel WHATSAPP: same retries and dedupe keys
+//   ("wa:" + the email's key), outside the email limit.
 const clock = require('../../lib/clock');
 const mailer = require('../../lib/mailer');
+const whatsapp = require('../../adapters/whatsapp');
 const { isReservedTestAddress } = require('../../lib/testAddress');
 const storage = require('../../adapters/storage');
 const { agencyToday, agencyDayStart, addDays } = require('../../lib/agencyTime');
@@ -39,6 +43,10 @@ const MSG = {
   smtp: 'The mail server did not accept the message.',
   oneTimeLink: 'This email held a one-time link and cannot be sent again. Ask the person to request a new link.',
   testAddress: 'not sent: test address',
+  whatsapp: 'WhatsApp did not accept the message.',
+  whatsappOff: 'Not sent: WhatsApp was switched off on the site.',
+  whatsappOptOut: 'Not sent: the customer turned WhatsApp updates off.',
+  optedOut: 'The customer turned WhatsApp updates off, so this message cannot be sent again.',
 };
 
 const WIPED = '<p>[Removed: this email held a one-time link.]</p>';
@@ -53,6 +61,7 @@ async function trySend(row) {
   if (row.linkExpiresAt && row.linkExpiresAt <= now) {
     return repo.update(row.id, { status: 'FAILED', lastError: MSG.oneTimeLink, ...wipe(row) });
   }
+  if (row.channel === 'WHATSAPP') return sendWhatsApp(row, now);
   const env = require('../../config/env');
   // OPS-02: on the live site, an email to a reserved test domain (.test, .example, .invalid, .localhost) can never
   // arrive. It is recorded as handled, never given to the mailer, and never counted against MAIL_DAILY_LIMIT.
@@ -82,17 +91,37 @@ async function trySend(row) {
       .mailBudgetAlert(day, reserved, limit)
       .catch((err) => console.error('Mail budget alert could not be saved', { code: err?.code }));
   }
+  return recordTry(row, now, attempts, ok, MSG.smtp);
+}
+
+// SENT, or the next try (FAILED once retryUntil has passed). A one-time link is wiped from the row either way.
+function recordTry(row, now, attempts, ok, failure) {
   if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
   const gaveUp = now >= row.retryUntil;
-  return repo.update(row.id, { attempts, lastError: MSG.smtp, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
+  return repo.update(row.id, { attempts, lastError: failure, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
+}
+
+// ENH-12: a WhatsApp row (template name in subject, parameters in bodyText). Not counted in the email limit.
+async function sendWhatsApp(row, now) {
+  // Switched off (or its keys removed) while the message waited: nothing more goes to WhatsApp.
+  if (!whatsapp.isConfigured()) return repo.update(row.id, { status: 'FAILED', lastError: MSG.whatsappOff, ...wipe(row) });
+  let ok;
+  try {
+    ok = await whatsapp.send({ to: row.recipient, template: row.subject, params: JSON.parse(row.bodyText ?? '[]') });
+  } catch (err) {
+    console.error(`WhatsApp message ${row.id} could not be prepared:`, err.message);
+    ok = false;
+  }
+  return recordTry(row, now, row.attempts + 1, ok, MSG.whatsapp);
 }
 
 // Returns the saved email (with its status after the first try), or null when its dedupe key was already used.
 // linkExpiresAt: for an email holding a one-time link (account emails); never put the token in the dedupe key.
-async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null, linkExpiresAt = null }) {
+async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null, linkExpiresAt = null, channel = 'EMAIL' }) {
   const now = clock.now();
   const window = retryWindowEnd(now);
   const row = await repo.create({
+    channel,
     recipient: to,
     subject,
     bodyHtml: html,
@@ -118,7 +147,42 @@ async function sendDue() {
   return result;
 }
 
-const listEmails = ({ status } = {}) => repo.list({ status });
+const listEmails = ({ status, channel } = {}) => repo.list({ status, channel });
+
+// ENH-12: the WhatsApp copy of a customer message, when WhatsApp is on and the customer opted in. message: a
+// templates.whatsapp result. Its dedupe key is the email's with "wa:" in front, so each channel is sent once.
+async function whatsappToCustomer(customer, dedupeKey, message, linkExpiresAt = null) {
+  if (!whatsapp.isConfigured() || !customer?.whatsappOptIn) return null;
+  const to = whatsapp.internationalNumber(customer.phone);
+  if (!to) return null;
+  // Never throws: a WhatsApp problem must not stop what follows the email (the payment link's "sent" note, the next
+  // customer's departure reminder).
+  return queue({
+    channel: 'WHATSAPP',
+    to,
+    subject: message.template,
+    text: JSON.stringify(message.params),
+    html: message.preview,
+    dedupeKey: dedupeKey ? `wa:${dedupeKey}` : null,
+    linkExpiresAt,
+  }).catch((err) => {
+    console.error('WhatsApp message could not be queued', { template: message.template, code: err?.code });
+    return null;
+  });
+}
+
+// ENH-12 with ENH-06 (KAN-111): the payment link M5 just emailed, on WhatsApp too. It stops when the link expires.
+const whatsappPaymentLink = ({ customer, reference, amount, until, link, expiresAt }) =>
+  whatsappToCustomer(customer, null, templates.whatsapp.paymentLink({ customer, reference, amount, until, link }), expiresAt);
+
+// ENH-12: a customer who turns WhatsApp updates off gets nothing more there, not even a message waiting for a retry.
+async function stopWhatsApp(phone) {
+  const to = whatsapp.internationalNumber(phone);
+  if (!to) return 0;
+  const rows = await repo.waitingWhatsApp(to);
+  for (const row of rows) await repo.update(row.id, { status: 'FAILED', lastError: MSG.whatsappOptOut, ...wipe(row) });
+  return rows.length;
+}
 
 // An admin's "Resend" (FR-NOT-01): a FAILED email goes back to WAITING with a new 24-hour window.
 async function resend(id) {
@@ -126,6 +190,7 @@ async function resend(id) {
   if (!row) throw notFound(MSG.notFound);
   if (row.status !== 'FAILED') throw conflict(MSG.notFailed);
   if (row.linkExpiresAt) throw conflict(MSG.oneTimeLink);
+  if (row.lastError === MSG.whatsappOptOut) throw conflict(MSG.optedOut);
   const now = clock.now();
   const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) });
   return trySend(waiting);
@@ -152,7 +217,9 @@ const handlers = {
         console.error(`Documents for booking ${bookingId} could not be created:`, err.message);
         return [];
       });
-    return toCustomer(bookingId, `confirmed:${bookingId}`, (data) => templates.confirmed(data, { attached: files.length > 0 }), files, b);
+    const email = await toCustomer(bookingId, `confirmed:${bookingId}`, (data) => templates.confirmed(data, { attached: files.length > 0 }), files, b);
+    await whatsappToCustomer(b.customer, `confirmed:${bookingId}`, templates.whatsapp.bookingConfirmed(b)); // ENH-12
+    return email;
   },
 
   // FR-NOT-02: one receipt per payment.
@@ -200,8 +267,14 @@ const handlers = {
   },
 
   // FR-NOT-03: only after a successful upload (M6 emits nothing for a refused file).
-  [Events.DOCUMENT_ATTACHED]: ({ bookingId, documentId, docType }) =>
-    toCustomer(bookingId, `document:${documentId}`, (b) => templates.documentAttached(b, { typeLabel: documents().TYPE_LABEL[docType] ?? 'Document' })),
+  [Events.DOCUMENT_ATTACHED]: async ({ bookingId, documentId, docType }) => {
+    const b = await bookings().documentData(bookingId);
+    if (!b) return null;
+    const typeLabel = documents().TYPE_LABEL[docType] ?? 'Document';
+    const email = await toCustomer(bookingId, `document:${documentId}`, (data) => templates.documentAttached(data, { typeLabel }), undefined, b);
+    await whatsappToCustomer(b.customer, `document:${documentId}`, templates.whatsapp.travelDocuments(b, { typeLabel })); // ENH-12
+    return email;
+  },
 };
 
 function listen() {
@@ -235,10 +308,30 @@ async function sendReviewReminders() {
 async function sendDepartureReminders() {
   const leaving = await bookings().confirmedDepartingOn(addDays(agencyToday(), REMINDER_DAYS));
   let queued = 0;
-  for (const b of leaving) if (await toCustomer(b.id, `reminder:${b.id}`, templates.reminder)) queued += 1;
+  for (const { id } of leaving) {
+    const b = await bookings().documentData(id);
+    if (!b) continue;
+    if (await toCustomer(id, `reminder:${id}`, templates.reminder, undefined, b)) queued += 1;
+    await whatsappToCustomer(b.customer, `reminder:${id}`, templates.whatsapp.departureReminder(b)); // ENH-12
+  }
   return { queued };
 }
 
 const countFailed = () => repo.countFailed();
 
-module.exports = { sendReviewReminders, countFailed, queue, sendDue, listEmails, resend, sendDepartureReminders, listen, handlers, RETRY_MINUTES, RETRY_HOURS };
+module.exports = {
+  sendReviewReminders,
+  countFailed,
+  queue,
+  whatsappPaymentLink,
+  stopWhatsApp,
+  whatsappAvailable: () => whatsapp.isConfigured(),
+  sendDue,
+  listEmails,
+  resend,
+  sendDepartureReminders,
+  listen,
+  handlers,
+  RETRY_MINUTES,
+  RETRY_HOURS,
+};
