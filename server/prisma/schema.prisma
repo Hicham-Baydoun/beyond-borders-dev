@@ -116,6 +116,12 @@ model Customer {
 }
 
 model StaffUser {
+  mfaRequired Boolean @default(false)
+  mfaSecret String?
+  mfaRecovery String[] @default([])
+  mfaLastStep Int?
+  mfaFailures Int @default(0)
+  mfaVersion Int @default(0)
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique

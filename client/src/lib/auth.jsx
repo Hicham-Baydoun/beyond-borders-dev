@@ -24,7 +24,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (email, password) => {
-    const { user: u } = await api('/auth/login', { method: 'POST', body: { email, password } });
+    const { user: u, challenge } = await api('/auth/login', { method: 'POST', body: { email, password } });
+    if (challenge) return { challenge };
     version.current += 1; // only a successful login supersedes the startup check
     setUser(u);
     return u;

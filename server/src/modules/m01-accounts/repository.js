@@ -13,7 +13,7 @@ const findCustomerById = (id) => prisma.customer.findUnique({ where: { id } });
 async function findStaffForSession(id) {
   const [row] = await prisma.$queryRaw`
     SELECT s.id, s."fullName", s.email, s.role::text AS role, s.status::text AS status, s."branchId",
-           s."sessionsRevokedAt", b.name AS "branchName"
+           s."sessionsRevokedAt", s."mfaRequired", s."mfaVersion", (s."mfaSecret" IS NOT NULL) AS enrolled, b.name AS "branchName"
     FROM staff_user s LEFT JOIN branch b ON b.id = s."branchId"
     WHERE s.id = ${id}`;
   if (!row) return null;
@@ -130,6 +130,7 @@ class DeactivatedDuringReset extends Error {}
 // ---------- Staff accounts (FR-ACC-06) ----------
 
 const staffFields = {
+  mfaRequired: true,
   id: true,
   fullName: true,
   email: true,

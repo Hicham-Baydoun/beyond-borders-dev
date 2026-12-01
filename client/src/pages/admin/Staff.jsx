@@ -170,6 +170,15 @@ export default function Staff() {
   // A branch administrator manages only agents; the server says the same.
   const canManage = (m) => isSuper || m.role === 'AGENT';
 
+  const changeTwoStep = async (member, reset) => {
+    if (reset && !window.confirm('Reset two-step sign-in for ' + member.fullName + '? Their sessions will end.')) return;
+    try {
+      await api('/staff/' + member.id + '/two-step' + (reset ? '/reset' : ''), reset
+        ? { method: 'POST' } : { method: 'PUT', body: { required: !member.mfaRequired } });
+      toast.success('Two-step sign-in updated'); load();
+    } catch (err) { toast.error('Could not update two-step sign-in', err.message); }
+  };
+
   const replace = (updated) => setState((s) => ({ ...s, staff: s.staff.map((m) => (m.id === updated.id ? updated : m)) }));
 
   const deactivate = async () => {
@@ -223,6 +232,8 @@ export default function Staff() {
           <span className="text-xs text-primary-400">No actions</span>
         ) : (
           <span className="inline-flex gap-2">
+            {isSuper && m.hasPassword && <Button size="sm" variant="ghost" onClick={() => changeTwoStep(m, true)}>Reset two-step</Button>}
+            {m.role === 'AGENT' && <Button size="sm" variant="ghost" onClick={() => changeTwoStep(m, false)}>{m.mfaRequired ? 'Make two-step optional' : 'Require two-step'}</Button>}
             {!m.hasPassword && (
               <Button size="sm" variant="ghost" onClick={() => resendInvitation(m)}>Send invitation again</Button>
             )}

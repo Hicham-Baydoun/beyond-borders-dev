@@ -191,7 +191,7 @@ async function login({ email, password }, meta = {}) {
   if (status === 'DEACTIVATED') throw forbidden(MSG.deactivated, { code: 'DEACTIVATED' });
 
   const user = sessionUser(kind, account);
-  emit(Events.LOGIN_SUCCEEDED, { kind, id: account.id, name: account.fullName, ...meta });
+  if (kind !== 'STAFF' || !require('./twoStep').required(account)) emit(Events.LOGIN_SUCCEEDED, { kind, id: account.id, name: account.fullName, ...meta });
   return user;
 }
 
@@ -205,6 +205,7 @@ async function getSessionUser(sessionData) {
   const account =
     sessionData.kind === 'STAFF' ? await repo.findStaffForSession(sessionData.id) : await repo.findCustomerById(sessionData.id);
   if (!account || account.status !== 'ACTIVE') return null;
+  if (sessionData.kind === 'STAFF' && (account.enrolled || require('./twoStep').required(account)) && sessionData.mfaVersion !== account.mfaVersion) return null;
   if (account.sessionsRevokedAt && (sessionData.loginAt ?? 0) < account.sessionsRevokedAt.getTime()) return null;
   return sessionUser(sessionData.kind, account);
 }
@@ -590,6 +591,7 @@ async function accountName(kind, id) {
 }
 
 module.exports = {
+  findManageableStaff,
   branchFilter,
   branchFor,
   getOpenBranch,

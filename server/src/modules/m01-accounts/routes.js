@@ -52,4 +52,16 @@ router.patch('/branches/:id', superAdmin, idParam, validate({ body: schemas.bran
 router.post('/branches/:id/deactivate', superAdmin, idParam, controller.deactivateBranch);
 router.post('/branches/:id/reactivate', superAdmin, idParam, controller.reactivateBranch);
 
+const { z } = require('zod');
+const { handle, actor } = require('../../lib/http');
+const twoStep = require('./twoStep');
+router.post('/auth/two-step', publicRoute, authLimiter, validate({ body: z.object({ code: z.string().min(1).max(64) }) }), controller.verifyMfa);
+router.post('/staff/:id/two-step/reset', superAdmin, validate.id, handle(async (req, res) => {
+  await twoStep.change(req.params.id, actor(req), true);
+  res.sendStatus(204);
+}));
+router.put('/staff/:id/two-step', admin, validate.id, validate({ body: z.object({ required: z.boolean() }) }), handle(async (req, res) => {
+  await twoStep.change(req.params.id, actor(req), false, req.body.required);
+  res.sendStatus(204);
+}));
 module.exports = router;

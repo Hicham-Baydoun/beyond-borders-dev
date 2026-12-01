@@ -65,7 +65,21 @@ function fixtures(tag) {
 
   async function loggedIn(app, account) {
     const agent = request.agent(app);
-    await agent.post('/api/v1/auth/login').send({ email: account.email, password: PW }).expect(200);
+    const login = await agent.post('/api/v1/auth/login').send({ email: account.email, password: PW }).expect(200);
+    if (login.body.challenge) {
+      let code;
+      if (login.body.challenge.setup) {
+        const { token } = require('../src/modules/m01-accounts/totp');
+        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        const bits = [...login.body.challenge.secret].map(c => alphabet.indexOf(c).toString(2).padStart(5, '0')).join('');
+        const key = Buffer.from(bits.match(/.{8}/g).map(n => parseInt(n, 2)));
+        code = token(key, Math.floor(+require('../src/lib/clock').now() / 30000));
+      } else {
+        code = require('node:crypto').randomBytes(10).toString('hex').toUpperCase();
+        await prisma.staffUser.update({ where: { id: account.id }, data: { mfaRecovery: { push: require('../src/lib/crypto').hashToken(code) } } });
+      }
+      await agent.post('/api/v1/auth/two-step').send({ code }).expect(200);
+    }
     return agent;
   }
 
