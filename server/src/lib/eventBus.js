@@ -7,6 +7,7 @@ bus.setMaxListeners(50);
 
 // Event names used across modules. Add new ones here so they stay in one place.
 const Events = Object.freeze({
+  CUSTOMER_DELETED: 'customer.deleted',
   CUSTOMER_REGISTERED: 'customer.registered',
   CUSTOMER_CONFIRMED: 'customer.confirmed',
   LOGIN_SUCCEEDED: 'auth.login.succeeded',

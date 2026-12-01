@@ -52,4 +52,21 @@ router.patch('/branches/:id', superAdmin, idParam, validate({ body: schemas.bran
 router.post('/branches/:id/deactivate', superAdmin, idParam, controller.deactivateBranch);
 router.post('/branches/:id/reactivate', superAdmin, idParam, controller.reactivateBranch);
 
+const privacy = require('./privacy');
+const { z } = require('zod');
+const { handle, sessionCall } = require('../../lib/http');
+const customer = requireRole(Roles.CUSTOMER);
+router.get('/profile/export', customer, validate({ query: z.object({ format: z.enum(['json', 'pdf']).default('json') }) }), handle(async (req, res) => {
+  const data = await privacy.exportData(req.user.id);
+  const format = req.query.format;
+  res.set('Cache-Control', 'private, no-store').attachment('beyond-borders-data.' + format);
+  if (format === 'pdf') return res.type('application/pdf').send(privacy.toPdf(data));
+  res.json(data);
+}));
+router.delete('/profile', customer, authLimiter, validate({ body: z.object({ password: z.string().min(1).max(128) }) }), handle(async (req, res) => {
+  await privacy.remove(req.user.id, req.body.password);
+  await sessionCall(cb => req.session.destroy(cb));
+  res.clearCookie('bbtms.sid').sendStatus(204);
+}));
+
 module.exports = router;
