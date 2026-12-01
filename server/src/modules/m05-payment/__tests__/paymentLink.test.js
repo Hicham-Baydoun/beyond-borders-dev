@@ -67,8 +67,11 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-const phoneBooking = async () =>
-  (
+// A new customer for each booking unless sameCustomer: the outbox sends at most 3 one-time-link emails per address
+// per hour, and this file sends more than that.
+const phoneBooking = async ({ sameCustomer = false } = {}) => {
+  if (!sameCustomer) rana = await f.customer({ fullName: 'Rana Khoury' });
+  return (
     await asAgent
       .post('/api/v1/bookings')
       .send({
@@ -78,6 +81,7 @@ const phoneBooking = async () =>
       })
       .expect(201)
   ).body.booking;
+};
 const sendLink = (reference) => asAgent.post('/api/v1/payments/links').send({ reference });
 const visitor = () => request(app);
 
@@ -147,7 +151,7 @@ describe('ENH-06 pay-by-link', () => {
 
   test('TC-ENH-06-03: a token cannot pay another booking, and a tampered or unknown token is refused', async () => {
     const first = await phoneBooking();
-    const second = await phoneBooking();
+    const second = await phoneBooking({ sameCustomer: true });
     await sendLink(first.reference).expect(201);
     const { token } = linkTo(rana.email);
     // The only booking a token reaches is its own.
