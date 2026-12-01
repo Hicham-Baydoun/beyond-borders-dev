@@ -30,6 +30,8 @@ const jobs = [
   // FR-ADM-03 (KAN-68): backups to BACKUP_DIR (skipped when it is not set). Not business rules, so not a module.
   { name: 'backup-full', schedule: '0 2 * * *', run: () => require('../../ops/backup').fullBackup() },
   { name: 'backup-hourly', schedule: '0 * * * *', run: () => require('../../ops/backup').hourlyBackup() },
+  // NFR-REL-02 (KAN-79): keep 30 days of backups, after the daily full backup.
+  { name: 'backup-cleanup', schedule: '30 2 * * *', run: () => require('../../ops/retention').cleanup() },
 ];
 
 const running = new Set();

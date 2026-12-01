@@ -1,5 +1,6 @@
 // Test data for catalog, search, booking and payment tests. Every row carries the test file's tag, so each
 // file cleans up only its own data and files can share the bbtms_test database.
+const crypto = require('crypto');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const prisma = require('../src/lib/prisma');
@@ -69,10 +70,10 @@ function fixtures(tag) {
   }
 
   // A booking written straight to the database (for places-left and payment tests).
-  let refN = 0;
   async function booking({ departure, customerId, status = 'PENDING', travelers = 1, holdUntil = new Date(Date.now() + 15 * 60_000), total = 650, channel = 'ONLINE', createdByStaffId = null }) {
-    refN += 1;
-    const reference = `${tag.slice(0, 2).toUpperCase()}${String(refN).padStart(2, '0')}${Math.random().toString(36).slice(2, 4).toUpperCase()}`.slice(0, 6);
+    // 5 random characters (60 million choices): the audit log keeps every reference forever, so a reference used
+    // in an earlier test run must not come back (it made the audit search tests fail now and then).
+    const reference = `${tag[0].toUpperCase()}${crypto.randomInt(36 ** 5).toString(36).padStart(5, '0').toUpperCase()}`;
     return prisma.booking.create({
       data: {
         reference,

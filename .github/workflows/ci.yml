@@ -57,8 +57,12 @@ jobs:
       # Configuration safety (docs/operations/checks.md). The database checks need real data, so they run by hand.
       - name: Safety checks
         run: npm run check:safety
+      # The backup tests need pg_dump/pg_restore of the same major version as the CI database (postgres:16): a newer
+      # pg_dump writes settings an older server refuses on restore. The runner image keeps the 16 tools here.
       - name: Tests
-        run: npm test -w server
+        run: |
+          if [ -x /usr/lib/postgresql/16/bin/pg_restore ]; then export PG_BIN=/usr/lib/postgresql/16/bin; fi
+          npm test -w server
 
   client:
     name: Client - lint, tests and build
