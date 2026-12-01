@@ -590,6 +590,7 @@ async function accountName(kind, id) {
 }
 
 module.exports = {
+  reportRecipients: repo.reportRecipients,
   branchFilter,
   branchFor,
   getOpenBranch,

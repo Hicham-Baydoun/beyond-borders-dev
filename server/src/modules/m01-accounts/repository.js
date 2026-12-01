@@ -234,7 +234,12 @@ async function deactivateBranchIfEmpty(id) {
   });
 }
 
+const reportRecipients = () => prisma.staffUser.findMany({
+  where: { status: 'ACTIVE', role: { in: ['ADMINISTRATOR', 'SUPER_ADMIN'] } },
+  select: { id: true, email: true, role: true, branchId: true },
+});
 module.exports = {
+  reportRecipients,
   useResetToken,
   listStaff,
   createStaff,

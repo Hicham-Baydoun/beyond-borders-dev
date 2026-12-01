@@ -75,3 +75,13 @@ describe('FR-REP-01 sales report', () => {
     await (await f.loggedIn(app, await f.staff('AGENT'))).get('/api/v1/reports/sales?from=2031-03-01&to=2031-03-31').expect(403);
   });
 });
+
+test('agent sales and refunds reconcile with the scoped sales report', async () => {
+  for (const user of [asAdmin, asLayla]) {
+    const period = '?from=2031-03-01&to=2031-03-31';
+    const byAgent = await user.get('/api/v1/reports/agents' + period).expect(200);
+    const sales = await user.get('/api/v1/reports/sales' + period).expect(200);
+    expect(byAgent.body.report.totals.sales).toBe(sales.body.report.totals.sales);
+    expect(byAgent.body.report.totals.refunds).toBe(sales.body.report.totals.refunds);
+  }
+});

@@ -84,7 +84,7 @@ function reportBranch(user, requested) {
   return requested ? { only: Number(requested) } : undefined;
 }
 
-const GROUP_LABEL = { day: 'Day', month: 'Month', destination: 'Destination' };
+const GROUP_LABEL = { agent: 'Agent', day: 'Day', month: 'Month', destination: 'Destination' };
 
 // FR-REP-01. Returns { title, period, columns, rows, totals, empty } (the same shape every report export uses).
 async function sales(user, { groupBy = 'month', from, to, branchId }) {
@@ -92,7 +92,7 @@ async function sales(user, { groupBy = 'month', from, to, branchId }) {
   const rows = lines.map((l) => ({ key: l.key, bookings: l.bookings, sales: money(l.sales), refunds: money(l.refunds) }));
   const sum = (k) => rows.reduce((t, r) => t.plus(r[k]), new D(0)).toFixed(2);
   return {
-    title: 'Sales report',
+    title: groupBy === 'agent' ? 'Sales by agent' : 'Sales report',
     period: { from, to, timeZone: env.TIME_ZONE },
     groupBy,
     columns: [
@@ -232,4 +232,20 @@ async function cancellations(user, { from, to, branchId }) {
   };
 }
 
-module.exports = { overview, periodRange , sales, cancellations, profit, reportBranch };
+async function occupancy(user, { from, to, branchId }) {
+  const branch = reportBranch(user, branchId);
+  const lines = await repo.occupancyLines({ from, to, today: agencyToday(), now: require('../../lib/clock').now(), branch });
+  const rows = lines.map(row => ({ ...row, percent: Math.round(row.taken * 100 / row.capacity) + '%',
+    opportunity: row.days <= 30 && row.taken * 2 < row.capacity ? 'Consider a discount' : '' }));
+  const taken = rows.reduce((n, r) => n + r.taken, 0);
+  const capacity = rows.reduce((n, r) => n + r.capacity, 0);
+  return { title: branch ? 'Departure occupancy — places booked in this branch' : 'Departure occupancy',
+    period: { from, to, timeZone: env.TIME_ZONE }, columns: [
+      { key: 'key', label: 'Package' }, { key: 'date', label: 'Departure' }, { key: 'taken', label: 'Taken' },
+      { key: 'capacity', label: 'Capacity' }, { key: 'percent', label: 'Full' }, { key: 'days', label: 'Days away' },
+      { key: 'opportunity', label: 'Action' } ], rows,
+    totals: { key: 'Total', taken, capacity, percent: capacity ? Math.round(taken * 100 / capacity) + '%' : '0%' },
+    empty: 'No upcoming departures in this period.' };
+}
+
+module.exports = { occupancy, overview, periodRange , sales, cancellations, profit, reportBranch };

@@ -27,8 +27,7 @@ function toCsv(report) {
   return `${BOM}${lines.join('\r\n')}\r\n`;
 }
 
-function toPdf(report) {
-  const pdf = createPdf({ title: report.title });
+function writeReport(pdf, report) {
   pdf.text(report.title, { size: 16, bold: true });
   pdf.text(`Period: ${report.period.from} to ${report.period.to}  ·  Produced on ${agencyToday()} (${clock.now().toISOString().slice(11, 16)} UTC)`, { size: 9 });
   pdf.space(8);
@@ -37,7 +36,7 @@ function toPdf(report) {
   const cells = (row, bold) =>
     report.columns.map((c, i) => {
       const raw = row[c.key];
-      const text = c.money ? formatUsd(raw) : String(raw ?? '');
+      const text = c.money && raw !== c.label ? formatUsd(raw) : String(raw ?? '');
       const right = c.align === 'right';
       return { text: text.length > 28 ? `${text.slice(0, 27)}…` : text, x: right ? pdf.left + width * (i + 1) - 4 : pdf.left + width * i, align: right ? 'right' : 'left', bold };
     });
@@ -45,6 +44,12 @@ function toPdf(report) {
   for (const row of report.rows) pdf.row(cells(row), { size: 9 });
   if (!report.rows.length) pdf.text(report.empty ?? 'Nothing in this period.', { size: 9 });
   pdf.rule().row(cells(report.totals, true), { size: 9 });
+  pdf.space(12);
+}
+
+function toPdf(report, ...additional) {
+  const pdf = createPdf({ title: report.title });
+  for (const section of [report, ...additional]) writeReport(pdf, section);
   return pdf.toBuffer();
 }
 

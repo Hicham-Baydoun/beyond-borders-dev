@@ -2,6 +2,7 @@
 // { title, period, columns, rows, totals, empty }, so one table shows them all. A branch administrator always
 // sees their own branch; a super admin can pick a branch or online bookings.
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { branchFilterOptions, useBranches } from '../../lib/useBranches.js';
 import { Alert, Button, Input, Select, Table, formatPrice } from '../../components/ui';
@@ -22,12 +23,14 @@ export const REPORTS = [
     options: [{ name: 'groupBy', label: 'Group by', values: [{ value: 'month', label: 'Month' }, { value: 'day', label: 'Day' }, { value: 'destination', label: 'Destination' }] }],
   },
   { key: 'cancellations', label: 'Cancellations', path: '/reports/cancellations', options: [] },
+  { key: 'occupancy', label: 'Occupancy', path: '/reports/occupancy', options: [] },
+  { key: 'agents', label: 'Sales by agent', path: '/reports/agents', options: [] },
   { key: 'profit', label: 'Profit by branch', path: '/reports/profit', options: [] },
 ];
 
 function ReportTable({ report }) {
   const cell = (c, v) => (c.money ? <span className="tabular-nums">{formatPrice(v)}</span> : c.align === 'right' ? <span className="tabular-nums">{v}</span> : v);
-  const columns = report.columns.map((c) => ({ key: c.key, header: c.label, align: c.align, render: (r) => (r.isTotal ? <strong>{cell(c, r[c.key])}</strong> : cell(c, r[c.key])) }));
+  const columns = report.columns.map((c) => ({ key: c.key, header: c.label, align: c.align, render: (r) => c.key === 'opportunity' && r.opportunity ? <Link className="font-semibold text-amber-800 underline" to={'/admin/catalog/packages/' + r.packageId + '#prices-title'}>{r.opportunity}</Link> : (r.isTotal ? <strong>{cell(c, r[c.key])}</strong> : cell(c, r[c.key])) }));
   const rows = [...report.rows.map((r, i) => ({ ...r, _id: i })), ...(report.rows.length ? [{ ...report.totals, isTotal: true, _id: 'total' }] : [])];
   return <Table columns={columns} rows={rows} rowKey="_id" caption={report.title} empty={report.empty ?? 'Nothing in this period.'} />;
 }
