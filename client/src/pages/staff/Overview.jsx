@@ -1,8 +1,7 @@
 // Figures at the top of /admin (GET /reports/overview).
 // - Super admin: company money for the period, the team, and a table of every branch.
-// - Branch administrator: their own branch only; no company money.
-// Figures the system cannot work out yet (money per branch, profit) are shown as "coming", with the
-// ticket that brings them, never as a made-up number. When KAN-95 to KAN-99 ship, the API fills them in.
+// - Branch administrator: their own branch only.
+// Money and profit come from the profit report (BRN-04, /admin/reports has the full table and exports).
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Alert, Badge, Button, Select, Spinner, Table, formatPrice } from '../../components/ui';
@@ -34,27 +33,6 @@ function StatTile({ label, value, title, note }) {
   );
 }
 
-// A figure that depends on a ticket not built yet.
-function ComingTile({ item }) {
-  return (
-    <div className="border border-dashed border-primary-900/20 p-5">
-      <p className="text-sm text-primary-600">{item.label}</p>
-      <p className="mt-2 font-sans text-3xl font-semibold text-primary-300" aria-label="Not available yet">
-        —
-      </p>
-      <p className="mt-1 text-xs text-primary-500">
-        Needs: {item.needs} ({item.tickets.join(', ')})
-      </p>
-    </div>
-  );
-}
-
-const pending = (ticket) => (
-  <span className="text-primary-400" title={`Arrives with ${ticket}`}>
-    —
-  </span>
-);
-
 const branchColumns = [
   {
     key: 'name',
@@ -69,12 +47,12 @@ const branchColumns = [
   { key: 'administrators', header: 'Administrators', align: 'right', render: (b) => b.administrators },
   { key: 'agents', header: 'Agents', align: 'right', render: (b) => b.agents },
   { key: 'invitationsPending', header: 'Invitations pending', align: 'right', render: (b) => b.invitationsPending },
-  { key: 'sales', header: 'Sales', align: 'right', render: (b) => (b.sales === null ? pending('KAN-95') : formatPrice(b.sales)) },
+  { key: 'sales', header: 'Sales', align: 'right', render: (b) => formatPrice(b.sales) },
   {
     key: 'netProfit',
     header: 'Net profit',
     align: 'right',
-    render: (b) => (b.netProfit === null ? pending('KAN-99') : formatPrice(b.netProfit)),
+    render: (b) => formatPrice(b.netProfit),
   },
   {
     key: 'active',
@@ -97,7 +75,6 @@ export default function Overview({ branchName }) {
 
   const d = state.data;
   const company = d?.scope === 'COMPANY';
-  const coming = d ? Object.fromEntries(d.coming.map((c) => [c.key, c])) : {};
 
   return (
     <section aria-labelledby="overview-title" className="space-y-6">
@@ -126,17 +103,12 @@ export default function Overview({ branchName }) {
           <div>
             <h3 className="eyebrow font-sans text-primary-500">Money</h3>
             <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {company ? (
-                <>
-                  <StatTile label="Sales" value={tileUsd(d.money.sales)} title={formatPrice(d.money.sales)} note={`${d.money.paidBookings} paid bookings`} />
-                  <StatTile label="Refunds" value={tileUsd(d.money.refunds)} title={formatPrice(d.money.refunds)} note="Completed refunds" />
-                  <StatTile label="Revenue" value={tileUsd(d.money.revenue)} title={formatPrice(d.money.revenue)} note="Sales minus refunds" />
-                </>
-              ) : (
-                <ComingTile item={{ ...coming.branchMoney, label: 'Your branch’s sales' }} />
-              )}
-              <ComingTile item={coming.grossProfit} />
-              <ComingTile item={coming.netProfit} />
+              <StatTile label="Sales" value={tileUsd(d.money.sales)} title={formatPrice(d.money.sales)} note={`${d.money.paidBookings} paid bookings`} />
+              <StatTile label="Refunds" value={tileUsd(d.money.refunds)} title={formatPrice(d.money.refunds)} note="Completed refunds" />
+              <StatTile label="Revenue" value={tileUsd(d.money.revenue)} title={formatPrice(d.money.revenue)} note="Sales minus refunds" />
+              <StatTile label="Gross profit" value={tileUsd(d.profit.grossProfit)} title={formatPrice(d.profit.grossProfit)} note={d.profit.costMissing ? `Cost missing for ${d.profit.costMissing} travelers` : 'Revenue minus trip costs'} />
+              <StatTile label="Net profit" value={tileUsd(d.profit.netProfit)} title={formatPrice(d.profit.netProfit)} note="Gross profit minus branch expenses" />
+              <StatTile label="Expenses" value={tileUsd(d.profit.expenses)} title={formatPrice(d.profit.expenses)} note="Rent, salaries and other costs" />
             </div>
           </div>
 

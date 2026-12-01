@@ -130,21 +130,24 @@ describe('GET /reports/overview', () => {
     expect(Number(last.body.money.sales)).toBeGreaterThanOrEqual(500);
   });
 
-  test('the super admin sees every branch with its team; money per branch is marked as coming', async () => {
+  test('the super admin sees every branch with its team, its sales and its net profit', async () => {
     const a = await loggedIn(boss);
     const res = await a.get('/api/v1/reports/overview').expect(200);
     const h = res.body.branches.find((b) => b.id === hamra.id);
-    expect(h).toMatchObject({ administrators: 1, agents: 2, invitationsPending: 1, sales: null, netProfit: null });
+    expect(h).toMatchObject({ administrators: 1, agents: 2, invitationsPending: 1 });
+    expect(h.sales).toMatch(/^\d+\.\d{2}$/);
+    expect(h.netProfit).toMatch(/^-?\d+\.\d{2}$/);
     expect(res.body.branches.some((b) => b.id === tripoli.id)).toBe(true);
     expect(res.body.team.superAdmins).toBeGreaterThanOrEqual(1);
-    expect(res.body.coming.map((c) => c.key)).toEqual(['branchMoney', 'grossProfit', 'netProfit']);
+    expect(res.body.profit).toEqual(expect.objectContaining({ grossProfit: expect.any(String), netProfit: expect.any(String) }));
   });
 
-  test('a branch administrator sees only their branch and no company money', async () => {
+  test('a branch administrator sees only their branch, with its own money and profit', async () => {
     const a = await loggedIn(hamraAdmin);
     const res = await a.get('/api/v1/reports/overview').expect(200);
     expect(res.body.scope).toBe('BRANCH');
-    expect(res.body.money).toBeNull();
+    expect(res.body.money).toMatchObject({ sales: expect.any(String), currency: 'USD' });
+    expect(res.body.online).toBeNull(); // online bookings are head office's view
     expect(res.body.team.superAdmins).toBeNull();
     expect(res.body.branches.map((b) => b.id)).toEqual([hamra.id]);
     expect(res.body.team).toMatchObject({ openBranches: 1, administrators: 1, agents: 2, invitationsPending: 1 });

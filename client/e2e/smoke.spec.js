@@ -100,9 +100,9 @@ test.describe('staff area', () => {
   test('a branch administrator sees only their branch and cannot open Branches', async ({ page }) => {
     await logIn(page, E2E_BRANCH_ADMIN);
     await expect(page).toHaveURL(/\/admin$/);
-    // Their branch only: no company money, no branch table.
+    // Their branch only: its own money and profit (BRN-04), but no table comparing branches.
     await expect(page.getByRole('heading', { name: `${E2E_BRANCH.name} at a glance` })).toBeVisible();
-    await expect(page.getByText('Sales minus refunds')).toHaveCount(0);
+    await expect(page.getByText('Sales minus refunds')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Branches compared' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Branches' })).toHaveCount(0);
     await page.goto('/admin/staff');

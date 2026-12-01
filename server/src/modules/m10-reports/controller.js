@@ -4,6 +4,10 @@ const service = require('./service');
 const { send } = require('./export');
 
 module.exports = {
+  profit: handle(async (req, res) => {
+    send(res, await service.profit(req.user, req.query), req.query.format, 'Profit');
+  }),
+
   cancellations: handle(async (req, res) => {
     send(res, await service.cancellations(req.user, req.query), req.query.format, 'Cancellations');
   }),

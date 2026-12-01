@@ -1,5 +1,5 @@
 // M10 Reports routes. Mounted under /api/v1.
-// /reports/overview (staff dashboard), /reports/sales (FR-REP-01), /reports/cancellations (FR-REP-02). Administrators and super admins; the service
+// /reports/overview (staff dashboard), /reports/sales (FR-REP-01), /reports/cancellations (FR-REP-02), /reports/profit (BRN-04). Administrators and super admins; the service
 // limits a branch administrator to their own branch.
 const express = require('express');
 const { z } = require('zod');
@@ -28,6 +28,7 @@ const salesQuery = reportQuery.and(z.object({ groupBy: z.enum(['day', 'month', '
 
 router.get('/reports/sales', requireRole(Roles.ADMINISTRATOR), validate({ query: salesQuery }), controller.sales);
 router.get('/reports/cancellations', requireRole(Roles.ADMINISTRATOR), validate({ query: reportQuery }), controller.cancellations);
+router.get('/reports/profit', requireRole(Roles.ADMINISTRATOR), validate({ query: reportQuery }), controller.profit);
 
 // Administrators and super admins; the service limits a branch administrator to their own branch.
 router.get('/reports/overview', requireRole(Roles.ADMINISTRATOR), validate({ query: overviewQuery }), controller.overview);
