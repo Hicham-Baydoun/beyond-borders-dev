@@ -2,7 +2,6 @@
 // Visitors read active destinations and photos; everything else is for administrators (and super admins).
 // The public package page and search live in M3.
 const express = require('express');
-const multer = require('multer');
 const { z } = require('zod');
 const {
   destinationSchema,
@@ -16,7 +15,7 @@ const {
 } = require('@bb/shared');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
-const { badRequest } = require('../../lib/errors');
+const memoryUpload = require('../../middleware/memoryUpload');
 const controller = require('./controller');
 
 const router = express.Router();
@@ -25,14 +24,13 @@ const body = (schema) => validate({ body: schema });
 
 // Photos: up to 10 files of at most 5 MB, kept in memory until their type is checked (FR-CAT-01).
 const MAX_MB = 5;
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_MB * 1024 * 1024, files: 10 } }).array('photos', 10);
-const photosUpload = (req, res, next) =>
-  upload(req, res, (err) => {
-    if (!err) return next();
-    if (err.code === 'LIMIT_FILE_SIZE') return next(badRequest(`Each photo can be at most ${MAX_MB} MB. Make it smaller and try again.`));
-    if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return next(badRequest('Upload at most 10 photos at a time.'));
-    next(err);
-  });
+const photosUpload = memoryUpload({
+  field: 'photos',
+  maxMb: MAX_MB,
+  maxFiles: 10,
+  tooBig: `Each photo can be at most ${MAX_MB} MB. Make it smaller and try again.`,
+  tooMany: 'Upload at most 10 photos at a time.',
+});
 const photoParams = validate({ params: z.object({ id: z.coerce.number().int().positive(), photoId: z.coerce.number().int().positive() }) });
 
 // Destinations and photos (FR-CAT-01)

@@ -1,6 +1,7 @@
 // Travel document schemas (M6), used by the upload route and the agent's upload form (FR-DOC-01).
 // The file itself is checked by the server from its first bytes: PDF, JPG or PNG, at most 10 MB.
 const { z } = require('zod');
+const { bookingReferenceSchema } = require('./booking');
 
 const DOCUMENT_TYPES = [
   { value: 'E_TICKET', label: 'E-ticket' },
@@ -11,7 +12,7 @@ const DOCUMENT_TYPES = [
 const DOCUMENT_MAX_MB = 10;
 
 const documentUpload = z.object({
-  reference: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/, 'A booking reference has 6 letters or digits.'),
+  reference: bookingReferenceSchema,
   docType: z.enum(
     DOCUMENT_TYPES.map((t) => t.value),
     { errorMap: () => ({ message: 'Choose the type of document.' }) },

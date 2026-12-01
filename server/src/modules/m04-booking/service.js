@@ -208,7 +208,7 @@ const summaryDto = (b) => ({
 // ---------- Reading bookings ----------
 
 // Customers reach only their own bookings (anything else looks like it does not exist, TC-ACC-04-03);
-// staff reach any booking (branch limits arrive with KAN-95).
+// staff reach any booking.
 async function findAccessible(reference, user) {
   const b = await repo.findByReference(reference);
   const own = b && user.kind === 'CUSTOMER' && b.customerId === user.id;

@@ -83,7 +83,7 @@ async function recordActualMaintenance(id, { actualStart, actualEnd }) {
 
 // ---------- Cancellation policy (Table 20) ----------
 // A booking keeps the policy that was in force when it was CREATED (FR-ADM-04): a later change never
-// lowers or raises the refund of an existing booking. Editing the policy is FR-ADM-04 (KAN-67).
+// lowers or raises the refund of an existing booking.
 
 // SRS Table 20, used only if the table is empty (a fresh database before `db:seed`).
 const DEFAULT_RULES = Object.freeze([

@@ -23,6 +23,8 @@ const RETRY_MINUTES = 10;
 const RETRY_HOURS = 24;
 const REMINDER_DAYS = 3;
 const MINUTE = 60_000;
+// 24 hours from now: when retries stop (Table 27). Also the new window after an admin's Resend.
+const retryWindowEnd = (now) => new Date(now.getTime() + RETRY_HOURS * 60 * MINUTE);
 
 const MSG = {
   notFound: 'We could not find this email. Refresh the list and try again.',
@@ -61,7 +63,7 @@ async function queue({ to, subject, html, text = null, attachments = [], dedupeK
     attachments: attachments.length ? attachments : undefined,
     dedupeKey,
     nextTryAt: now,
-    retryUntil: new Date(now.getTime() + RETRY_HOURS * 60 * MINUTE),
+    retryUntil: retryWindowEnd(now),
     createdAt: now,
   });
   return row ? trySend(row) : null;
@@ -86,7 +88,7 @@ async function resend(id) {
   if (!row) throw notFound(MSG.notFound);
   if (row.status !== 'FAILED') throw conflict(MSG.notFailed);
   const now = clock.now();
-  const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: new Date(now.getTime() + RETRY_HOURS * 60 * MINUTE) });
+  const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) });
   return trySend(waiting);
 }
 

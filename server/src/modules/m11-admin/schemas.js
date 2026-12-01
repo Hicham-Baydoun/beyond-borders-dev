@@ -1,5 +1,6 @@
 // M11 request schemas.
 const { z } = require('zod');
+const { isoDateSchema } = require('@bb/shared');
 
 const isoDate = (field) =>
   z.string({ required_error: `Enter the ${field}.` }).datetime({ offset: true, message: `Enter the ${field} as a date and time.` });
@@ -17,7 +18,7 @@ const maintenanceCreate = z.object({
 const maintenanceActual = z.object({ actualStart: isoDate('actual start time'), actualEnd: isoDate('actual end time') });
 
 // FR-ADM-02 filters. Dates are agency calendar days, both ends included.
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2027-03-01.');
+const day = isoDateSchema('Use a date like 2027-03-01.');
 const auditQuery = z
   .object({
     actor: z.string().trim().max(120).optional(),
