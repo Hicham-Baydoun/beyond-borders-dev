@@ -15,11 +15,17 @@ afterAll(async () => {
 
 test('in production, an email to a test address is recorded as handled, never sent, and not counted', async () => {
   const before = mailer.sent.length;
+  const reserve = jest.spyOn(require('../repository'), 'reserve'); // the day's limit (MAIL_DAILY_LIMIT)
   env.NODE_ENV = 'production';
-  const row = await notification.queue({ to: ADDRESS, subject: 'Your booking is confirmed', html: '<p>Hello</p>' });
-  expect(row.status).toBe('SENT');
-  expect(row.lastError).toMatch(/test address/);
-  expect(mailer.sent.length).toBe(before);
+  try {
+    const row = await notification.queue({ to: ADDRESS, subject: 'Your booking is confirmed', html: '<p>Hello</p>' });
+    expect(row.status).toBe('SENT');
+    expect(row.lastError).toMatch(/test address/);
+    expect(mailer.sent.length).toBe(before);
+    expect(reserve).not.toHaveBeenCalled();
+  } finally {
+    reserve.mockRestore();
+  }
 });
 
 test('outside production (Mailpit in development, memory in tests) the email is sent as usual', async () => {
