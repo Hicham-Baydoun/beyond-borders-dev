@@ -104,6 +104,7 @@ function createApp() {
   // In production one server hosts both: the API above and the built React app (client/dist).
   // Same origin means the session cookie works without any CORS setup.
   if (env.NODE_ENV === 'production' && fs.existsSync(CLIENT_DIST)) {
+    require('./modules/m03-search/publicPages').mountPublicPages(app, CLIENT_DIST);
     // NFR-PER-01: Vite names the files in /assets after their content, so a changed file gets a new name and
     // browsers may keep these for a year. A missing asset is a 404, never the React page.
     app.use('/assets', express.static(path.join(CLIENT_DIST, 'assets'), { immutable: true, maxAge: '1y' }), notFoundHandler);
