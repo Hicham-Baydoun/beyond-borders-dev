@@ -1,6 +1,6 @@
 // Form controls with a label, an optional hint and an inline error.
 // Every input has a label, and errors are linked with aria-describedby (accessibility rule in KAN-81).
-import { forwardRef, useId } from 'react';
+import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { cx } from './cx.js';
 
 const control = (error) =>
@@ -45,10 +45,47 @@ export function Field({ label, hint, error, required, id, className, children })
   );
 }
 
-export const Input = forwardRef(function Input({ label, hint, error, required, id, className, ...props }, ref) {
+const EyeIcon = ({ off }) => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+    {off && <path d="M4 4l16 16" />}
+  </svg>
+);
+
+// revealable (UI-05): an eye button inside a password field switches between hidden and visible text. The password is
+// hidden again when the form is sent.
+export const Input = forwardRef(function Input({ label, hint, error, required, id, className, revealable, ...props }, ref) {
+  const [shown, setShown] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!revealable) return undefined;
+    const form = box.current?.closest('form');
+    if (!form) return undefined;
+    const hide = () => setShown(false);
+    form.addEventListener('submit', hide);
+    return () => form.removeEventListener('submit', hide);
+  }, [revealable]);
   return (
     <Field label={label} hint={hint} error={error} required={required} id={id} className={className}>
-      {(a11y) => <input ref={ref} className={control(error)} {...a11y} {...props} />}
+      {(a11y) =>
+        revealable ? (
+          <div ref={box} className="relative">
+            <input ref={ref} className={cx(control(error), 'pr-11')} {...a11y} {...props} type={shown ? 'text' : 'password'} />
+            <button
+              type="button"
+              onClick={() => setShown((s) => !s)}
+              aria-label={shown ? 'Hide password' : 'Show password'}
+              aria-pressed={shown}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-primary-600 hover:text-primary-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30"
+            >
+              <EyeIcon off={shown} />
+            </button>
+          </div>
+        ) : (
+          <input ref={ref} className={control(error)} {...a11y} {...props} />
+        )
+      }
     </Field>
   );
 });
