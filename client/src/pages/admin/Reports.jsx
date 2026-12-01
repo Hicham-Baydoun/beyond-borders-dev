@@ -21,6 +21,7 @@ export const REPORTS = [
     path: '/reports/sales',
     options: [{ name: 'groupBy', label: 'Group by', values: [{ value: 'month', label: 'Month' }, { value: 'day', label: 'Day' }, { value: 'destination', label: 'Destination' }] }],
   },
+  { key: 'cancellations', label: 'Cancellations', path: '/reports/cancellations', options: [] },
 ];
 
 function ReportTable({ report }) {

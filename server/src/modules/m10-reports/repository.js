@@ -55,4 +55,19 @@ function salesLines({ from, to, groupBy, branch, timeZone }) {
     ORDER BY 1`;
 }
 
-module.exports = { moneyBetween, departuresSoon, salesLines, branchSql };
+// FR-REP-02: bookings cancelled in the period (agency days), each with its latest refund (none when nothing was due).
+function cancellationLines({ from, to, branch, timeZone }) {
+  const day = Prisma.sql`(b."cancelledAt" AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})::date`;
+  return prisma.$queryRaw`
+    SELECT b.reference, c."fullName" AS customer, to_char(${day}, 'YYYY-MM-DD') AS "cancelledOn", b."cancelReason" AS reason,
+      r.amount::text AS amount, r.method::text AS method, r."refundStatus"::text AS "refundStatus"
+    FROM booking b
+    JOIN customer c ON c.id = b."customerId"
+    LEFT JOIN LATERAL (
+      SELECT amount, method, "refundStatus" FROM payment WHERE "bookingId" = b.id AND type = 'REFUND' ORDER BY id DESC LIMIT 1
+    ) r ON TRUE
+    WHERE b."cancelledAt" IS NOT NULL AND ${day} BETWEEN ${from}::date AND ${to}::date AND ${branchSql(branch)}
+    ORDER BY b."cancelledAt", b.reference`;
+}
+
+module.exports = { moneyBetween, departuresSoon, salesLines, cancellationLines, branchSql };

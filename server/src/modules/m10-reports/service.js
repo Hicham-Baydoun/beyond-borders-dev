@@ -118,4 +118,40 @@ async function sales(user, { groupBy = 'month', from, to, branchId }) {
   };
 }
 
-module.exports = { overview, periodRange , sales, reportBranch };
+const METHOD = { CARD: 'Card', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer' };
+const REFUND_STATUS = { PENDING: 'Pending', COMPLETED: 'Completed' };
+
+// FR-REP-02: one line per cancelled booking; totals = refunds completed and refunds still pending.
+async function cancellations(user, { from, to, branchId }) {
+  const lines = await repo.cancellationLines({ from, to, branch: reportBranch(user, branchId), timeZone: env.TIME_ZONE });
+  const rows = lines.map((l) => ({
+    key: l.reference,
+    customer: l.customer,
+    cancelledOn: l.cancelledOn,
+    reason: l.reason ?? '',
+    refund: l.amount === null ? '0.00' : money(l.amount),
+    method: l.method ? METHOD[l.method] : '',
+    refundStatus: l.refundStatus ? REFUND_STATUS[l.refundStatus] : 'No refund',
+  }));
+  const total = (status) => rows.filter((r) => r.refundStatus === status).reduce((t, r) => t.plus(r.refund), new D(0)).toFixed(2);
+  return {
+    title: 'Cancellations and refunds',
+    period: { from, to, timeZone: env.TIME_ZONE },
+    columns: [
+      { key: 'key', label: 'Booking' },
+      { key: 'customer', label: 'Customer' },
+      { key: 'cancelledOn', label: 'Cancelled on' },
+      { key: 'reason', label: 'Reason' },
+      { key: 'refund', label: 'Refund', align: 'right', money: true },
+      { key: 'method', label: 'Method' },
+      { key: 'refundStatus', label: 'Refund status' },
+    ],
+    rows,
+    totals: { key: 'Total', customer: '', cancelledOn: '', reason: '', refund: total('Completed'), method: '', refundStatus: `Refunded ${total('Completed')}, pending ${total('Pending')}` },
+    refunded: total('Completed'),
+    pending: total('Pending'),
+    empty: rows.length ? null : 'No cancellations in this period.',
+  };
+}
+
+module.exports = { overview, periodRange , sales, cancellations, reportBranch };
