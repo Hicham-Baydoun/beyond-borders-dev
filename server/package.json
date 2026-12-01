@@ -12,7 +12,10 @@
     "db:studio": "prisma studio",
     "make-super-admin": "node prisma/make-super-admin.js",
     "test": "jest --runInBand",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "check:safety": "node scripts/checks.js safety",
+    "check:db": "node scripts/checks.js db",
+    "check:all": "node scripts/checks.js all"
   },
   "prisma": {
     "seed": "node prisma/seed.js"

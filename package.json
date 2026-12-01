@@ -18,6 +18,9 @@
     "lint": "npm run lint -w server && npm run lint -w client",
     "check:modules": "node scripts/check-modules.js",
     "check:mixed-content": "node scripts/check-mixed-content.js",
+    "check:safety": "npm run check:safety -w server",
+    "check:db": "npm run check:db -w server",
+    "check:all": "npm run check:all -w server",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "e2e": "npm run e2e -w client"
