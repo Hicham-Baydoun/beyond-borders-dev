@@ -13,8 +13,38 @@ const { packageMeta, render, sitemap } = require('./previewHtml');
 const idRoute = validate({ params: z.object({ id: z.coerce.number().int().min(1).max(2147483647) }) });
 const searchRoute = validate({ query: z.object({ destination: z.preprocess(v => typeof v === 'string' ? v.trim().slice(0, 80) : '', z.string()) }) });
 
+// Share images: each picture is cropped once and kept 10 minutes, and only one ImageMagick runs at a time. Starting
+// ImageMagick on every request let a burst of requests use up the small server's memory. When ImageMagick is missing
+// or fails, the original picture is sent as it is: the preview still shows it, only not cropped to 1200x630.
+const SHARE_IMAGE_MS = 600_000;
+const shareImages = new Map(); // key -> { until, image: Promise<Buffer | null> }
+let converting = Promise.resolve();
+
+function crop(file) {
+  const decoder = path.extname(file).toLowerCase() === '.png' ? 'png:' : 'jpeg:';
+  const run = () =>
+    execFile(process.platform === 'win32' ? 'magick' : 'convert', [
+      '-limit', 'thread', '1', '-limit', 'memory', '64MiB', '-limit', 'map', '64MiB', '-limit', 'disk', '0',
+      decoder + file, '-auto-orient', '-thumbnail', '1200x630^', '-gravity', 'center', '-extent', '1200x630',
+      '-background', 'white', '-alpha', 'remove', '-strip', '-quality', '82', 'jpeg:-',
+    ], { encoding: 'buffer', timeout: 8000, maxBuffer: 4 * 1024 * 1024 }).then(({ stdout }) => stdout);
+  const next = converting.then(run, run);
+  converting = next.catch(() => {});
+  return next;
+}
+
+function shareImage(key, file) {
+  const hit = shareImages.get(key);
+  if (hit && hit.until > Date.now()) return hit.image;
+  const image = crop(file).catch(() => null); // null: send the original picture
+  if (shareImages.size >= 32) shareImages.delete(shareImages.keys().next().value);
+  shareImages.set(key, { until: Date.now() + SHARE_IMAGE_MS, image });
+  return image;
+}
+
 function mountPublicPages(app, dist) {
-  const origin = new URL(process.env.RENDER_EXTERNAL_URL || env.CLIENT_URL).origin;
+  // CLIENT_URL already falls back to Render's own address (RENDER_EXTERNAL_URL), and wins for a custom domain.
+  const origin = new URL(env.CLIENT_URL).origin;
   const template = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
   const cache = new Map();
   async function details(id) {
@@ -37,14 +67,12 @@ function mountPublicPages(app, dist) {
   app.get('/share-images/packages/:id.jpg', idRoute, handle(async (req, res) => {
     const pkg = await details(req.params.id);
     if (!pkg) return res.sendStatus(404);
-    const file = pkg.photos.length ? await photoFile(pkg.photos[0].id) : path.join(dist, 'brand', 'beyond-borders-logo.png');
-    const decoder = path.extname(file).toLowerCase() === '.png' ? 'png:' : 'jpeg:';
-    const { stdout } = await execFile(process.platform === 'win32' ? 'magick' : 'convert', [
-      '-limit', 'thread', '1', '-limit', 'memory', '64MiB', '-limit', 'map', '64MiB', '-limit', 'disk', '0',
-      decoder + file, '-auto-orient', '-thumbnail', '1200x630^', '-gravity', 'center', '-extent', '1200x630',
-      '-background', 'white', '-alpha', 'remove', '-strip', '-quality', '82', 'jpeg:-',
-    ], { encoding: 'buffer', timeout: 8000, maxBuffer: 4 * 1024 * 1024 });
-    res.type('jpeg').set('Cache-Control', 'public, max-age=300').send(stdout);
+    const photo = pkg.photos[0];
+    const file = path.resolve(photo ? await photoFile(photo.id) : path.join(dist, 'brand', 'beyond-borders-logo.png'));
+    const image = await shareImage(photo ? `photo:${photo.id}` : 'logo', file);
+    res.set('Cache-Control', 'public, max-age=300');
+    if (image) return res.type('jpeg').send(image);
+    res.type(path.extname(file).toLowerCase() === '.png' ? 'png' : 'jpeg').sendFile(file);
   }));
   app.get('/search', searchRoute, (req, res, next) => {
     if (req.session?.user) return next();
