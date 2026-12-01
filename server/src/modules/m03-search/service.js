@@ -5,7 +5,7 @@ const { agencyToday } = require('../../lib/agencyTime');
 const { notFound } = require('../../lib/errors');
 const catalog = require('../m02-catalog/service');
 const bookings = require('../m04-booking/service');
-const { day } = require('../m02-catalog/pricing');
+const { computePrice, day } = require('../m02-catalog/pricing');
 const repo = require('./repository');
 // M9 loads M4, which loads this module's neighbours; loaded on first use.
 const reviews = () => require('../m09-reviews/service');
@@ -16,6 +16,9 @@ const priceView = (p) => ({
   // The price before the discount, shown crossed out; null when no discount applies.
   oldPrice: p.discountPercent > 0 ? p.priceBeforeDiscount : null,
   discountPercent: p.discountPercent,
+  // ENH-02: "Children 2-11: $487.50, infants: $65"; null when the package has no such rate.
+  childPrice: p.childPrice ?? null,
+  infantPrice: p.infantPrice ?? null,
 });
 
 // filters: { destination, from, to, maxPrice, travelers } (validated by the route; travelers defaults to 1).
@@ -79,7 +82,9 @@ async function packageDetails(id, { seeStaffView = false } = {}) {
     ...pkg,
     departures,
     // "From $X": the lowest price among the upcoming departures, or the package price when there are none.
-    fromPrice: cheapest ? priceView(cheapest) : { pricePerPerson: pkg.pricePerPerson, oldPrice: null, discountPercent: 0 },
+    fromPrice: cheapest
+      ? priceView(cheapest)
+      : priceView(computePrice({ basePrice: pkg.pricePerPerson, departureDate: today, bookingDate: today, childPercent: pkg.childPercent, infantPercent: pkg.infantPercent })),
     // FR-SRC-03: average and count of visible reviews only (M9).
     ...reviewSummary,
   };

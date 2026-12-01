@@ -37,3 +37,16 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   `?branchId=<id>|online`. Any staff member can open any booking by reference.
 - Changing, cancelling, recording a payment or refund, or attaching a document on another branch's booking answers
   403 for branch staff (`assertStaffMayChange`); head office can.
+
+## Child and infant prices (ENH-02, KAN-107)
+
+- A package may have `childPercent` (ages 2 to 11) and `infantPercent` (under 2), whole percentages of the adult
+  price. Empty means that age pays the adult price. The age is counted on the departure date (`ageOn()` in
+  `shared/priceCategory.js`, shared with the booking form's running total).
+- Price order: the BR-01 price (seasonal, then the best discount) is the adult price; the age percentage applies on
+  top, rounded half-up to cents (`pricing.js` `travelerPrices()`).
+- Each traveler stores `price` and `priceCategory` (ADULT, CHILD, INFANT), frozen at creation; `booking.totalPrice`
+  is their sum and `booking.pricePerPerson` is the adult price. `priceLines` (one line per category) is in the
+  booking API, in Stripe Checkout and on the invoice.
+- Traveler changes (FR-BKG-05): a new date of birth that moves someone to another category is refused for customers
+  ("contact the agency"); staff may make it, and the total follows (the frozen adult price times the package's rate).

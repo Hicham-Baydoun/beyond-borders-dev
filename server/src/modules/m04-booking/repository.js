@@ -135,6 +135,9 @@ async function changeStatus(tx, id, from, to, extra = {}) {
   return count === 1;
 }
 
+// ENH-02: an agent's traveler change moved someone to another price category, so the total follows.
+const setTotalPrice = (tx, id, totalPrice) => tx.booking.update({ where: { id }, data: { totalPrice } });
+
 const setCheckoutSession = (id, checkoutSessionId) => prisma.booking.update({ where: { id }, data: { checkoutSessionId } });
 
 module.exports = {
@@ -159,4 +162,5 @@ module.exports = {
   completeFinished,
   changeStatus,
   setCheckoutSession,
+  setTotalPrice,
 };

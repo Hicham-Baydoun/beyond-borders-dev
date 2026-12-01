@@ -82,7 +82,7 @@ const cancelDeparture = (id, cancelReason) => prisma.departure.update({ where: {
 const departuresForPricing = (ids) =>
   prisma.departure.findMany({
     where: { id: { in: ids } },
-    select: { id: true, departureDate: true, package: { select: { pricePerPerson: true, promotions: true } } },
+    select: { id: true, departureDate: true, package: { select: { pricePerPerson: true, childPercent: true, infantPercent: true, promotions: true } } },
   });
 
 // ---------- Promotions (FR-CAT-04) ----------

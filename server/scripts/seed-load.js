@@ -103,10 +103,11 @@ async function main() {
       batch.push({ reference: randomRef(), customerId: pick(customerIds, n), departureId: dep.id, channel: n % 4 === 0 ? 'AGENT' : 'ONLINE', status, pricePerPerson: price, totalPrice: price * travelers, holdUntil: new Date(now.getTime() - DAY), _travelers: travelers });
     }
     const travelerCounts = new Map(batch.map((b) => [b.reference, b._travelers]));
+    const adultPrice = new Map(batch.map((b) => [b.reference, b.pricePerPerson]));
     await prisma.booking.createMany({ data: batch.map(({ _travelers, ...b }) => b), skipDuplicates: true });
     const saved = await prisma.booking.findMany({ where: { reference: { in: [...travelerCounts.keys()] } }, select: { id: true, reference: true } });
     const travelerRows = saved.flatMap((b) =>
-      Array.from({ length: travelerCounts.get(b.reference) }, (_, t) => ({ bookingId: b.id, fullName: `Load Traveler ${t + 1}`, dateOfBirth: day(-12000), passportExpiry: day(2000), ...passport })),
+      Array.from({ length: travelerCounts.get(b.reference) }, (_, t) => ({ bookingId: b.id, fullName: `Load Traveler ${t + 1}`, dateOfBirth: day(-12000), passportExpiry: day(2000), price: adultPrice.get(b.reference), ...passport })),
     );
     await prisma.traveler.createMany({ data: travelerRows });
     made += saved.length;

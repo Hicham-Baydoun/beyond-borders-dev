@@ -5,20 +5,13 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { officePaymentSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
-import { formatDay, formatRange } from '../../lib/format.js';
+import { formatRange } from '../../lib/format.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { fieldError, FormError, FormInput } from '../../components/ui/FormField.jsx';
 import { Alert, BookingStatusBadge, Button, Input, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
-import { useBooking } from '../booking/BookingSummary.jsx';
+import { PriceLines, hasAgePrices, travelerColumns, useBooking } from '../booking/BookingSummary.jsx';
 import { CancelBookingDialog, DocumentsSection, EditTravelersDialog, PaymentsTable } from '../booking/BookingActions.jsx';
 import { RefundCompleteDialog, localToday } from './Payments.jsx';
-
-const travelerColumns = [
-  { key: 'fullName', header: 'Traveler', render: (t) => <span className="font-medium text-primary-900">{t.fullName}</span> },
-  { key: 'dateOfBirth', header: 'Date of birth', render: (t) => formatDay(t.dateOfBirth) },
-  { key: 'passportNo', header: 'Passport', render: (t) => <span className="font-mono">{t.passportNo}</span> },
-  { key: 'passportExpiry', header: 'Passport expiry', render: (t) => formatDay(t.passportExpiry) },
-];
 
 const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -96,7 +89,7 @@ export default function StaffBooking() {
         <div>
           <dt className="text-xs uppercase tracking-[0.2em] text-primary-500">Total</dt>
           <dd className="mt-1 font-sans text-xl font-semibold tabular-nums">{formatPrice(b.totalPrice)}</dd>
-          <dd className="text-xs text-primary-500">{b.travelers.length} × {formatPrice(b.pricePerPerson)}</dd>
+          {hasAgePrices(b) ? <dd><PriceLines booking={b} /></dd> : <dd className="text-xs text-primary-500">{b.travelers.length} × {formatPrice(b.pricePerPerson)}</dd>}
         </div>
         <div>
           <dt className="text-xs uppercase tracking-[0.2em] text-primary-500">Paid</dt>
@@ -116,7 +109,7 @@ export default function StaffBooking() {
         </div>
       )}
 
-      <Table columns={travelerColumns} rows={b.travelers} caption="Travelers" />
+      <Table columns={travelerColumns(b)} rows={b.travelers} caption="Travelers" />
 
       <DocumentsSection booking={b} staff onUploaded={reload} />
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatRange, nightsBetween } from '../../lib/format.js';
+import { agePriceNote } from '../../lib/agePrices.js';
 import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../components/ui';
 import { PackageReviews } from '../booking/Review.jsx';
 
@@ -65,6 +66,7 @@ export default function PackageDetails() {
   }
 
   const p = state.pkg;
+  const ageNote = agePriceNote(p.fromPrice, formatPrice); // ENH-02
   const services = p.includedServices.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
   const columns = [
     {
@@ -109,6 +111,7 @@ export default function PackageDetails() {
           <span aria-hidden="true">·</span>
           <span>{p.reviewCount ? `${p.averageRating} ★ from ${p.reviewCount} ${p.reviewCount === 1 ? 'review' : 'reviews'}` : 'No reviews yet'}</span>
         </p>
+        {ageNote && <p className="mt-1 text-sm text-primary-600">{ageNote}</p>}
       </header>
 
       <div className="grid gap-10 lg:grid-cols-[3fr_2fr]">

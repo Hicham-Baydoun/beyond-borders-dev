@@ -19,6 +19,8 @@ function DetailsForm({ pkg, onSaved }) {
     durationDays: String(pkg.durationDays),
     pricePerPerson: pkg.pricePerPerson,
     includedServices: pkg.includedServices,
+    childPercent: pkg.childPercent == null ? '' : String(pkg.childPercent),
+    infantPercent: pkg.infantPercent == null ? '' : String(pkg.infantPercent),
   });
   const onSubmit = form.submit(async (values) => {
     const r = await api(`/packages/${pkg.id}`, { method: 'PATCH', body: values });
@@ -32,12 +34,33 @@ function DetailsForm({ pkg, onSaved }) {
         <FormInput form={form} name="durationDays" label="Duration (days)" type="number" min="1" required />
         <FormInput form={form} name="pricePerPerson" label="Normal price per person (USD)" inputMode="decimal" hint="Bookings already made keep their price." required />
       </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <AgeRateField form={form} name="childPercent" label="Child price, ages 2 to 11 (% of adult)" />
+        <AgeRateField form={form} name="infantPercent" label="Infant price, under 2 (% of adult)" />
+      </div>
       <FormTextarea form={form} name="description" label="Description" required />
       <FormTextarea form={form} name="includedServices" label="Included services" rows={3} required />
       <div className="flex justify-end">
         <Button type="submit" loading={form.formState.isSubmitting}>Save details</Button>
       </div>
     </form>
+  );
+}
+
+// ENH-02 (KAN-107): a child or infant rate, as a % of the adult price on the day of booking (after any seasonal
+// price or discount). Empty: that age pays the adult price. The hint shows the result at the normal price.
+function AgeRateField({ form, name, label }) {
+  const percent = form.watch(name);
+  const price = form.watch('pricePerPerson');
+  const valid = percent !== '' && /^\d+$/.test(String(percent)) && Number(percent) <= 100 && !Number.isNaN(Number(price));
+  return (
+    <FormInput
+      form={form}
+      name={name}
+      label={label}
+      inputMode="numeric"
+      hint={valid ? `${formatPrice(Math.round(Number(price) * Number(percent)) / 100)} at the normal price.` : 'Empty: the adult price applies.'}
+    />
   );
 }
 

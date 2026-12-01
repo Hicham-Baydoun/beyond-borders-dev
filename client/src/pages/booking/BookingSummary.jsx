@@ -26,12 +26,36 @@ export function useBooking(reference) {
   return { ...state, reload: load };
 }
 
-const travelerColumns = [
-  { key: 'fullName', header: 'Traveler', render: (t) => <span className="font-medium text-primary-900">{t.fullName}</span> },
-  { key: 'dateOfBirth', header: 'Date of birth', render: (t) => formatDay(t.dateOfBirth) },
-  { key: 'passportNo', header: 'Passport', render: (t) => <span className="font-mono">{t.passportNo}</span> },
-  { key: 'passportExpiry', header: 'Passport expiry', render: (t) => formatDay(t.passportExpiry) },
-];
+// ENH-02: true when someone pays a child or infant price; all-adult bookings look as before.
+export const hasAgePrices = (booking) => booking.travelers.some((t) => t.priceCategory && t.priceCategory !== 'ADULT');
+const CATEGORY = { ADULT: 'Adult', CHILD: 'Child', INFANT: 'Infant' };
+
+// Shared with the staff booking page. The price column appears only when there are age prices.
+export function travelerColumns(booking) {
+  return [
+    { key: 'fullName', header: 'Traveler', render: (t) => <span className="font-medium text-primary-900">{t.fullName}</span> },
+    { key: 'dateOfBirth', header: 'Date of birth', render: (t) => formatDay(t.dateOfBirth) },
+    { key: 'passportNo', header: 'Passport', render: (t) => <span className="font-mono">{t.passportNo}</span> },
+    { key: 'passportExpiry', header: 'Passport expiry', render: (t) => formatDay(t.passportExpiry) },
+    ...(hasAgePrices(booking)
+      ? [{ key: 'price', header: 'Price', align: 'right', render: (t) => <span className="tabular-nums">{CATEGORY[t.priceCategory]}, {formatPrice(t.price)}</span> }]
+      : []),
+  ];
+}
+
+// "Adult × 2  $1,300 · Child (2-11) × 1  $487.50 ...", for the price card of a booking with age prices.
+export function PriceLines({ booking }) {
+  return (
+    <ul className="mt-2 space-y-1 text-sm">
+      {booking.priceLines.map((l) => (
+        <li key={`${l.category}-${l.unitPrice}`} className="flex justify-between gap-3">
+          <span className="text-primary-600">{l.label} × {l.count}</span>
+          <span className="tabular-nums">{formatPrice(l.amount)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function PaySection({ booking }) {
   const left = useCountdown(booking.holdSecondsLeft);
@@ -110,10 +134,17 @@ export default function BookingSummary() {
 
       <section aria-labelledby="price-title" className="grid gap-6 sm:grid-cols-3">
         <h2 id="price-title" className="sr-only">Price</h2>
-        <p className="border border-primary-900/10 bg-surface p-5">
-          <span className="block text-sm text-primary-600">Per person</span>
-          <span className="font-sans text-2xl font-semibold tabular-nums">{formatPrice(booking.pricePerPerson)}</span>
-        </p>
+        {hasAgePrices(booking) ? (
+          <div className="border border-primary-900/10 bg-surface p-5">
+            <span className="block text-sm text-primary-600">Prices by age</span>
+            <PriceLines booking={booking} />
+          </div>
+        ) : (
+          <p className="border border-primary-900/10 bg-surface p-5">
+            <span className="block text-sm text-primary-600">Per person</span>
+            <span className="font-sans text-2xl font-semibold tabular-nums">{formatPrice(booking.pricePerPerson)}</span>
+          </p>
+        )}
         <p className="border border-primary-900/10 bg-surface p-5">
           <span className="block text-sm text-primary-600">Travelers</span>
           <span className="font-sans text-2xl font-semibold tabular-nums">{booking.travelers.length}</span>
@@ -124,7 +155,7 @@ export default function BookingSummary() {
         </p>
       </section>
 
-      <Table columns={travelerColumns} rows={booking.travelers} caption="Travelers" />
+      <Table columns={travelerColumns(booking)} rows={booking.travelers} caption="Travelers" />
 
       {['CONFIRMED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(booking.status) && <DocumentsSection booking={booking} />}
 

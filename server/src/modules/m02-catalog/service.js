@@ -46,6 +46,8 @@ const packageDto = (p) => ({
   description: p.description,
   durationDays: p.durationDays,
   pricePerPerson: p.pricePerPerson.toFixed(2),
+  childPercent: p.childPercent ?? null, // ENH-02
+  infantPercent: p.infantPercent ?? null,
   currency: p.currency,
   includedServices: p.includedServices,
   status: p.status,
@@ -183,9 +185,11 @@ async function updatePackage(id, data, actor) {
   if (data.destinationId !== undefined && data.destinationId !== before.destinationId) await assertActiveDestination(data.destinationId);
   const p = await repo.updatePackage(id, data);
   const priceChange = data.pricePerPerson !== undefined && !before.pricePerPerson.equals(data.pricePerPerson);
+  const rateChange = ['childPercent', 'infantPercent'].filter((k) => data[k] !== undefined && data[k] !== before[k]);
   changed(actor, 'package', id, 'updated', {
     fields: Object.keys(data),
     ...(priceChange && { price: { from: before.pricePerPerson.toFixed(2), to: p.pricePerPerson.toFixed(2) } }),
+    ...(rateChange.length && { rates: Object.fromEntries(rateChange.map((k) => [k, { from: before[k], to: p[k] }])) }),
   });
   return packageDto(p);
 }
@@ -291,7 +295,14 @@ async function pricesFor(departureIds, bookingDate = agencyToday()) {
   return new Map(
     rows.map((d) => [
       d.id,
-      computePrice({ basePrice: d.package.pricePerPerson, departureDate: d.departureDate, bookingDate, promotions: d.package.promotions }),
+      computePrice({
+        basePrice: d.package.pricePerPerson,
+        departureDate: d.departureDate,
+        bookingDate,
+        promotions: d.package.promotions,
+        childPercent: d.package.childPercent,
+        infantPercent: d.package.infantPercent,
+      }),
     ]),
   );
 }

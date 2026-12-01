@@ -8,6 +8,7 @@ import { api } from '../../lib/api.js';
 import BookingSteps from './BookingSteps.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { formatRange } from '../../lib/format.js';
+import { agePriceNote, bookingTotal } from '../../lib/agePrices.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { Alert, Button, Select, Spinner, formatPrice } from '../../components/ui';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
@@ -58,7 +59,10 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
     navigate(`/bookings/${r.booking.reference}`, { replace: true });
   });
 
-  const total = (Number(departure.pricePerPerson) * fields.length).toFixed(2);
+  // ENH-02: each traveler's price follows the date of birth typed (adult, child 2-11, infant under 2).
+  const watched = form.watch('travelers') ?? [];
+  const priced = bookingTotal(departure, fields.map((i) => watched[i] ?? {}));
+  const ageNote = agePriceNote(departure, formatPrice);
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-10 lg:grid-cols-[2fr_1fr] lg:items-start">
@@ -85,15 +89,25 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
               {formatPrice(departure.pricePerPerson)}
             </dd>
           </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-primary-600">Travelers</dt>
-            <dd className="tabular-nums">× {fields.length}</dd>
-          </div>
+          {priced.hasAgePrices ? (
+            priced.lines.map((l) => (
+              <div key={l.category} className="flex justify-between gap-4">
+                <dt className="text-primary-600">{l.label} × {l.count}</dt>
+                <dd className="tabular-nums">{formatPrice(l.amount)}</dd>
+              </div>
+            ))
+          ) : (
+            <div className="flex justify-between gap-4">
+              <dt className="text-primary-600">Travelers</dt>
+              <dd className="tabular-nums">× {fields.length}</dd>
+            </div>
+          )}
           <div className="flex justify-between gap-4 border-t border-primary-900/10 pt-3 text-base">
             <dt className="font-semibold">Total</dt>
-            <dd className="font-sans text-2xl font-semibold tabular-nums">{formatPrice(total)}</dd>
+            <dd className="font-sans text-2xl font-semibold tabular-nums">{formatPrice(priced.total)}</dd>
           </div>
         </dl>
+        {ageNote && <p className="text-xs text-primary-600">{ageNote}, by age on the departure date.</p>}
         <p className="text-xs text-primary-500">{holdNote ?? 'Your places are held for 15 minutes once you continue. You pay the full amount by card on the next step.'}</p>
         <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>{customerId ? 'Hold the places' : 'Continue to payment'}</Button>
       </aside>

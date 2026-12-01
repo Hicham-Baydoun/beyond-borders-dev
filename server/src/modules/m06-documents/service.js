@@ -29,6 +29,11 @@ const MSG = {
 
 const TYPE_LABEL = Object.fromEntries(DOCUMENT_TYPES.map((t) => [t.value, t.label]));
 const METHOD = { CARD: 'Card', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer' };
+// ENH-02: when a booking has a child or infant price, each traveler shows theirs: "Lea Khoury (Child, $487.50)".
+// All-adult bookings look exactly as before.
+const SHORT_CATEGORY = { ADULT: 'Adult', CHILD: 'Child', INFANT: 'Infant' };
+const hasAgePrices = (b) => b.travelers.some((t) => t.priceCategory && t.priceCategory !== 'ADULT');
+const travelerList = (b) => b.travelers.map((t) => (hasAgePrices(b) ? `${t.fullName} (${SHORT_CATEGORY[t.priceCategory]}, ${usd(t.price)})` : t.fullName)).join(', ');
 const { formatUsd: usd, formatLongDate: longDate, formatShortDate: shortDate } = require('../../lib/format');
 const { sniffFileType } = require('../../lib/fileType');
 
@@ -52,13 +57,17 @@ function invoicePdf(b) {
   pdf.space(10).text('Trip', { bold: true }).rule();
   pdf.text(`${b.departure.package.title}, ${b.departure.package.destination.name} (${b.departure.package.destination.country})`);
   pdf.text(`${longDate(b.departure.departureDate)} to ${longDate(b.departure.returnDate)}`);
-  pdf.text(`Travelers: ${b.travelers.map((t) => t.fullName).join(', ')}`);
+  pdf.text(`Travelers: ${travelerList(b)}`);
 
   pdf.space(10).row([{ text: 'Description', x: 50 }, { text: 'Amount', x: r, align: 'right' }], { bold: true }).rule();
-  pdf.row([
-    { text: `${b.departure.package.title}: ${usd(b.pricePerPerson)} x ${b.travelers.length}` },
-    { text: usd(b.totalPrice), x: r, align: 'right' },
-  ].map((c) => ({ x: 50, ...c })));
+  // ENH-02: one line per price category when there are child or infant prices; otherwise the one line as before.
+  const lines = hasAgePrices(b) ? b.priceLines : [{ label: null, unitPrice: b.pricePerPerson, count: b.travelers.length, amount: b.totalPrice }];
+  for (const line of lines) {
+    pdf.row([
+      { text: `${b.departure.package.title}${line.label ? `, ${line.label}` : ''}: ${usd(line.unitPrice)} x ${line.count}`, x: 50 },
+      { text: usd(line.amount), x: r, align: 'right' },
+    ]);
+  }
   pdf.rule().row([{ text: 'Total', x: 50 }, { text: usd(b.totalPrice), x: r, align: 'right' }], { bold: true });
 
   pdf.space(14).text('Payments', { bold: true }).rule();
@@ -89,7 +98,7 @@ function itineraryPdf(b) {
   agencyHeader(pdf, 'Itinerary');
   pdf.text(pkg.title, { size: 13, bold: true });
   pdf.text(`${pkg.destination.name}, ${pkg.destination.country}  ·  Booking ${b.reference}`);
-  pdf.text(`Travelers: ${b.travelers.map((t) => t.fullName).join(', ')}`);
+  pdf.text(`Travelers: ${travelerList(b)}`);
 
   pdf.space(10).text('Day by day', { bold: true }).rule();
   const days = daysBetween(b.departure.departureDate, b.departure.returnDate) + 1;

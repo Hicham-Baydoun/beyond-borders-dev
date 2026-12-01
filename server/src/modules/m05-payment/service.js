@@ -9,6 +9,7 @@ const gateway = require('../../adapters/paymentGateway');
 const { Events, emit } = require('../../lib/eventBus');
 const { AppError, badRequest, conflict, notFound } = require('../../lib/errors');
 const bookings = require('../m04-booking/service');
+const { priceLines } = require('../m02-catalog/pricing');
 const accounts = require('../m01-accounts/service');
 const repo = require('./repository');
 
@@ -100,6 +101,7 @@ async function startCheckout(customer, reference) {
   const session = await gateway.createCheckout({
     reference: b.reference,
     amountCents: cents(b.totalPrice), // FR-PAY-02: the full total, never a deposit
+    lines: priceLines(b.travelers).map((l) => ({ name: l.label, unitAmountCents: cents(l.unitPrice), quantity: l.count })), // ENH-02
     currency: b.currency.toLowerCase(),
     successUrl: back('success'),
     cancelUrl: back('cancelled'),

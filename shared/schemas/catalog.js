@@ -32,6 +32,16 @@ const destination = z.object({
   description: text('Description is required.', 2000),
 });
 
+// ENH-02 (KAN-107): a child (2-11) or infant (under 2) rate, as a whole percentage of the adult price.
+// Empty = no such rate: the traveler pays the adult price.
+const percentOfAdult = (label) => {
+  const msg = `Enter the ${label} price as a percentage of the adult price, from 0 to 100, or leave it empty.`;
+  return z.preprocess(
+    (v) => (v === '' || v === undefined || v === null ? null : typeof v === 'string' ? Number(v.trim()) : v),
+    z.number({ invalid_type_error: msg }).int(msg).min(0, msg).max(100, msg).nullable(),
+  );
+};
+
 // FR-CAT-02
 const packageFields = z.object({
   destinationId: id('Choose a destination.'),
@@ -44,6 +54,8 @@ const packageFields = z.object({
     .max(60, 'Duration can be at most 60 days.'),
   pricePerPerson: money('Price must be greater than 0.'),
   includedServices: text('List the included services.', 1000),
+  childPercent: percentOfAdult('child').optional(),
+  infantPercent: percentOfAdult('infant').optional(),
 });
 
 // FR-CAT-03. "In the future" is checked by the server against the staging clock.

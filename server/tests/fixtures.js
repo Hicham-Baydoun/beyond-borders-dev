@@ -89,6 +89,7 @@ function fixtures(tag) {
           create: Array.from({ length: travelers }, (_, i) => ({
             fullName: `Traveler ${i + 1}`,
             dateOfBirth: day('1990-01-01'),
+            price: total / travelers, // ENH-02: adults at the booking's price
             ...protectPassport(`LR10${i}8123`),
             passportExpiry: day('2030-01-01'),
           })),

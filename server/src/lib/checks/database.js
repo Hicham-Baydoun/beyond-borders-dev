@@ -64,13 +64,14 @@ function defineChecks({ now, today }) {
     {
       id: 'booking-total',
       level: 'error',
-      title: 'Every booking total is price per person x travelers, with at least one traveler (BR-01)',
+      // ENH-02 (KAN-107): each traveler has a frozen price (adult, child or infant); the total is their sum.
+      title: "Every booking total is the sum of its travelers' prices, with at least one traveler (BR-01)",
       hint: 'The frozen price of these bookings does not add up. Check how they were created before charging or refunding.',
       sql: Prisma.sql`
-        SELECT b.reference, b."pricePerPerson", b."totalPrice", COUNT(t.id)::int AS travelers
+        SELECT b.reference, b."pricePerPerson", b."totalPrice", COUNT(t.id)::int AS travelers, SUM(t.price) AS "travelersTotal"
         FROM booking b LEFT JOIN traveler t ON t."bookingId" = b.id
         GROUP BY b.id
-        HAVING COUNT(t.id) = 0 OR COUNT(t.id) > 9 OR b."totalPrice" <> b."pricePerPerson" * COUNT(t.id) OR b."totalPrice" < 0`,
+        HAVING COUNT(t.id) = 0 OR COUNT(t.id) > 9 OR b."totalPrice" <> SUM(t.price) OR b."totalPrice" < 0`,
     },
     {
       id: 'booking-reference',

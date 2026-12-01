@@ -40,6 +40,13 @@ enum PromotionType {
   DISCOUNT // value = percentage
 }
 
+// ENH-02 (KAN-107): by age on the departure date. ADULT also when the package has no rate for the traveler's age.
+enum PriceCategory {
+  ADULT
+  CHILD // 2 to 11
+  INFANT // under 2
+}
+
 enum BookingStatus {
   PENDING
   CONFIRMED
@@ -210,6 +217,9 @@ model Package {
   description      String
   durationDays     Int
   pricePerPerson   Decimal       @db.Decimal(10, 2)
+  // ENH-02: child (2-11) and infant (under 2) prices as a whole % of the adult price; null = adult price applies.
+  childPercent     Int?
+  infantPercent    Int?
   currency         String        @default("USD")
   includedServices String
   status           CatalogStatus @default(ACTIVE)
@@ -274,8 +284,8 @@ model Booking {
   branchId          Int?
   branch            Branch?        @relation(fields: [branchId], references: [id])
   status            BookingStatus  @default(PENDING)
-  pricePerPerson    Decimal        @db.Decimal(10, 2) // frozen at creation (BR-01)
-  totalPrice        Decimal        @db.Decimal(10, 2)
+  pricePerPerson    Decimal        @db.Decimal(10, 2) // the ADULT price, frozen at creation (BR-01)
+  totalPrice        Decimal        @db.Decimal(10, 2) // the sum of the travelers' prices (ENH-02)
   currency          String         @default("USD")
   holdUntil         DateTime
   cancelReason      String?
@@ -306,6 +316,9 @@ model Traveler {
   passportNoEncrypted String // AES-256-GCM (NFR-SEC-03)
   passportLast3       String   @db.VarChar(3)
   passportExpiry      DateTime @db.Date
+  // ENH-02: what this traveler pays, frozen when the booking is created (BR-01 price, then the age rate).
+  price               Decimal       @db.Decimal(10, 2)
+  priceCategory       PriceCategory @default(ADULT)
 
   // NFR-PER-01 (KAN-70): places left joins travelers to bookings on every search and every booking.
   @@index([bookingId])

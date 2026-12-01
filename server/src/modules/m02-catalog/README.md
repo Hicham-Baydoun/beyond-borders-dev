@@ -15,6 +15,8 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 - Packages, departures (date in the future by the staging clock; places can't drop below what is held) and price rules.
 - **BR-01:** `pricing.js` `computePrice()` is a pure, unit-tested function. Other modules call
   `catalog.priceFor(departureId, bookingDate)` or `catalog.pricesFor(ids, bookingDate)` (one query for many).
+- **ENH-02 (KAN-107):** packages may have `childPercent` and `infantPercent`; the price also carries `childPrice` and
+  `infantPrice` when they are set. See the M4 README, "Child and infant prices".
 - Admin pages: `/admin/catalog` and `/admin/catalog/packages/:id`.
 - Every change emits `catalog.changed` for the audit log (FR-ADM-01).
 - Left for the team: cancel a departure with refunds (FR-CAT-05, KAN-30); trip cost per traveler (KAN-97).

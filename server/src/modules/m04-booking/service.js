@@ -11,7 +11,8 @@ const { isStaffRole } = require('@bb/shared');
 const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, conflict, forbidden, notFound } = require('../../lib/errors');
 const accounts = require('../m01-accounts/service');
-const { totalFor, day } = require('../m02-catalog/pricing');
+const { travelerPrices, sumPrices, priceLines, percentOf, day } = require('../m02-catalog/pricing');
+const { PRICE_CATEGORY_LABEL } = require('@bb/shared');
 const { assertTransition } = require('./stateMachine');
 const { generateReference } = require('./reference');
 const { calculateRefund, daysBetween } = require('./refund');
@@ -39,6 +40,9 @@ const MSG = {
   callAgency: ' Please call the agency.',
   sameCount: 'The number of travelers cannot be changed. Cancel and book again.',
   notTheseTravelers: 'These travelers do not belong to this booking. Refresh the page and try again.',
+  // ENH-02: a new date of birth that moves someone to another price (adult, child, infant) changes the total.
+  categoryChange: (name, to) =>
+    `With this date of birth, ${name} would pay the ${to.toLowerCase()} price, which changes the booking total. Please contact the agency to make this change.`,
   started: 'This trip has already started, so the booking can no longer be cancelled.',
 };
 
@@ -69,7 +73,9 @@ function validateTravelers(departure, travelers, today = agencyToday()) {
   });
 }
 
-const travelerRow = (t) => ({
+// t: a validated traveler; priced: its { priceCategory, price } from travelerPrices() (ENH-02).
+const travelerRow = (t, priced) => ({
+  ...priced,
   fullName: t.fullName,
   dateOfBirth: new Date(`${t.dateOfBirth}T00:00:00Z`),
   passportExpiry: new Date(`${t.passportExpiry}T00:00:00Z`),
@@ -119,6 +125,7 @@ async function placeBooking({ customerId, departureId, travelers, channel, staff
   validateTravelers(before, travelers, today);
 
   const price = await catalog().priceFor(departureId, today); // BR-01, frozen on the booking below
+  const priced = travelerPrices(price, before.departureDate, travelers); // ENH-02: by age on the departure date
   const holdMs = channel === 'AGENT' ? AGENT_HOLD_HOURS * 3_600_000 : HOLD_MINUTES * 60_000;
 
   for (let attempt = 1; ; attempt += 1) {
@@ -144,11 +151,11 @@ async function placeBooking({ customerId, departureId, travelers, channel, staff
             createdByStaffId: staff?.id ?? null,
             branchId,
             status: 'PENDING',
-            pricePerPerson: price.pricePerPerson,
-            totalPrice: totalFor(price.pricePerPerson, travelers.length),
+            pricePerPerson: price.pricePerPerson, // the adult price
+            totalPrice: sumPrices(priced),
             holdUntil: new Date(clock.now().getTime() + holdMs),
           },
-          travelers.map(travelerRow),
+          travelers.map((t, i) => travelerRow(t, priced[i])),
         );
       });
       emit(Events.BOOKING_CREATED, { actor: staff, bookingId: booking.id, reference: booking.reference, customerId, channel, branchId });
@@ -195,6 +202,7 @@ const summaryDto = (b) => ({
   status: b.status,
   pricePerPerson: b.pricePerPerson.toFixed(2),
   totalPrice: b.totalPrice.toFixed(2),
+  priceLines: priceLines(b.travelers), // ENH-02: one line per category, for the review step and the invoice
   currency: b.currency,
   travelers: b.travelers.length,
   holdUntil: b.holdUntil,
@@ -258,7 +266,11 @@ async function getBooking(reference, user) {
     ...allowedActions(b, departure),
     amountPaid: payments().amountPaidFrom(paymentRows),
     departure: departureDto(departure),
-    travelers: b.travelers.map((t) => toTravelerDto({ ...t, dateOfBirth: day(t.dateOfBirth), passportExpiry: day(t.passportExpiry) }, user.role)),
+    travelers: b.travelers.map((t) => ({
+      ...toTravelerDto({ ...t, dateOfBirth: day(t.dateOfBirth), passportExpiry: day(t.passportExpiry) }, user.role),
+      priceCategory: t.priceCategory, // ENH-02
+      price: t.price.toFixed(2),
+    })),
     payments: paymentRows,
     // FR-DOC-02: invoice, itinerary and travel documents, once the booking has been confirmed.
     documentsReady: Boolean(b.confirmedAt),
@@ -350,6 +362,33 @@ function assertChangeable(b, departure, user) {
   if (daysBefore(departure) < CHANGE_DAYS) throw conflict(MSG.changeWindow + (user.kind === 'CUSTOMER' ? MSG.callAgency : ''), { code: 'CHANGE_WINDOW_CLOSED' });
 }
 
+// ENH-02 (FR-BKG-05): a traveler keeps the price frozen at booking unless a new date of birth moves them to another
+// category. Customers are then asked to contact the agency; staff may make the change, and the new category's price
+// is the booking's frozen adult price times the package's rate. Returns [{ priceCategory, price }] in input order,
+// with .changed = true when the total changes.
+function repriceTravelers(b, departure, travelers, user) {
+  const current = new Map(b.travelers.map((t) => [t.id, t]));
+  const rates = departure.package;
+  const adult = b.pricePerPerson.toFixed(2);
+  const prices = {
+    pricePerPerson: adult,
+    childPrice: rates.childPercent == null ? null : percentOf(adult, rates.childPercent),
+    infantPrice: rates.infantPercent == null ? null : percentOf(adult, rates.infantPercent),
+  };
+  const fresh = travelerPrices(prices, departure.departureDate, travelers);
+  let changed = false;
+  const priced = travelers.map((t, i) => {
+    const before = current.get(t.id);
+    if (fresh[i].priceCategory === before.priceCategory) return { priceCategory: before.priceCategory, price: before.price.toFixed(2) };
+    if (user.kind === 'CUSTOMER') {
+      throw conflict(MSG.categoryChange(t.fullName, PRICE_CATEGORY_LABEL[fresh[i].priceCategory]), { code: 'PRICE_CATEGORY_CHANGE' });
+    }
+    changed = true;
+    return fresh[i];
+  });
+  return Object.assign(priced, { changed });
+}
+
 async function changeTravelers(reference, user, travelers) {
   const b = await findAccessible(reference, user);
   assertMayChange(b, user);
@@ -359,11 +398,13 @@ async function changeTravelers(reference, user, travelers) {
   const own = new Set(b.travelers.map((t) => t.id));
   if (new Set(travelers.map((t) => t.id)).size !== own.size || travelers.some((t) => !own.has(t.id))) throw fieldError('travelers', MSG.notTheseTravelers);
   validateTravelers(departure, travelers);
+  const priced = repriceTravelers(b, departure, travelers, user);
 
   await prisma.$transaction(async (tx) => {
     const locked = await repo.lockById(tx, b.id);
     if (locked.status !== b.status) throw conflict(MSG.changedMeanwhile);
-    await repo.updateTravelers(tx, b.id, travelers.map((t) => ({ id: t.id, ...travelerRow(t) })));
+    await repo.updateTravelers(tx, b.id, travelers.map((t, i) => ({ id: t.id, ...travelerRow(t, priced[i]) })));
+    if (priced.changed) await repo.setTotalPrice(tx, b.id, sumPrices(priced));
   });
   emit(Events.BOOKING_TRAVELERS_CHANGED, { actor: actorOf(user), bookingId: b.id, reference: b.reference, travelers: travelers.map((t) => t.fullName) });
   return getBooking(reference, user);
@@ -507,9 +548,10 @@ async function documentData(bookingId) {
     cancelReason: b.cancelReason,
     pricePerPerson: b.pricePerPerson.toFixed(2),
     totalPrice: b.totalPrice.toFixed(2),
+    priceLines: priceLines(b.travelers), // ENH-02
     currency: b.currency,
     customer: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone },
-    travelers: b.travelers.map((t) => ({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth) })),
+    travelers: b.travelers.map((t) => ({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth), priceCategory: t.priceCategory, price: t.price.toFixed(2) })),
     departure: { ...departureDto(departure), package: departure.package },
     payments: paymentRows,
   };

@@ -4,14 +4,19 @@
 // - A discount active on the day of BOOKING lowers that price by its percentage.
 // - If several discounts are active, only the largest applies.
 // - Money is Prisma Decimal, rounded half-up to cents; never floats.
+// - ENH-02 (KAN-107): a child or infant rate is a percentage of that final adult price, applied on top.
 const { Prisma } = require('@prisma/client');
+const { PRICE_CATEGORY_LABEL, priceCategory, priceOfCategory } = require('@bb/shared');
 
 const D = Prisma.Decimal;
 const day = (d) => (typeof d === 'string' ? d : d.toISOString().slice(0, 10)); // DATE columns arrive at UTC midnight
 const covers = (p, date) => day(p.startDate) <= date && date <= day(p.endDate);
 
+const percentOf = (price, percent) => new D(price).times(percent).div(100).toDecimalPlaces(2, D.ROUND_HALF_UP).toFixed(2);
+
 // promotions: rows of the package's promotion table. departureDate / bookingDate: 'YYYY-MM-DD' or Date.
-function computePrice({ basePrice, departureDate, bookingDate, promotions = [] }) {
+// childPercent / infantPercent: the package's age rates (null = none).
+function computePrice({ basePrice, departureDate, bookingDate, promotions = [], childPercent = null, infantPercent = null }) {
   const dep = day(departureDate);
   const booked = day(bookingDate);
   const seasonal = promotions.find((p) => p.type === 'SEASONAL_PRICE' && covers(p, dep));
@@ -30,10 +35,43 @@ function computePrice({ basePrice, departureDate, bookingDate, promotions = [] }
     promotionName: best?.name ?? null,
     priceBeforeDiscount: beforeDiscount.toFixed(2), // shown crossed out when a discount applies
     pricePerPerson: pricePerPerson.toFixed(2),
+    // ENH-02: only when the package has that rate; without it the traveler pays pricePerPerson.
+    ...(childPercent != null && { childPrice: percentOf(pricePerPerson, childPercent) }),
+    ...(infantPercent != null && { infantPrice: percentOf(pricePerPerson, infantPercent) }),
   };
+}
+
+// ENH-02: each traveler's category and price, by age on the departure date. prices: a computePrice() result.
+// travelers: [{ dateOfBirth: 'YYYY-MM-DD', ... }]. Returns [{ priceCategory, price }] in the same order.
+function travelerPrices(prices, departureDate, travelers) {
+  const dep = day(departureDate);
+  return travelers.map((t) => {
+    const category = priceCategory(day(t.dateOfBirth), dep, prices);
+    return { priceCategory: category, price: new D(priceOfCategory(category, prices)).toFixed(2) };
+  });
+}
+
+// The booking total: the sum of the travelers' frozen prices.
+const sumPrices = (rows) => rows.reduce((sum, r) => sum.plus(r.price), new D(0)).toFixed(2);
+
+// Invoice, review step and Stripe lines: one line per category and price, adults first.
+// [{ category, label, unitPrice, count, amount }]
+const ORDER = { ADULT: 0, CHILD: 1, INFANT: 2 };
+function priceLines(travelers) {
+  const lines = new Map();
+  for (const t of travelers) {
+    const unitPrice = new D(t.price).toFixed(2);
+    const key = `${t.priceCategory}:${unitPrice}`;
+    const line = lines.get(key) ?? { category: t.priceCategory, label: PRICE_CATEGORY_LABEL[t.priceCategory], unitPrice, count: 0 };
+    line.count += 1;
+    lines.set(key, line);
+  }
+  return [...lines.values()]
+    .map((l) => ({ ...l, amount: new D(l.unitPrice).times(l.count).toFixed(2) }))
+    .sort((a, b) => ORDER[a.category] - ORDER[b.category] || Number(b.unitPrice) - Number(a.unitPrice));
 }
 
 // Total for n travelers, frozen on the booking (BR-01).
 const totalFor = (pricePerPerson, travelers) => new D(pricePerPerson).times(travelers).toFixed(2);
 
-module.exports = { computePrice, totalFor, day };
+module.exports = { computePrice, totalFor, travelerPrices, sumPrices, priceLines, percentOf, day };
