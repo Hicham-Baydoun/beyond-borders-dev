@@ -85,6 +85,14 @@ const departuresForPricing = (ids) =>
     select: { id: true, departureDate: true, package: { select: { pricePerPerson: true, childPercent: true, infantPercent: true, promotions: true } } },
   });
 
+// ---------- Extras (ENH-04, KAN-109) ----------
+
+const listExtras = (packageId, { activeOnly = false } = {}) =>
+  prisma.packageExtra.findMany({ where: { packageId, ...(activeOnly && { active: true }) }, orderBy: [{ active: 'desc' }, { id: 'asc' }] });
+const findExtra = (id) => prisma.packageExtra.findUnique({ where: { id } });
+const createExtra = (packageId, data) => prisma.packageExtra.create({ data: { packageId, ...data } });
+const updateExtra = (id, data) => prisma.packageExtra.update({ where: { id }, data });
+
 // ---------- Promotions (FR-CAT-04) ----------
 
 const promotionData = (p) => ({ name: p.name, type: p.type, value: p.value, startDate: date(p.startDate), endDate: date(p.endDate) });
@@ -125,6 +133,10 @@ module.exports = {
   createDeparture,
   updateDeparture,
   departuresForPricing,
+  listExtras,
+  findExtra,
+  createExtra,
+  updateExtra,
   findPromotion,
   createPromotion,
   updatePromotion,

@@ -70,6 +70,12 @@ module.exports = {
   updateDeparture: handle(async (req, res) => {
     res.json({ departure: await service.updateDeparture(id(req), req.body, actor(req)) });
   }),
+  createExtra: handle(async (req, res) => {
+    res.status(201).json({ extra: await service.createExtra(id(req), req.body, actor(req)) });
+  }),
+  updateExtra: handle(async (req, res) => {
+    res.json({ extra: await service.updateExtra(id(req), req.body, actor(req)) });
+  }),
   createPromotion: handle(async (req, res) => {
     res.status(201).json({ promotion: await service.createPromotion(id(req), req.body, actor(req)) });
   }),

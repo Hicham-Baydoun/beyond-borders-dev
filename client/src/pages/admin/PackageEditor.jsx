@@ -2,7 +2,7 @@
 // A price change never touches bookings already made: they keep the price frozen when they were created.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { PROMOTION_TYPES, bookingCancelSchema, departureSchema, departureUpdateSchema, packageUpdateSchema, promotionSchema } from '@bb/shared';
+import { EXTRA_UNITS, PROMOTION_TYPES, bookingCancelSchema, extraSchema, departureSchema, departureUpdateSchema, packageUpdateSchema, promotionSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { useApiForm } from '../../lib/useApiForm.js';
@@ -154,6 +154,31 @@ function PromotionDialog({ pkgId, onClose, onSaved }) {
   );
 }
 
+// ENH-04 (KAN-109): an optional extra sold with the package.
+const UNIT_LABEL = { PERSON: 'Per traveler', BOOKING: 'Per booking' };
+function ExtraDialog({ pkgId, onClose, onSaved }) {
+  const form = useApiForm(extraSchema, { name: '', price: '', per: 'PERSON', refundable: true });
+  const onSubmit = form.submit(async (values) => onSaved((await api(`/packages/${pkgId}/extras`, { method: 'POST', body: values })).extra));
+  return (
+    <Modal open onClose={onClose} title="Add an extra" dismissible={!form.formState.isSubmitting}>
+      <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
+        <p className="text-sm text-primary-600">Customers can add it on the booking form. Bookings keep the price they were given, even if you change or remove it later.</p>
+        <FormError form={form} />
+        <FormInput form={form} name="name" label="Name" placeholder="Travel insurance, Airport transfer, Visa help" required />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormInput form={form} name="price" label="Price (USD)" inputMode="decimal" required />
+          <Select label="Charged" required options={EXTRA_UNITS.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} error={fieldError(form, 'per')} {...form.register('per')} />
+        </div>
+        <label className="flex items-center gap-3 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-primary-900" {...form.register('refundable')} />
+          Refunded in full when the booking is cancelled (leave unticked for insurance)
+        </label>
+        <DialogButtons form={form} onCancel={onClose} label="Add extra" />
+      </form>
+    </Modal>
+  );
+}
+
 // FR-CAT-05: who is affected and what each gets back (100% of what they paid) is shown before anything changes.
 function CancelDepartureDialog({ departure, onClose, onDone }) {
   const [preview, setPreview] = useState({ loading: true, error: null, bookings: [] });
@@ -263,6 +288,33 @@ export default function PackageEditor() {
     },
   ];
 
+  // ENH-04: "Remove" makes the extra inactive; bookings already made keep it.
+  const setExtraActive = async (e, active) => {
+    try {
+      await api(`/extras/${e.id}`, { method: 'PATCH', body: { active } });
+      toast.success(active ? 'Extra offered again' : 'Extra removed', active ? undefined : 'Bookings already made keep it.');
+      load();
+    } catch (err) {
+      toast.error('Not saved', err.message);
+    }
+  };
+  const extraColumns = [
+    { key: 'name', header: 'Extra', render: (e) => <span className="font-medium text-primary-900">{e.name}</span> },
+    { key: 'price', header: 'Price', align: 'right', render: (e) => `${formatPrice(e.price)} ${e.per === 'PERSON' ? 'per traveler' : 'per booking'}` },
+    { key: 'refundable', header: 'On cancellation', render: (e) => (e.refundable ? 'Refunded' : 'Not refunded') },
+    { key: 'active', header: 'Status', render: (e) => <Badge tone={e.active ? 'success' : 'neutral'}>{e.active ? 'Offered' : 'Removed'}</Badge> },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (e) => (
+        <Button size="sm" variant={e.active ? 'ghost' : 'secondary'} onClick={() => setExtraActive(e, !e.active)}>
+          {e.active ? 'Remove' : 'Offer again'}
+        </Button>
+      ),
+    },
+  ];
+
   const archived = pkg.status !== 'ACTIVE';
   return (
     <div className="space-y-10">
@@ -293,6 +345,14 @@ export default function PackageEditor() {
           <Button size="sm" onClick={() => setDialog({ kind: 'promotion' })} disabled={archived}>Add price rule</Button>
         </div>
         <Table columns={promotionColumns} rows={pkg.promotions} caption="Price rules" empty={`No price rules. Every departure costs ${formatPrice(pkg.pricePerPerson)} per person.`} />
+      </section>
+
+      <section aria-labelledby="extras-title" className="space-y-4">
+        <div className="flex items-end justify-between gap-4">
+          <h2 id="extras-title" className="text-2xl">Optional extras</h2>
+          <Button size="sm" onClick={() => setDialog({ kind: 'extra' })} disabled={archived}>Add extra</Button>
+        </div>
+        <Table columns={extraColumns} rows={pkg.extras ?? []} caption="Extras" empty="No extras. Add travel insurance, an airport transfer or visa help." />
       </section>
 
       <section aria-labelledby="details-title" className="space-y-4">
@@ -328,6 +388,17 @@ export default function PackageEditor() {
           onClose={() => setDialog(null)}
           onDone={(r) => {
             toast.success('Departure cancelled', r.message);
+            setDialog(null);
+            load();
+          }}
+        />
+      )}
+      {dialog?.kind === 'extra' && (
+        <ExtraDialog
+          pkgId={pkg.id}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            toast.success('Extra added');
             setDialog(null);
             load();
           }}

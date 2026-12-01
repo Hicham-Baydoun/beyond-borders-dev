@@ -44,8 +44,8 @@ const report = (as, q) => as.get(`/api/v1/reports/sales?from=2031-03-01&to=2031-
 describe('FR-REP-01 sales report', () => {
   test('TC-REP-01-01: March by month: 4 confirmed bookings, $4,200.00 sales, $585.00 refunds (pending refunds and April excluded)', async () => {
     const r = await report(asAdmin, 'groupBy=month');
-    expect(r.rows).toEqual([{ key: '2031-03', bookings: 4, sales: '4200.00', refunds: '585.00' }]);
-    expect(r.totals).toEqual({ key: 'Total', bookings: 4, sales: '4200.00', refunds: '585.00' });
+    expect(r.rows).toEqual([{ key: '2031-03', bookings: 4, sales: '4200.00', extras: '0.00', refunds: '585.00' }]);
+    expect(r.totals).toEqual({ key: 'Total', bookings: 4, sales: '4200.00', extras: '0.00', refunds: '585.00' });
   });
 
   test('TC-REP-01-02: by day and by destination the lines add up to the same totals', async () => {

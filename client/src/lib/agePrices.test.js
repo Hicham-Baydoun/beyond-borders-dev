@@ -51,3 +51,25 @@ test('ENH-03: 3 travelers in a double and a single on a $650 trip with a $180 su
   assert.equal(r.total, '2130.00');
   assert.deepEqual(r.lines.at(-1), { category: 'SINGLE_SUPPLEMENT', label: 'Single room supplement', unitPrice: '180.00', count: 1, amount: '180.00' });
 });
+
+test('ENH-04: insurance at $25 per person for 3 travelers plus a $40 transfer per booking adds $115', () => {
+  const dep = {
+    departureDate: '2027-06-12',
+    pricePerPerson: '650.00',
+    extras: [
+      { id: 1, name: 'Travel insurance', price: '25.00', per: 'PERSON' },
+      { id: 2, name: 'Airport transfer', price: '40.00', per: 'BOOKING' },
+      { id: 3, name: 'Visa help', price: '30.00', per: 'BOOKING' },
+    ],
+  };
+  const adult = { dateOfBirth: '1990-01-01' };
+  const r = bookingTotal(dep, [adult, adult, adult], [], [1, 2]);
+  assert.equal(r.total, '2065.00');
+  assert.deepEqual(
+    r.lines.filter((l) => l.category === 'EXTRA').map((l) => [l.label, l.count, l.amount]),
+    [
+      ['Travel insurance', 3, '75.00'],
+      ['Airport transfer', 1, '40.00'],
+    ],
+  );
+});

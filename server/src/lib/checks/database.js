@@ -66,14 +66,16 @@ function defineChecks({ now, today }) {
       level: 'error',
       // ENH-02 (KAN-107): each traveler has a frozen price (adult, child or infant); the total is their sum.
       // ENH-03 (KAN-108): plus the single supplement for each single room.
-      title: "Every booking total is its travelers' prices plus single rooms, with at least one traveler (BR-01)",
+      // ENH-04 (KAN-109): plus the extras chosen at booking.
+      title: "Every booking total is its travelers' prices plus single rooms and extras, with at least one traveler (BR-01)",
       hint: 'The frozen price of these bookings does not add up. Check how they were created before charging or refunding.',
       sql: Prisma.sql`
         SELECT b.reference, b."pricePerPerson", b."totalPrice", COUNT(t.id)::int AS travelers, SUM(t.price) AS "travelersTotal"
         FROM booking b LEFT JOIN traveler t ON t."bookingId" = b.id
         GROUP BY b.id
         HAVING COUNT(t.id) = 0 OR COUNT(t.id) > 9 OR b."totalPrice" < 0
-          OR b."totalPrice" <> SUM(t.price) + COALESCE(b."singleSupplement", 0) * COUNT(DISTINCT t."roomNo") FILTER (WHERE t."roomType" = 'SINGLE')`,
+          OR b."totalPrice" <> SUM(t.price) + COALESCE(b."singleSupplement", 0) * COUNT(DISTINCT t."roomNo") FILTER (WHERE t."roomType" = 'SINGLE')
+            + COALESCE((SELECT SUM(e.amount) FROM booking_extra e WHERE e."bookingId" = b.id), 0)`,
     },
     {
       id: 'booking-reference',

@@ -11,6 +11,8 @@ const {
   departureSchema,
   departureUpdateSchema,
   promotionSchema,
+  extraSchema,
+  extraUpdateSchema,
   bookingCancelSchema,
 } = require('@bb/shared');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
@@ -64,5 +66,9 @@ router.post('/departures/:id/cancel', admin, validate.id, body(bookingCancelSche
 router.post('/packages/:id/promotions', admin, validate.id, body(promotionSchema), controller.createPromotion);
 router.patch('/promotions/:id', admin, validate.id, body(promotionSchema), controller.updatePromotion);
 router.delete('/promotions/:id', admin, validate.id, controller.deletePromotion);
+
+// ENH-04 (KAN-109): optional extras. "Remove" is PATCH { active: false }; bookings keep their frozen copy.
+router.post('/packages/:id/extras', admin, validate.id, body(extraSchema), controller.createExtra);
+router.patch('/extras/:id', admin, validate.id, body(extraUpdateSchema), controller.updateExtra);
 
 module.exports = router;

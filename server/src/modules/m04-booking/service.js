@@ -47,6 +47,43 @@ const MSG = {
 };
 
 const fieldError = (field, message) => badRequest(message, { [field]: [message] });
+
+// ---------- ENH-04 (KAN-109): extras ----------
+const D = require('@prisma/client').Prisma.Decimal;
+const PER_LABEL = { PERSON: 'per traveler', BOOKING: 'per booking' };
+
+// The package's active extras the customer ticked, priced for this booking and frozen: per traveler extras count
+// every traveler. Refused when one is not (or no longer) offered.
+function chosenExtras(offered, ids = [], travelerCount) {
+  const byId = new Map(offered.map((e) => [e.id, e]));
+  return [...new Set(ids)].map((id) => {
+    const e = byId.get(id);
+    if (!e) throw fieldError('extras', 'One of the extras is no longer offered on this trip. Refresh the page and choose the extras again.');
+    const quantity = e.per === 'PERSON' ? travelerCount : 1;
+    return { packageExtraId: e.id, name: e.name, unitPrice: e.price, per: e.per, quantity, amount: new D(e.price).times(quantity).toFixed(2), refundable: e.refundable };
+  });
+}
+
+// Every price line of a booking: travelers by category, single rooms (ENH-03), then extras. Their sum is the total.
+function linesOf(b) {
+  const extras = (b.extras ?? []).map((e) => ({
+    category: 'EXTRA',
+    label: e.name,
+    unitPrice: new D(e.unitPrice).toFixed(2),
+    count: e.quantity,
+    amount: new D(e.amount).toFixed(2),
+    per: e.per,
+  }));
+  return [...priceLines(b.travelers, b.singleSupplement), ...extras];
+}
+
+// For the refund (FR-BKG-06): what the extras cost, split by whether they are refunded.
+const extrasSplit = (b) =>
+  (b.extras ?? []).reduce((t, e) => (e.refundable ? { ...t, refundable: t.refundable.plus(e.amount) } : { ...t, nonRefundable: t.nonRefundable.plus(e.amount) }), {
+    refundable: new D(0),
+    nonRefundable: new D(0),
+  });
+const extraDto = (e) => ({ name: e.name, unitPrice: new D(e.unitPrice).toFixed(2), per: e.per, perLabel: PER_LABEL[e.per], quantity: e.quantity, amount: new D(e.amount).toFixed(2), refundable: e.refundable });
 const usDate = (iso) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 const actorOf = (user) => (user.kind === 'CUSTOMER' ? { kind: 'CUSTOMER', id: user.id, name: user.name } : { kind: 'STAFF', id: user.id, name: user.name, role: user.role });
@@ -130,13 +167,14 @@ function roomsFor(departure, travelers, rooms) {
 }
 
 // Online and agent bookings share every check; only the hold and "created by" differ (BR-02).
-async function placeBooking({ customerId, departureId, travelers, rooms, channel, staff = null, branchId = null }) {
+async function placeBooking({ customerId, departureId, travelers, rooms, extras: extraIds, channel, staff = null, branchId = null }) {
   const today = agencyToday();
   const before = await catalog().getDeparture(departureId);
   bookableOrFail(before, today);
   validateTravelers(before, travelers, today);
   const roomOf = roomsFor(before, travelers, rooms);
   const singleSupplement = before.package.singleSupplement; // ENH-03, frozen with the booking
+  const extras = extraIds?.length ? chosenExtras(await catalog().activeExtras(before.package.id), extraIds, travelers.length) : []; // ENH-04
 
   const price = await catalog().priceFor(departureId, today); // BR-01, frozen on the booking below
   // ENH-02: by age on the departure date; ENH-03: with the room each traveler sleeps in.
@@ -168,10 +206,11 @@ async function placeBooking({ customerId, departureId, travelers, rooms, channel
             status: 'PENDING',
             pricePerPerson: price.pricePerPerson, // the adult price
             singleSupplement,
-            totalPrice: linesTotal(priceLines(priced, singleSupplement)),
+            totalPrice: linesTotal(linesOf({ travelers: priced, singleSupplement, extras })),
             holdUntil: new Date(clock.now().getTime() + holdMs),
           },
           travelers.map((t, i) => travelerRow(t, priced[i])),
+          extras,
         );
       });
       emit(Events.BOOKING_CREATED, { actor: staff, bookingId: booking.id, reference: booking.reference, customerId, channel, branchId });
@@ -185,16 +224,17 @@ async function placeBooking({ customerId, departureId, travelers, rooms, channel
 }
 
 // customer: the logged-in user ({ id, name }). input: validated by bookingCreateSchema.
-const createOnlineBooking = (customer, { departureId, travelers, rooms }) => placeBooking({ customerId: customer.id, departureId, travelers, rooms, channel: 'ONLINE' });
+const createOnlineBooking = (customer, { departureId, travelers, rooms, extras }) =>
+  placeBooking({ customerId: customer.id, departureId, travelers, rooms, extras, channel: 'ONLINE' });
 
 // FR-BKG-07: an agent books for a customer they chose; hold 24 hours, "Created by" is the agent.
 // BRN-01: an agent's booking belongs to the agent's branch, never one sent in the request; a super admin (head
 // office, no branch) must choose one.
-async function createAgentBooking(staff, { customerId, departureId, travelers, rooms, branchId }) {
+async function createAgentBooking(staff, { customerId, departureId, travelers, rooms, extras, branchId }) {
   const bookingBranch = await accounts.branchFor(staff, branchId, 'Choose the branch this booking is for.');
   const customer = await accounts.getCustomer(customerId);
   if (customer.status === 'DEACTIVATED') throw conflict(MSG.customerClosed);
-  return placeBooking({ customerId, departureId, travelers, rooms, channel: 'AGENT', staff, branchId: bookingBranch });
+  return placeBooking({ customerId, departureId, travelers, rooms, extras, channel: 'AGENT', staff, branchId: bookingBranch });
 }
 
 // BRN-01: branch staff may change their own branch's bookings and online ones; another branch's booking only by
@@ -218,8 +258,8 @@ const summaryDto = (b) => ({
   status: b.status,
   pricePerPerson: b.pricePerPerson.toFixed(2),
   totalPrice: b.totalPrice.toFixed(2),
-  // ENH-02/03: one line per category, then single rooms, for the review step and the invoice.
-  priceLines: priceLines(b.travelers, b.singleSupplement),
+  // ENH-02/03/04: one line per category, then single rooms and extras, for the review step and the invoice.
+  priceLines: linesOf(b),
   currency: b.currency,
   travelers: b.travelers.length,
   holdUntil: b.holdUntil,
@@ -281,6 +321,7 @@ async function getBooking(reference, user) {
     createdBy: b.createdByStaff?.fullName ?? null,
     ...(staffView && { branch: b.branch ?? null }),
     ...allowedActions(b, departure),
+    extras: (b.extras ?? []).map(extraDto), // ENH-04
     amountPaid: payments().amountPaidFrom(paymentRows),
     departure: departureDto(departure),
     travelers: b.travelers.map((t) => ({
@@ -425,7 +466,7 @@ async function changeTravelers(reference, user, travelers) {
     await repo.updateTravelers(tx, b.id, travelers.map((t, i) => ({ id: t.id, ...travelerRow(t, priced[i]) })));
     if (priced.changed) {
       const rows = b.travelers.map((t) => ({ ...t, ...priced[travelers.findIndex((x) => x.id === t.id)] }));
-      await repo.setTotalPrice(tx, b.id, linesTotal(priceLines(rows, b.singleSupplement)));
+      await repo.setTotalPrice(tx, b.id, linesTotal(linesOf({ ...b, travelers: rows })));
     }
   });
   emit(Events.BOOKING_TRAVELERS_CHANGED, { actor: actorOf(user), bookingId: b.id, reference: b.reference, travelers: travelers.map((t) => t.fullName) });
@@ -443,6 +484,7 @@ function assertCancellable(b, departure) {
 // rules: from policy().rulesFor(), read before any transaction starts.
 async function quoteFor(b, departure, rules, db) {
   return calculateRefund({
+    extras: extrasSplit(b), // ENH-04: refundable extras in full, the trip by the rules
     amountPaid: await payments().amountPaid(b.id, db),
     departureDate: day(departure.departureDate),
     today: agencyToday(),
@@ -570,7 +612,8 @@ async function documentData(bookingId) {
     cancelReason: b.cancelReason,
     pricePerPerson: b.pricePerPerson.toFixed(2),
     totalPrice: b.totalPrice.toFixed(2),
-    priceLines: priceLines(b.travelers, b.singleSupplement), // ENH-02, ENH-03
+    priceLines: linesOf(b), // ENH-02, ENH-03, ENH-04
+    extras: (b.extras ?? []).map(extraDto),
     currency: b.currency,
     customer: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone },
     travelers: b.travelers.map((t) => ({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth), priceCategory: t.priceCategory, price: t.price.toFixed(2), roomNo: t.roomNo, roomType: t.roomType })),
@@ -686,6 +729,7 @@ module.exports = {
   documentData,
   confirmedDepartingOn,
   roomingList,
+  priceLinesOf: linesOf,
   findForReview,
   alertContext,
   bookingIdsForPackage,

@@ -11,7 +11,8 @@ const ORDER = ['ADULT', 'CHILD', 'INFANT'];
 // until it is typed, so the total never starts lower than it ends.
 // rooms (ENH-03, KAN-108): the Rooms step's choice; each single room adds departure.singleSupplement.
 // Returns { lines: [{ category, label, unitPrice, count, amount }], total, hasAgePrices }; money as '1852.50'.
-export function bookingTotal(departure, travelers, rooms = []) {
+// extraIds (ENH-04, KAN-109): the extras ticked; per-traveler extras count every traveler.
+export function bookingTotal(departure, travelers, rooms = [], extraIds = []) {
   const counts = new Map();
   for (const t of travelers) {
     const category = priceCategory(t?.dateOfBirth, departure.departureDate, departure);
@@ -38,6 +39,10 @@ export function bookingTotal(departure, travelers, rooms = []) {
       count: singles,
       amount: ((unit * singles) / 100).toFixed(2),
     });
+  }
+  for (const e of (departure.extras ?? []).filter((x) => extraIds.includes(x.id))) {
+    const count = e.per === 'PERSON' ? travelers.length : 1;
+    lines.push({ category: 'EXTRA', label: e.name, unitPrice: e.price, count, amount: ((cents(e.price) * count) / 100).toFixed(2) });
   }
   const total = lines.reduce((sum, l) => sum + cents(l.amount), 0);
   return {

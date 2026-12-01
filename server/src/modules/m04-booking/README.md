@@ -51,6 +51,17 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 - Traveler changes (FR-BKG-05): a new date of birth that moves someone to another category is refused for customers
   ("contact the agency"); staff may make it, and the total follows (the frozen adult price times the package's rate).
 
+## Extras (ENH-04, KAN-109)
+
+- M2 owns `package_extra` (name, price, PERSON or BOOKING, refundable, active): `POST /packages/:id/extras`,
+  `PATCH /extras/:id` (`{ active: false }` takes it off the package). M4 owns `booking_extra`, a frozen copy.
+- `POST /bookings` takes optional `extras: [packageExtraId]`; per-traveler extras count every traveler. The total
+  adds them; `linesOf(booking)` (exported as `priceLinesOf`) gives every price line, used by the review step, Stripe
+  (M5) and the invoice (M6).
+- Cancellation (FR-BKG-06): the policy percentage applies to the trip part of what was paid; refundable extras come
+  back in full, non-refundable ones (insurance) never. The quote shows `tripRefund` and `extrasRefund` then.
+- Reports (M10): the sales report has "Of which extras"; profit and loss already counts them in sales and revenue.
+
 ## Rooms and the single supplement (ENH-03, KAN-108)
 
 - A package may have a `singleSupplement` (per single room); empty means single rooms are not offered.

@@ -16,6 +16,7 @@ const MSG = {
   packageNotFound: 'We could not find this package. Refresh the list and try again.',
   departureNotFound: 'We could not find this departure. Refresh the page and try again.',
   promotionNotFound: 'We could not find this price or promotion. Refresh the page and try again.',
+  extraNotFound: 'We could not find this extra. Refresh the page and try again.',
   photoNotFound: 'We could not find this photo. Refresh the page and try again.',
   inactiveDestination: 'Choose an active destination. Restore the destination first if it is archived.',
   archivedPackage: 'This package is archived. Restore it before adding departures or prices.',
@@ -67,6 +68,9 @@ const departureDto = (d, placesLeft) => ({
 // Nullable Decimal -> '480.00' | null. Staff views add the cost; the public departureDto never has it (BRN-03).
 const money = (v) => v?.toFixed(2) ?? null;
 const adminDepartureDto = (d, placesLeft) => ({ ...departureDto(d, placesLeft), costPerPerson: money(d.costPerPerson) });
+
+// ENH-04: an extra as shown to customers and staff.
+const extraDto = (e) => ({ id: e.id, name: e.name, price: e.price.toFixed(2), per: e.per, refundable: e.refundable, active: e.active });
 
 const promotionDto = (p) => ({
   id: p.id,
@@ -170,6 +174,7 @@ async function getPackageForAdmin(id) {
     ...packageDto(p),
     departures: p.departures.map((d) => adminDepartureDto(d, left.get(d.id))),
     promotions: p.promotions.map(promotionDto),
+    extras: (await repo.listExtras(id)).map(extraDto), // ENH-04: active and inactive
   };
 }
 
@@ -317,6 +322,30 @@ async function priceFor(departureId, bookingDate = agencyToday()) {
   return price;
 }
 
+// ---------- Extras (ENH-04, KAN-109) ----------
+// Taking an extra off the package makes it inactive: new bookings can't choose it, bookings already made keep their
+// frozen copy (M4 booking_extra), so their totals never change.
+
+async function createExtra(packageId, data, actor) {
+  const p = await findPackageOrFail(packageId);
+  if (p.status !== 'ACTIVE') throw conflict(MSG.archivedPackage);
+  const e = await repo.createExtra(packageId, data);
+  changed(actor, 'extra', e.id, 'created', { packageId, name: e.name, price: e.price.toFixed(2), per: e.per });
+  return extraDto(e);
+}
+
+async function updateExtra(id, data, actor) {
+  const before = await repo.findExtra(id);
+  if (!before) throw notFound(MSG.extraNotFound);
+  const e = await repo.updateExtra(id, data);
+  const action = data.active === false ? 'deactivated' : data.active === true && !before.active ? 'reactivated' : 'updated';
+  changed(actor, 'extra', id, action, { packageId: before.packageId, fields: Object.keys(data) });
+  return extraDto(e);
+}
+
+// The extras a customer may choose now, for the package page, the booking form and M4's booking check.
+const activeExtras = async (packageId) => (await repo.listExtras(packageId, { activeOnly: true })).map(extraDto);
+
 // ---------- For other modules (M3 package page, M4 booking) ----------
 
 // A package as visitors may see it: null when it or its destination is archived (unless includeArchived, for staff).
@@ -374,6 +403,9 @@ module.exports = {
   deletePromotion,
   priceFor,
   pricesFor,
+  createExtra,
+  updateExtra,
+  activeExtras,
   getPublicPackage,
   getDeparture,
   MSG,

@@ -36,6 +36,8 @@ const bookingCreate = z.object({
   departureId: z.coerce.number({ invalid_type_error: 'Choose a departure.' }).int().positive('Choose a departure.'),
   travelers: z.array(traveler, { required_error: TRAVELER_COUNT }).min(1, TRAVELER_COUNT).max(MAX_TRAVELERS, TRAVELER_COUNT),
   rooms: z.array(room).max(MAX_ROOMS, `A booking can have at most ${MAX_ROOMS} rooms.`).optional(),
+  // ENH-04 (KAN-109): the ids of the package's extras the customer ticked.
+  extras: z.array(z.coerce.number().int().positive()).max(20).optional(),
 });
 
 // FR-BKG-07: an agent books for a customer they chose. Same checks as online.

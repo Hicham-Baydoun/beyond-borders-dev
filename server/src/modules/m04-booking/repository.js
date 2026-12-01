@@ -29,11 +29,12 @@ async function lockDeparture(tx, id) {
   return row ?? null;
 }
 
-const createBooking = (tx, data, travelers) =>
-  tx.booking.create({ data: { ...data, travelers: { create: travelers } }, include: { travelers: true } });
+// extras (ENH-04): the chosen extras with their frozen prices.
+const createBooking = (tx, data, travelers, extras = []) =>
+  tx.booking.create({ data: { ...data, travelers: { create: travelers }, extras: { create: extras } }, include: { travelers: true, extras: true } });
 
 // "Created by" on agent bookings (FR-BKG-07) reads the staff member's name.
-const detailInclude = { travelers: { orderBy: { id: 'asc' } }, createdByStaff: { select: { id: true, fullName: true } }, branch: { select: { id: true, name: true } } };
+const detailInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, createdByStaff: { select: { id: true, fullName: true } }, branch: { select: { id: true, name: true } } };
 const findByReference = (reference) => prisma.booking.findUnique({ where: { reference }, include: detailInclude });
 const findById = (id) => prisma.booking.findUnique({ where: { id }, include: detailInclude });
 
@@ -43,7 +44,7 @@ const listConfirmedDepartingOn = (date) =>
 
 // Locks one booking for a status change made together with another write (M5 payment, a cancellation).
 // The branch comes along so the branch rule (BRN-01) can be checked on the locked row itself.
-const lockInclude = { travelers: { orderBy: { id: 'asc' } }, branch: { select: { id: true, name: true } } };
+const lockInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, branch: { select: { id: true, name: true } } };
 async function lockByReference(tx, reference) {
   const [row] = await tx.$queryRaw`SELECT id FROM booking WHERE reference = ${reference} FOR UPDATE`;
   return row ? tx.booking.findUnique({ where: { id: row.id }, include: lockInclude }) : null;

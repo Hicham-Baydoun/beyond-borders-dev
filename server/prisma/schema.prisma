@@ -55,6 +55,12 @@ enum RoomType {
   SINGLE
 }
 
+// ENH-04 (KAN-109): an extra is priced per traveler or once per booking.
+enum ExtraUnit {
+  PERSON
+  BOOKING
+}
+
 enum BookingStatus {
   PENDING
   CONFIRMED
@@ -238,6 +244,7 @@ model Package {
 
   departures Departure[]
   promotions Promotion[]
+  extras     PackageExtra[]
 
   @@index([destinationId])
   @@index([pricePerPerson])
@@ -256,6 +263,26 @@ model Promotion {
 
   @@index([packageId])
   @@map("promotion")
+}
+
+// ENH-04 (KAN-109): optional extras sold with a package (travel insurance, airport transfer, visa help). Never
+// deleted: an extra taken off the package is made inactive, and bookings keep their own frozen copy (BookingExtra).
+model PackageExtra {
+  id         Int       @id @default(autoincrement())
+  packageId  Int
+  package    Package   @relation(fields: [packageId], references: [id])
+  name       String    @db.VarChar(80)
+  price      Decimal   @db.Decimal(10, 2)
+  per        ExtraUnit
+  refundable Boolean   @default(true)
+  active     Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  bookingExtras BookingExtra[]
+
+  @@index([packageId])
+  @@map("package_extra")
 }
 
 model Departure {
@@ -309,6 +336,7 @@ model Booking {
   updatedAt         DateTime       @updatedAt
 
   travelers Traveler[]
+  extras    BookingExtra[]
   payments  Payment[]
   documents TravelDocument[]
   review    Review?
@@ -339,6 +367,24 @@ model Traveler {
   // NFR-PER-01 (KAN-70): places left joins travelers to bookings on every search and every booking.
   @@index([bookingId])
   @@map("traveler")
+}
+
+// ENH-04 (KAN-109): an extra chosen at booking, with its name and price frozen then (M4).
+model BookingExtra {
+  id             Int           @id @default(autoincrement())
+  bookingId      Int
+  booking        Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  packageExtraId Int?
+  packageExtra   PackageExtra? @relation(fields: [packageExtraId], references: [id], onDelete: SetNull)
+  name           String        @db.VarChar(80)
+  unitPrice      Decimal       @db.Decimal(10, 2)
+  per            ExtraUnit
+  quantity       Int
+  amount         Decimal       @db.Decimal(10, 2) // unitPrice x quantity
+  refundable     Boolean
+
+  @@index([bookingId])
+  @@map("booking_extra")
 }
 
 // ---------- Payment (M5) - rows are never deleted (Appendix B.2) ----------

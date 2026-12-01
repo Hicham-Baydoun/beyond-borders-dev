@@ -112,6 +112,7 @@ function fixtures(tag) {
     await prisma.booking.deleteMany({ where: { departure: pkgs } });
     await prisma.departure.deleteMany({ where: pkgs });
     await prisma.promotion.deleteMany({ where: pkgs });
+    await prisma.packageExtra.deleteMany({ where: pkgs }); // ENH-04
     await prisma.package.deleteMany({ where: { title: { endsWith: label } } });
     await prisma.photo.deleteMany({ where: { destination: { name: { endsWith: label } } } });
     await prisma.destination.deleteMany({ where: { name: { endsWith: label } } });

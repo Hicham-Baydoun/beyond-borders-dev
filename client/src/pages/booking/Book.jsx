@@ -12,7 +12,7 @@ import { formatRange } from '../../lib/format.js';
 import { agePriceNote, bookingTotal } from '../../lib/agePrices.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { Alert, Button, Select, Spinner, formatPrice } from '../../components/ui';
-import { FormError, FormInput } from '../../components/ui/FormField.jsx';
+import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 
 const blankTraveler = { fullName: '', dateOfBirth: '', passportNo: '', passportExpiry: '' };
 const countOptions = Array.from({ length: MAX_TRAVELERS }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
@@ -41,7 +41,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   // ENH-03: rooms start as the server's default (pairs in doubles, an odd one out in a single when offered).
   const singlesOffered = departure.singleSupplement != null;
   const roomsFor = (list) => defaultRooms(list, departure.departureDate, singlesOffered);
-  const base = { departureId: departure.id, travelers: travelersInit, rooms: roomsFor(travelersInit) };
+  const base = { departureId: departure.id, travelers: travelersInit, rooms: roomsFor(travelersInit), extras: [] };
   const form = useApiForm(customerId ? agentBookingCreateSchema : bookingCreateSchema, customerId ? { customerId, ...(branchId && { branchId }), ...base } : base);
   const [travelerCount, setTravelerCount] = useState(count);
   const [roomsChosen, setRoomsChosen] = useState(false); // true once the person changes a room
@@ -70,7 +70,8 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   const watched = form.watch('travelers') ?? [];
   const current = fields.map((i) => watched[i] ?? {});
   const rooms = form.watch('rooms') ?? [];
-  const priced = bookingTotal(departure, current, rooms);
+  const extraIds = form.watch('extras') ?? [];
+  const priced = bookingTotal(departure, current, rooms, extraIds);
   const ageNote = agePriceNote(departure, formatPrice);
 
   // Until the person picks rooms, a baby's date of birth (no bed needed) updates the default rooms.
@@ -94,6 +95,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
         />
         {fields.map((i) => <TravelerFields key={i} form={form} index={i} />)}
         <RoomsStep form={form} departure={departure} travelers={current} onChange={() => setRoomsChosen(true)} />
+        <ExtrasStep form={form} extras={departure.extras ?? []} travelerCount={fields.length} />
       </div>
 
       <aside className="space-y-4 border border-primary-900/10 bg-surface p-6 lg:sticky lg:top-6" aria-label="Price summary">
@@ -129,6 +131,44 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
         <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>{customerId ? 'Hold the places' : 'Continue to payment'}</Button>
       </aside>
     </form>
+  );
+}
+
+// ENH-04 (KAN-109): optional extras (travel insurance, airport transfer, visa help), priced per traveler or per
+// booking. The price is frozen when the places are held.
+function ExtrasStep({ form, extras, travelerCount }) {
+  const chosen = form.watch('extras') ?? [];
+  if (!extras.length) return null;
+  const toggle = (id) => {
+    form.setValue('extras', chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+    form.clearErrors('extras');
+  };
+  const error = fieldError(form, 'extras');
+  return (
+    <fieldset className="space-y-3 border border-primary-900/10 bg-surface p-5">
+      <legend className="px-2 font-display text-xl text-primary-900">Extras</legend>
+      <p className="text-sm text-primary-600">Optional. Add them now and they are on your invoice.</p>
+      <ul className="space-y-2">
+        {extras.map((e) => {
+          const count = e.per === 'PERSON' ? travelerCount : 1;
+          return (
+            <li key={e.id}>
+              <label className="flex cursor-pointer items-start gap-3 text-sm">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary-900" checked={chosen.includes(e.id)} onChange={() => toggle(e.id)} />
+                <span className="flex-1">
+                  <span className="font-medium text-primary-900">{e.name}</span>{' '}
+                  <span className="text-primary-600">
+                    {formatPrice(e.price)} {e.per === 'PERSON' ? `per traveler (${formatPrice(Number(e.price) * count)} for ${count})` : 'per booking'}
+                    {!e.refundable && ' · not refunded if you cancel'}
+                  </span>
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      {error && <p role="alert" className="text-sm font-medium text-danger-700">{error}</p>}
+    </fieldset>
   );
 }
 

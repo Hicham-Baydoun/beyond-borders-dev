@@ -137,6 +137,23 @@ export default function PackageDetails() {
         </div>
       </div>
 
+      {p.extras?.length > 0 && (
+        <section aria-labelledby="extras-title">
+          <h2 id="extras-title" className="text-2xl">Optional extras</h2>
+          <ul className="mt-2 space-y-1 text-primary-700">
+            {p.extras.map((e) => (
+              <li key={e.id} className="flex flex-wrap gap-x-2">
+                <span>{e.name}</span>
+                <span className="text-primary-500">
+                  {formatPrice(e.price)} {e.per === 'PERSON' ? 'per traveler' : 'per booking'}
+                  {!e.refundable && ', not refunded on cancellation'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="dates-title">
         <h2 id="dates-title" className="text-3xl">Dates and prices</h2>
         <div className="mt-4">

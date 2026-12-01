@@ -108,7 +108,23 @@ const promotion = z
     path: ['value'],
   });
 
+// ENH-04 (KAN-109): an optional extra sold with the package. Its price is per traveler or once per booking.
+const EXTRA_UNITS = ['PERSON', 'BOOKING'];
+const extraFields = z.object({
+  name: text('Name the extra, for example "Travel insurance".', 80),
+  price: money('Enter a price greater than 0.'),
+  per: z.enum(EXTRA_UNITS, { errorMap: () => ({ message: 'Choose per traveler or per booking.' }) }),
+  refundable: z.boolean({ invalid_type_error: 'Say whether the extra is refunded when the booking is cancelled.' }).default(true),
+});
+const extraUpdate = extraFields
+  .extend({ active: z.boolean() })
+  .partial()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Change a field, then save.');
+
 module.exports = {
+  extraSchema: extraFields,
+  extraUpdateSchema: extraUpdate,
+  EXTRA_UNITS,
   destinationSchema: destination,
   destinationUpdateSchema: someField(destination, 'Change a field, then save.'),
   packageSchema: packageFields,

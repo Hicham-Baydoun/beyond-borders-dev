@@ -100,6 +100,7 @@ function itineraryPdf(b) {
   pdf.text(pkg.title, { size: 13, bold: true });
   pdf.text(`${pkg.destination.name}, ${pkg.destination.country}  ·  Booking ${b.reference}`);
   pdf.text(`Travelers: ${travelerList(b)}`);
+  if (b.extras?.length) pdf.text(`Extras: ${b.extras.map((e) => e.name).join(', ')}`); // ENH-04
 
   pdf.space(10).text('Day by day', { bold: true }).rule();
   const days = daysBetween(b.departure.departureDate, b.departure.returnDate) + 1;
