@@ -40,3 +40,14 @@ test('the package page note', () => {
   assert.equal(agePriceNote(departure, fmt), 'Children 2-11: $487.5, infants under 2: $65');
   assert.equal(agePriceNote({ infantPrice: '0.00' }, fmt), 'Infants under 2: $0');
 });
+
+test('ENH-03: 3 travelers in a double and a single on a $650 trip with a $180 supplement: $2,130', () => {
+  const dep = { departureDate: '2027-06-12', pricePerPerson: '650.00', singleSupplement: '180.00' };
+  const adult = { dateOfBirth: '1990-01-01' };
+  const r = bookingTotal(dep, [adult, adult, adult], [
+    { type: 'DOUBLE', travelers: [0, 1] },
+    { type: 'SINGLE', travelers: [2] },
+  ]);
+  assert.equal(r.total, '2130.00');
+  assert.deepEqual(r.lines.at(-1), { category: 'SINGLE_SUPPLEMENT', label: 'Single room supplement', unitPrice: '180.00', count: 1, amount: '180.00' });
+});

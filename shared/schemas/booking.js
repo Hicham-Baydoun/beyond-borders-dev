@@ -3,6 +3,7 @@
 // return date, places left) are checked by the server.
 const { z } = require('zod');
 const { isoDateSchema } = require('./catalog');
+const { MAX_ROOMS, ROOM_TYPES } = require('../rooms');
 
 const MAX_TRAVELERS = 9;
 const TRAVELER_COUNT = `A booking must have between 1 and ${MAX_TRAVELERS} travelers.`;
@@ -23,10 +24,18 @@ const traveler = z.object({
   passportExpiry: isoDateSchema('Passport expiry date is required.'),
 });
 
+// ENH-03 (KAN-108): the rooms, each with the travelers (by their position in `travelers`) who sleep in it.
+// Optional: without it the server chooses (shared/rooms.js defaultRooms). Who fits where is checked by the server.
+const room = z.object({
+  type: z.enum(ROOM_TYPES, { errorMap: () => ({ message: 'Choose a double, twin or single room.' }) }),
+  travelers: z.array(z.number().int().min(0)).max(MAX_TRAVELERS),
+});
+
 // FR-BKG-01
 const bookingCreate = z.object({
   departureId: z.coerce.number({ invalid_type_error: 'Choose a departure.' }).int().positive('Choose a departure.'),
   travelers: z.array(traveler, { required_error: TRAVELER_COUNT }).min(1, TRAVELER_COUNT).max(MAX_TRAVELERS, TRAVELER_COUNT),
+  rooms: z.array(room).max(MAX_ROOMS, `A booking can have at most ${MAX_ROOMS} rooms.`).optional(),
 });
 
 // FR-BKG-07: an agent books for a customer they chose. Same checks as online.

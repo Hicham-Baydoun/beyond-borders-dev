@@ -11,8 +11,8 @@ const { isStaffRole } = require('@bb/shared');
 const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, conflict, forbidden, notFound } = require('../../lib/errors');
 const accounts = require('../m01-accounts/service');
-const { travelerPrices, sumPrices, priceLines, percentOf, day } = require('../m02-catalog/pricing');
-const { PRICE_CATEGORY_LABEL } = require('@bb/shared');
+const { travelerPrices, priceLines, linesTotal, percentOf, day } = require('../m02-catalog/pricing');
+const { PRICE_CATEGORY_LABEL, ROOM_TYPE_LABEL, defaultRooms, priceCategory, roomProblem } = require('@bb/shared');
 const { assertTransition } = require('./stateMachine');
 const { generateReference } = require('./reference');
 const { calculateRefund, daysBetween } = require('./refund');
@@ -117,15 +117,30 @@ function bookableOrFail(departure, today) {
   }
 }
 
+// ENH-03 (KAN-108): the rooms chosen on the Rooms step, or the default ones. Returns, per traveler (input order),
+// { roomNo, roomType }. Refused with a message under "rooms" when someone has no bed or a room is over-full.
+function roomsFor(departure, travelers, rooms) {
+  const singlesOffered = departure.package.singleSupplement != null;
+  const chosen = rooms ?? defaultRooms(travelers, departure.departureDate, singlesOffered);
+  const problem = roomProblem(chosen, travelers, departure.departureDate, singlesOffered);
+  if (problem) throw fieldError('rooms', problem);
+  const out = [];
+  chosen.forEach((room, r) => room.travelers.forEach((i) => (out[i] = { roomNo: r + 1, roomType: room.type })));
+  return out;
+}
+
 // Online and agent bookings share every check; only the hold and "created by" differ (BR-02).
-async function placeBooking({ customerId, departureId, travelers, channel, staff = null, branchId = null }) {
+async function placeBooking({ customerId, departureId, travelers, rooms, channel, staff = null, branchId = null }) {
   const today = agencyToday();
   const before = await catalog().getDeparture(departureId);
   bookableOrFail(before, today);
   validateTravelers(before, travelers, today);
+  const roomOf = roomsFor(before, travelers, rooms);
+  const singleSupplement = before.package.singleSupplement; // ENH-03, frozen with the booking
 
   const price = await catalog().priceFor(departureId, today); // BR-01, frozen on the booking below
-  const priced = travelerPrices(price, before.departureDate, travelers); // ENH-02: by age on the departure date
+  // ENH-02: by age on the departure date; ENH-03: with the room each traveler sleeps in.
+  const priced = travelerPrices(price, before.departureDate, travelers).map((p, i) => ({ ...p, ...roomOf[i] }));
   const holdMs = channel === 'AGENT' ? AGENT_HOLD_HOURS * 3_600_000 : HOLD_MINUTES * 60_000;
 
   for (let attempt = 1; ; attempt += 1) {
@@ -152,7 +167,8 @@ async function placeBooking({ customerId, departureId, travelers, channel, staff
             branchId,
             status: 'PENDING',
             pricePerPerson: price.pricePerPerson, // the adult price
-            totalPrice: sumPrices(priced),
+            singleSupplement,
+            totalPrice: linesTotal(priceLines(priced, singleSupplement)),
             holdUntil: new Date(clock.now().getTime() + holdMs),
           },
           travelers.map((t, i) => travelerRow(t, priced[i])),
@@ -169,16 +185,16 @@ async function placeBooking({ customerId, departureId, travelers, channel, staff
 }
 
 // customer: the logged-in user ({ id, name }). input: validated by bookingCreateSchema.
-const createOnlineBooking = (customer, { departureId, travelers }) => placeBooking({ customerId: customer.id, departureId, travelers, channel: 'ONLINE' });
+const createOnlineBooking = (customer, { departureId, travelers, rooms }) => placeBooking({ customerId: customer.id, departureId, travelers, rooms, channel: 'ONLINE' });
 
 // FR-BKG-07: an agent books for a customer they chose; hold 24 hours, "Created by" is the agent.
 // BRN-01: an agent's booking belongs to the agent's branch, never one sent in the request; a super admin (head
 // office, no branch) must choose one.
-async function createAgentBooking(staff, { customerId, departureId, travelers, branchId }) {
+async function createAgentBooking(staff, { customerId, departureId, travelers, rooms, branchId }) {
   const bookingBranch = await accounts.branchFor(staff, branchId, 'Choose the branch this booking is for.');
   const customer = await accounts.getCustomer(customerId);
   if (customer.status === 'DEACTIVATED') throw conflict(MSG.customerClosed);
-  return placeBooking({ customerId, departureId, travelers, channel: 'AGENT', staff, branchId: bookingBranch });
+  return placeBooking({ customerId, departureId, travelers, rooms, channel: 'AGENT', staff, branchId: bookingBranch });
 }
 
 // BRN-01: branch staff may change their own branch's bookings and online ones; another branch's booking only by
@@ -202,7 +218,8 @@ const summaryDto = (b) => ({
   status: b.status,
   pricePerPerson: b.pricePerPerson.toFixed(2),
   totalPrice: b.totalPrice.toFixed(2),
-  priceLines: priceLines(b.travelers), // ENH-02: one line per category, for the review step and the invoice
+  // ENH-02/03: one line per category, then single rooms, for the review step and the invoice.
+  priceLines: priceLines(b.travelers, b.singleSupplement),
   currency: b.currency,
   travelers: b.travelers.length,
   holdUntil: b.holdUntil,
@@ -270,6 +287,8 @@ async function getBooking(reference, user) {
       ...toTravelerDto({ ...t, dateOfBirth: day(t.dateOfBirth), passportExpiry: day(t.passportExpiry) }, user.role),
       priceCategory: t.priceCategory, // ENH-02
       price: t.price.toFixed(2),
+      roomNo: t.roomNo, // ENH-03 (null on bookings made before rooms)
+      roomType: t.roomType,
     })),
     payments: paymentRows,
     // FR-DOC-02: invoice, itinerary and travel documents, once the booking has been confirmed.
@@ -404,7 +423,10 @@ async function changeTravelers(reference, user, travelers) {
     const locked = await repo.lockById(tx, b.id);
     if (locked.status !== b.status) throw conflict(MSG.changedMeanwhile);
     await repo.updateTravelers(tx, b.id, travelers.map((t, i) => ({ id: t.id, ...travelerRow(t, priced[i]) })));
-    if (priced.changed) await repo.setTotalPrice(tx, b.id, sumPrices(priced));
+    if (priced.changed) {
+      const rows = b.travelers.map((t) => ({ ...t, ...priced[travelers.findIndex((x) => x.id === t.id)] }));
+      await repo.setTotalPrice(tx, b.id, linesTotal(priceLines(rows, b.singleSupplement)));
+    }
   });
   emit(Events.BOOKING_TRAVELERS_CHANGED, { actor: actorOf(user), bookingId: b.id, reference: b.reference, travelers: travelers.map((t) => t.fullName) });
   return getBooking(reference, user);
@@ -548,12 +570,51 @@ async function documentData(bookingId) {
     cancelReason: b.cancelReason,
     pricePerPerson: b.pricePerPerson.toFixed(2),
     totalPrice: b.totalPrice.toFixed(2),
-    priceLines: priceLines(b.travelers), // ENH-02
+    priceLines: priceLines(b.travelers, b.singleSupplement), // ENH-02, ENH-03
     currency: b.currency,
     customer: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone },
-    travelers: b.travelers.map((t) => ({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth), priceCategory: t.priceCategory, price: t.price.toFixed(2) })),
+    travelers: b.travelers.map((t) => ({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth), priceCategory: t.priceCategory, price: t.price.toFixed(2), roomNo: t.roomNo, roomType: t.roomType })),
     departure: { ...departureDto(departure), package: departure.package },
     payments: paymentRows,
+  };
+}
+
+// ---------- ENH-03 (KAN-108): the rooming list for the hotel ----------
+
+// Every traveler of the departure's CONFIRMED (and, after the trip, COMPLETED) bookings, grouped by room. Names,
+// dates of birth and age groups only: no passports and no prices. The whole departure, whatever the branch, because
+// the hotel needs one list. Bookings made before rooms were chosen are listed with "Room not chosen".
+async function roomingList(departureId) {
+  const departure = await catalog().getDeparture(departureId);
+  if (!departure) throw notFound('We could not find this departure. Refresh the page and try again.');
+  const rows = await repo.listForRooming(departureId);
+  const customers = await accounts.customersByIds([...new Set(rows.map((b) => b.customerId))]);
+  const rooms = [];
+  for (const b of rows) {
+    const byRoom = new Map();
+    for (const t of b.travelers) {
+      const key = t.roomNo ?? 'none';
+      if (!byRoom.has(key)) byRoom.set(key, { roomNo: t.roomNo, roomType: t.roomType, travelers: [] });
+      // The real age group (not the price paid: a child on a trip without child rates pays as an adult).
+      const ageGroup = priceCategory(day(t.dateOfBirth), departure.departureDate, { childPrice: 0, infantPrice: 0 });
+      byRoom.get(key).travelers.push({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth), ageGroup });
+    }
+    for (const room of byRoom.values()) {
+      rooms.push({
+        reference: b.reference,
+        customer: customers.get(b.customerId)?.fullName ?? null,
+        roomNo: room.roomNo,
+        roomType: room.roomType,
+        roomLabel: room.roomType ? `${ROOM_TYPE_LABEL[room.roomType]} room` : 'Room not chosen',
+        travelers: room.travelers,
+      });
+    }
+  }
+  const count = (type) => rooms.filter((r) => r.roomType === type).length;
+  return {
+    departure: departureDto(departure),
+    rooms,
+    totals: { travelers: rooms.reduce((n, r) => n + r.travelers.length, 0), double: count('DOUBLE'), twin: count('TWIN'), single: count('SINGLE') },
   };
 }
 
@@ -624,6 +685,7 @@ module.exports = {
   findForDocumentsById,
   documentData,
   confirmedDepartingOn,
+  roomingList,
   findForReview,
   alertContext,
   bookingIdsForPackage,

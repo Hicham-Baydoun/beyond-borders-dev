@@ -54,10 +54,14 @@ function travelerPrices(prices, departureDate, travelers) {
 // The booking total: the sum of the travelers' frozen prices.
 const sumPrices = (rows) => rows.reduce((sum, r) => sum.plus(r.price), new D(0)).toFixed(2);
 
-// Invoice, review step and Stripe lines: one line per category and price, adults first.
+// ENH-03 (KAN-108): how many single rooms the travelers sleep in (rows with roomNo and roomType).
+const singleRooms = (travelers) => new Set(travelers.filter((t) => t.roomType === 'SINGLE').map((t) => t.roomNo)).size;
+
+// Invoice, review step and Stripe lines: one line per category and price, adults first, then the single room
+// supplement when there is one. singleSupplement: the booking's frozen amount per single room (or null).
 // [{ category, label, unitPrice, count, amount }]
 const ORDER = { ADULT: 0, CHILD: 1, INFANT: 2 };
-function priceLines(travelers) {
+function priceLines(travelers, singleSupplement = null) {
   const lines = new Map();
   for (const t of travelers) {
     const unitPrice = new D(t.price).toFixed(2);
@@ -66,12 +70,21 @@ function priceLines(travelers) {
     line.count += 1;
     lines.set(key, line);
   }
-  return [...lines.values()]
+  const out = [...lines.values()]
     .map((l) => ({ ...l, amount: new D(l.unitPrice).times(l.count).toFixed(2) }))
     .sort((a, b) => ORDER[a.category] - ORDER[b.category] || Number(b.unitPrice) - Number(a.unitPrice));
+  const singles = singleSupplement == null ? 0 : singleRooms(travelers);
+  if (singles > 0 && new D(singleSupplement).gt(0)) {
+    const unitPrice = new D(singleSupplement).toFixed(2);
+    out.push({ category: 'SINGLE_SUPPLEMENT', label: 'Single room supplement', unitPrice, count: singles, amount: new D(unitPrice).times(singles).toFixed(2) });
+  }
+  return out;
 }
+
+// The booking total: every price line added up (travelers, then single rooms).
+const linesTotal = (lines) => lines.reduce((sum, l) => sum.plus(l.amount), new D(0)).toFixed(2);
 
 // Total for n travelers, frozen on the booking (BR-01).
 const totalFor = (pricePerPerson, travelers) => new D(pricePerPerson).times(travelers).toFixed(2);
 
-module.exports = { computePrice, totalFor, travelerPrices, sumPrices, priceLines, percentOf, day };
+module.exports = { computePrice, totalFor, travelerPrices, sumPrices, priceLines, linesTotal, singleRooms, percentOf, day };

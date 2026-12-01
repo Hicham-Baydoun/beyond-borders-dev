@@ -3,9 +3,10 @@
 // places left (with a row lock), passports valid until the return date, the price (BR-01).
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { MAX_TRAVELERS, agentBookingCreateSchema, bookingCreateSchema } from '@bb/shared';
+import { MAX_TRAVELERS, agentBookingCreateSchema, bookingCreateSchema, defaultRooms, isInfant } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import BookingSteps from './BookingSteps.jsx';
+import RoomsStep from './RoomsStep.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { formatRange } from '../../lib/format.js';
 import { agePriceNote, bookingTotal } from '../../lib/agePrices.js';
@@ -37,19 +38,25 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   const navigate = useNavigate();
   const count = Math.min(Math.max(initialCount, 1), Math.min(MAX_TRAVELERS, departure.placesLeft));
   const travelersInit = Array.from({ length: count }, () => ({ ...blankTraveler }));
-  const form = useApiForm(
-    customerId ? agentBookingCreateSchema : bookingCreateSchema,
-    customerId ? { customerId, ...(branchId && { branchId }), departureId: departure.id, travelers: travelersInit } : { departureId: departure.id, travelers: travelersInit },
-  );
+  // ENH-03: rooms start as the server's default (pairs in doubles, an odd one out in a single when offered).
+  const singlesOffered = departure.singleSupplement != null;
+  const roomsFor = (list) => defaultRooms(list, departure.departureDate, singlesOffered);
+  const base = { departureId: departure.id, travelers: travelersInit, rooms: roomsFor(travelersInit) };
+  const form = useApiForm(customerId ? agentBookingCreateSchema : bookingCreateSchema, customerId ? { customerId, ...(branchId && { branchId }), ...base } : base);
   const [travelerCount, setTravelerCount] = useState(count);
+  const [roomsChosen, setRoomsChosen] = useState(false); // true once the person changes a room
   const maxCount = Math.min(MAX_TRAVELERS, departure.placesLeft);
   const fields = Array.from({ length: travelerCount }, (_, i) => i);
 
-  // Keeps what was typed for the travelers that stay; adds blank ones or drops the last ones.
+  // Keeps what was typed for the travelers that stay; adds blank ones or drops the last ones. The rooms start
+  // again from the default, because the travelers they listed changed.
   const setCount = (e) => {
     const n = Number(e.target.value);
     const current = form.getValues('travelers');
-    form.setValue('travelers', n > current.length ? [...current, ...Array.from({ length: n - current.length }, () => ({ ...blankTraveler }))] : current.slice(0, n));
+    const next = n > current.length ? [...current, ...Array.from({ length: n - current.length }, () => ({ ...blankTraveler }))] : current.slice(0, n);
+    form.setValue('travelers', next);
+    form.setValue('rooms', roomsFor(next));
+    setRoomsChosen(false);
     setTravelerCount(n);
   };
 
@@ -61,8 +68,17 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
 
   // ENH-02: each traveler's price follows the date of birth typed (adult, child 2-11, infant under 2).
   const watched = form.watch('travelers') ?? [];
-  const priced = bookingTotal(departure, fields.map((i) => watched[i] ?? {}));
+  const current = fields.map((i) => watched[i] ?? {});
+  const rooms = form.watch('rooms') ?? [];
+  const priced = bookingTotal(departure, current, rooms);
   const ageNote = agePriceNote(departure, formatPrice);
+
+  // Until the person picks rooms, a baby's date of birth (no bed needed) updates the default rooms.
+  const infants = current.map((t) => isInfant(t, departure.departureDate)).join();
+  useEffect(() => {
+    if (!roomsChosen) form.setValue('rooms', roomsFor(form.getValues('travelers').slice(0, travelerCount)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [infants, roomsChosen, travelerCount]);
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-10 lg:grid-cols-[2fr_1fr] lg:items-start">
@@ -77,6 +93,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
           hint={`${departure.placesLeft} ${departure.placesLeft === 1 ? 'place' : 'places'} left on this date`}
         />
         {fields.map((i) => <TravelerFields key={i} form={form} index={i} />)}
+        <RoomsStep form={form} departure={departure} travelers={current} onChange={() => setRoomsChosen(true)} />
       </div>
 
       <aside className="space-y-4 border border-primary-900/10 bg-surface p-6 lg:sticky lg:top-6" aria-label="Price summary">
@@ -89,7 +106,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
               {formatPrice(departure.pricePerPerson)}
             </dd>
           </div>
-          {priced.hasAgePrices ? (
+          {priced.hasAgePrices || priced.lines.length > 1 ? (
             priced.lines.map((l) => (
               <div key={l.category} className="flex justify-between gap-4">
                 <dt className="text-primary-600">{l.label} × {l.count}</dt>

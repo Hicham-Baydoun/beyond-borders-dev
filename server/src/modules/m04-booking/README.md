@@ -50,3 +50,17 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   booking API, in Stripe Checkout and on the invoice.
 - Traveler changes (FR-BKG-05): a new date of birth that moves someone to another category is refused for customers
   ("contact the agency"); staff may make it, and the total follows (the frozen adult price times the package's rate).
+
+## Rooms and the single supplement (ENH-03, KAN-108)
+
+- A package may have a `singleSupplement` (per single room); empty means single rooms are not offered.
+- `POST /bookings` takes optional `rooms: [{ type: DOUBLE | TWIN | SINGLE, travelers: [index] }]`. Without it the
+  server uses `defaultRooms()` (pairs in doubles, an odd one out in a single when offered). `roomProblem()` in
+  `shared/rooms.js` is the one rule set, used by the booking form and the server: every adult and child in exactly
+  one room, at most 2 in a double or twin (1 in a single), infants (under 2 on the departure date) need no bed.
+- Each traveler stores `roomNo` and `roomType`; the booking freezes `singleSupplement`. The total is the travelers'
+  prices plus single rooms x supplement, shown as its own line on the review step, in Stripe and on the invoice.
+- Rooming list for the hotel: `GET /departures/:id/rooming-list` (staff; `?format=csv`), page
+  `/agent/departures/:id/rooming-list`, linked from the staff booking page and the package editor. Confirmed (and
+  completed) bookings only; names, dates of birth and age groups, no passports or prices. The whole departure, every
+  branch, because the hotel needs one list.

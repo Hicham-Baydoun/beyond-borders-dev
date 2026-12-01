@@ -9,8 +9,9 @@ const ORDER = ['ADULT', 'CHILD', 'INFANT'];
 // departure: { departureDate, pricePerPerson, childPrice?, infantPrice? } from GET /departures/:id.
 // travelers: the form values ([{ dateOfBirth: 'YYYY-MM-DD' or '' }]). A missing date of birth counts as an adult
 // until it is typed, so the total never starts lower than it ends.
+// rooms (ENH-03, KAN-108): the Rooms step's choice; each single room adds departure.singleSupplement.
 // Returns { lines: [{ category, label, unitPrice, count, amount }], total, hasAgePrices }; money as '1852.50'.
-export function bookingTotal(departure, travelers) {
+export function bookingTotal(departure, travelers, rooms = []) {
   const counts = new Map();
   for (const t of travelers) {
     const category = priceCategory(t?.dateOfBirth, departure.departureDate, departure);
@@ -27,6 +28,17 @@ export function bookingTotal(departure, travelers) {
       amount: ((unit * count) / 100).toFixed(2),
     };
   });
+  const singles = departure.singleSupplement == null ? 0 : rooms.filter((r) => r.type === 'SINGLE').length;
+  if (singles > 0 && cents(departure.singleSupplement) > 0) {
+    const unit = cents(departure.singleSupplement);
+    lines.push({
+      category: 'SINGLE_SUPPLEMENT',
+      label: 'Single room supplement',
+      unitPrice: (unit / 100).toFixed(2),
+      count: singles,
+      amount: ((unit * singles) / 100).toFixed(2),
+    });
+  }
   const total = lines.reduce((sum, l) => sum + cents(l.amount), 0);
   return {
     lines,

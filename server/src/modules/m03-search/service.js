@@ -105,6 +105,7 @@ async function departureDetails(id) {
     returnDate: d.returnDate,
     placesLeft: left.get(id) ?? 0,
     ...priceView(prices.get(id)),
+    singleSupplement: d.package.singleSupplement, // ENH-03: null = single rooms not offered
     package: { id: packageId, title, durationDays, destination: { name: destination.name, country: destination.country }, photoUrl: photos[0]?.url ?? null },
   };
 }

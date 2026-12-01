@@ -19,6 +19,7 @@ function DetailsForm({ pkg, onSaved }) {
     durationDays: String(pkg.durationDays),
     pricePerPerson: pkg.pricePerPerson,
     includedServices: pkg.includedServices,
+    singleSupplement: pkg.singleSupplement ?? '',
     childPercent: pkg.childPercent == null ? '' : String(pkg.childPercent),
     infantPercent: pkg.infantPercent == null ? '' : String(pkg.infantPercent),
   });
@@ -38,6 +39,14 @@ function DetailsForm({ pkg, onSaved }) {
         <AgeRateField form={form} name="childPercent" label="Child price, ages 2 to 11 (% of adult)" />
         <AgeRateField form={form} name="infantPercent" label="Infant price, under 2 (% of adult)" />
       </div>
+      <FormInput
+        form={form}
+        name="singleSupplement"
+        label="Single room supplement (USD per room)"
+        inputMode="decimal"
+        className="sm:max-w-[50%]"
+        hint="Empty: single rooms are not offered. Bookings already made keep their supplement."
+      />
       <FormTextarea form={form} name="description" label="Description" required />
       <FormTextarea form={form} name="includedServices" label="Included services" rows={3} required />
       <div className="flex justify-end">
@@ -234,6 +243,7 @@ export default function PackageEditor() {
         d.status === 'OPEN' ? (
           <span className="flex justify-end gap-2">
             <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'departure', item: d })}>Edit</Button>
+            <Button size="sm" variant="ghost" to={`/agent/departures/${d.id}/rooming-list`}>Rooming list</Button>
             <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'cancel', item: d })}>Cancel</Button>
           </span>
         ) : null,

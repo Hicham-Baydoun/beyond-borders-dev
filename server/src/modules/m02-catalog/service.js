@@ -48,6 +48,7 @@ const packageDto = (p) => ({
   pricePerPerson: p.pricePerPerson.toFixed(2),
   childPercent: p.childPercent ?? null, // ENH-02
   infantPercent: p.infantPercent ?? null,
+  singleSupplement: money(p.singleSupplement), // ENH-03: null = single rooms not offered
   currency: p.currency,
   includedServices: p.includedServices,
   status: p.status,
@@ -186,10 +187,12 @@ async function updatePackage(id, data, actor) {
   const p = await repo.updatePackage(id, data);
   const priceChange = data.pricePerPerson !== undefined && !before.pricePerPerson.equals(data.pricePerPerson);
   const rateChange = ['childPercent', 'infantPercent'].filter((k) => data[k] !== undefined && data[k] !== before[k]);
+  const supplementChange = data.singleSupplement !== undefined && money(before.singleSupplement) !== money(p.singleSupplement);
   changed(actor, 'package', id, 'updated', {
     fields: Object.keys(data),
     ...(priceChange && { price: { from: before.pricePerPerson.toFixed(2), to: p.pricePerPerson.toFixed(2) } }),
     ...(rateChange.length && { rates: Object.fromEntries(rateChange.map((k) => [k, { from: before[k], to: p[k] }])) }),
+    ...(supplementChange && { singleSupplement: { from: money(before.singleSupplement), to: money(p.singleSupplement) } }),
   });
   return packageDto(p);
 }

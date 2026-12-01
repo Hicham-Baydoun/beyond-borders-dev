@@ -36,6 +36,14 @@ router.get('/bookings/:ref', anyone, refParam, controller.get);
 // FR-BKG-05: corrected traveler details until 7 days before departure.
 router.patch('/bookings/:ref/travelers', anyone, refParam, validate({ body: travelerChangeSchema }), controller.changeTravelers);
 
+// ENH-03 (KAN-108): the rooming list of a departure for the hotel, as JSON or CSV (?format=csv). Staff only.
+router.get(
+  '/departures/:id/rooming-list',
+  requireRole(Roles.AGENT, Roles.ADMINISTRATOR),
+  validate({ params: z.object({ id: z.coerce.number().int().positive() }), query: z.object({ format: z.enum(['json', 'csv']).optional() }) }),
+  controller.roomingList,
+);
+
 // FR-BKG-06: what the cancellation would refund, then the cancellation itself.
 router.get('/bookings/:ref/refund-quote', anyone, refParam, controller.refundQuote);
 router.post('/bookings/:ref/cancel', anyone, refParam, validate({ body: bookingCancelSchema }), controller.cancel);

@@ -112,6 +112,11 @@ export default function PackageDetails() {
           <span>{p.reviewCount ? `${p.averageRating} ★ from ${p.reviewCount} ${p.reviewCount === 1 ? 'review' : 'reviews'}` : 'No reviews yet'}</span>
         </p>
         {ageNote && <p className="mt-1 text-sm text-primary-600">{ageNote}</p>}
+        {/* ENH-03: prices are per person sharing a room. */}
+        <p className="mt-1 text-sm text-primary-600">
+          Per person sharing a double or twin room.{' '}
+          {p.singleSupplement != null ? `Single room: ${formatPrice(p.singleSupplement)} more.` : 'Single rooms are not offered on this trip.'}
+        </p>
       </header>
 
       <div className="grid gap-10 lg:grid-cols-[3fr_2fr]">

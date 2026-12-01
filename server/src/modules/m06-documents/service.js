@@ -60,8 +60,9 @@ function invoicePdf(b) {
   pdf.text(`Travelers: ${travelerList(b)}`);
 
   pdf.space(10).row([{ text: 'Description', x: 50 }, { text: 'Amount', x: r, align: 'right' }], { bold: true }).rule();
-  // ENH-02: one line per price category when there are child or infant prices; otherwise the one line as before.
-  const lines = hasAgePrices(b) ? b.priceLines : [{ label: null, unitPrice: b.pricePerPerson, count: b.travelers.length, amount: b.totalPrice }];
+  // ENH-02/03: one line per price category and the single rooms when there are any; otherwise the one line as before.
+  const detailed = b.priceLines?.some((l) => l.category !== 'ADULT');
+  const lines = detailed ? b.priceLines : [{ label: null, unitPrice: b.pricePerPerson, count: b.travelers.length, amount: b.totalPrice }];
   for (const line of lines) {
     pdf.row([
       { text: `${b.departure.package.title}${line.label ? `, ${line.label}` : ''}: ${usd(line.unitPrice)} x ${line.count}`, x: 50 },

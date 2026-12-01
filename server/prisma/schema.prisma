@@ -47,6 +47,14 @@ enum PriceCategory {
   INFANT // under 2
 }
 
+// ENH-03 (KAN-108): a double has one bed for two, a twin two beds; both sleep 2. A single sleeps 1 and costs the
+// package's single supplement. Infants need no bed.
+enum RoomType {
+  DOUBLE
+  TWIN
+  SINGLE
+}
+
 enum BookingStatus {
   PENDING
   CONFIRMED
@@ -220,6 +228,8 @@ model Package {
   // ENH-02: child (2-11) and infant (under 2) prices as a whole % of the adult price; null = adult price applies.
   childPercent     Int?
   infantPercent    Int?
+  // ENH-03: the extra for a single room, per room; null = single rooms are not offered.
+  singleSupplement Decimal?      @db.Decimal(10, 2)
   currency         String        @default("USD")
   includedServices String
   status           CatalogStatus @default(ACTIVE)
@@ -285,7 +295,9 @@ model Booking {
   branch            Branch?        @relation(fields: [branchId], references: [id])
   status            BookingStatus  @default(PENDING)
   pricePerPerson    Decimal        @db.Decimal(10, 2) // the ADULT price, frozen at creation (BR-01)
-  totalPrice        Decimal        @db.Decimal(10, 2) // the sum of the travelers' prices (ENH-02)
+  totalPrice        Decimal        @db.Decimal(10, 2) // travelers' prices + single rooms x singleSupplement
+  // ENH-03: the package's single supplement, frozen at creation (null = singles were not offered).
+  singleSupplement  Decimal?       @db.Decimal(10, 2)
   currency          String         @default("USD")
   holdUntil         DateTime
   cancelReason      String?
@@ -319,6 +331,10 @@ model Traveler {
   // ENH-02: what this traveler pays, frozen when the booking is created (BR-01 price, then the age rate).
   price               Decimal       @db.Decimal(10, 2)
   priceCategory       PriceCategory @default(ADULT)
+  // ENH-03: the room this traveler sleeps in (1, 2, ... within the booking) and its type. Null on bookings made before
+  // rooms were chosen.
+  roomNo              Int?
+  roomType            RoomType?
 
   // NFR-PER-01 (KAN-70): places left joins travelers to bookings on every search and every booking.
   @@index([bookingId])

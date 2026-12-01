@@ -32,6 +32,13 @@ const destination = z.object({
   description: text('Description is required.', 2000),
 });
 
+// An amount that may be empty (null) or 0, as a 2-decimal string.
+const optionalMoney = (msg) =>
+  z.preprocess(
+    (v) => (v === '' || v === undefined || v === null ? null : typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : v),
+    z.string({ invalid_type_error: msg }).regex(MONEY, msg).nullable(),
+  );
+
 // ENH-02 (KAN-107): a child (2-11) or infant (under 2) rate, as a whole percentage of the adult price.
 // Empty = no such rate: the traveler pays the adult price.
 const percentOfAdult = (label) => {
@@ -54,6 +61,8 @@ const packageFields = z.object({
     .max(60, 'Duration can be at most 60 days.'),
   pricePerPerson: money('Price must be greater than 0.'),
   includedServices: text('List the included services.', 1000),
+  // ENH-03 (KAN-108): the extra for a single room, per room. Empty: single rooms are not offered. 0 is allowed.
+  singleSupplement: optionalMoney('Enter the single room supplement in dollars, for example 180, or leave it empty.').optional(),
   childPercent: percentOfAdult('child').optional(),
   infantPercent: percentOfAdult('infant').optional(),
 });

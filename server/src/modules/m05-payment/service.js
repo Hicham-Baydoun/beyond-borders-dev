@@ -101,7 +101,7 @@ async function startCheckout(customer, reference) {
   const session = await gateway.createCheckout({
     reference: b.reference,
     amountCents: cents(b.totalPrice), // FR-PAY-02: the full total, never a deposit
-    lines: priceLines(b.travelers).map((l) => ({ name: l.label, unitAmountCents: cents(l.unitPrice), quantity: l.count })), // ENH-02
+    lines: priceLines(b.travelers, b.singleSupplement).map((l) => ({ name: l.label, unitAmountCents: cents(l.unitPrice), quantity: l.count })), // ENH-02
     currency: b.currency.toLowerCase(),
     successUrl: back('success'),
     cancelUrl: back('cancelled'),

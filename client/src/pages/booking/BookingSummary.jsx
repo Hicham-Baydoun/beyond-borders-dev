@@ -26,9 +26,12 @@ export function useBooking(reference) {
   return { ...state, reload: load };
 }
 
-// ENH-02: true when someone pays a child or infant price; all-adult bookings look as before.
+// ENH-02/03: true when someone pays a child or infant price, or there is a single room; all-adult bookings without
+// single rooms look as before.
 export const hasAgePrices = (booking) => booking.travelers.some((t) => t.priceCategory && t.priceCategory !== 'ADULT');
+export const hasPriceLines = (booking) => (booking.priceLines ?? []).some((l) => l.category !== 'ADULT');
 const CATEGORY = { ADULT: 'Adult', CHILD: 'Child', INFANT: 'Infant' };
+const ROOM = { DOUBLE: 'Double', TWIN: 'Twin', SINGLE: 'Single' };
 
 // Shared with the staff booking page. The price column appears only when there are age prices.
 export function travelerColumns(booking) {
@@ -37,6 +40,7 @@ export function travelerColumns(booking) {
     { key: 'dateOfBirth', header: 'Date of birth', render: (t) => formatDay(t.dateOfBirth) },
     { key: 'passportNo', header: 'Passport', render: (t) => <span className="font-mono">{t.passportNo}</span> },
     { key: 'passportExpiry', header: 'Passport expiry', render: (t) => formatDay(t.passportExpiry) },
+    ...(booking.travelers.some((t) => t.roomNo) ? [{ key: 'room', header: 'Room', render: (t) => (t.roomNo ? `${t.roomNo}, ${ROOM[t.roomType]}` : '-') }] : []),
     ...(hasAgePrices(booking)
       ? [{ key: 'price', header: 'Price', align: 'right', render: (t) => <span className="tabular-nums">{CATEGORY[t.priceCategory]}, {formatPrice(t.price)}</span> }]
       : []),
@@ -134,9 +138,9 @@ export default function BookingSummary() {
 
       <section aria-labelledby="price-title" className="grid gap-6 sm:grid-cols-3">
         <h2 id="price-title" className="sr-only">Price</h2>
-        {hasAgePrices(booking) ? (
+        {hasPriceLines(booking) ? (
           <div className="border border-primary-900/10 bg-surface p-5">
-            <span className="block text-sm text-primary-600">Prices by age</span>
+            <span className="block text-sm text-primary-600">Price</span>
             <PriceLines booking={booking} />
           </div>
         ) : (

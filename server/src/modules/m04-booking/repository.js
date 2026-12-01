@@ -135,6 +135,14 @@ async function changeStatus(tx, id, from, to, extra = {}) {
   return count === 1;
 }
 
+// ENH-03: the rooming list. CONFIRMED and COMPLETED bookings only (cancelled and expired ones never appear).
+const listForRooming = (departureId) =>
+  prisma.booking.findMany({
+    where: { departureId, status: { in: ['CONFIRMED', 'COMPLETED'] } },
+    select: { reference: true, customerId: true, travelers: { orderBy: [{ roomNo: 'asc' }, { id: 'asc' }] } },
+    orderBy: { reference: 'asc' },
+  });
+
 // ENH-02: an agent's traveler change moved someone to another price category, so the total follows.
 const setTotalPrice = (tx, id, totalPrice) => tx.booking.update({ where: { id }, data: { totalPrice } });
 
@@ -163,4 +171,5 @@ module.exports = {
   changeStatus,
   setCheckoutSession,
   setTotalPrice,
+  listForRooming,
 };

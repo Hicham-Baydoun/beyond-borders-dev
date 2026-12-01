@@ -40,6 +40,7 @@ import Expenses from './pages/admin/Expenses.jsx';
 import Reports from './pages/admin/Reports.jsx';
 import Reviews from './pages/admin/Reviews.jsx';
 import Alerts from './pages/admin/Alerts.jsx';
+import RoomingList from './pages/agent/RoomingList.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
@@ -107,6 +108,7 @@ export default function App() {
           <Route path="agent" element={<Dashboard />} />
           <Route path="agent/customers/:id" element={<CustomerRecord />} />
           <Route path="agent/bookings/:ref" element={<StaffBooking />} />
+          <Route path="agent/departures/:id/rooming-list" element={<RoomingList />} />
           {staffPages.filter((p) => p.to.startsWith('/agent/')).map(route)}
           <Route element={<RequireRole roles={ADMIN_ROLES} />}>
             <Route path="admin" element={<Dashboard />} />
