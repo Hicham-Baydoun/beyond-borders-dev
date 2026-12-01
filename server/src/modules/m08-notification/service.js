@@ -65,7 +65,10 @@ async function trySend(row) {
   const attempts = row.attempts + 1;
   if (!ok) await repo.release(day);
   if (ok && reserved >= Math.ceil(limit * 0.8)) {
-    await require('../m11-admin/alerts').mailBudgetAlert(day, reserved, limit);
+    // The email is already sent: a failed alert must never put it back in the queue (it would be sent twice).
+    await require('../m11-admin/alerts')
+      .mailBudgetAlert(day, reserved, limit)
+      .catch((err) => console.error('Mail budget alert could not be saved', { code: err?.code }));
   }
   if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
   const gaveUp = now >= row.retryUntil;

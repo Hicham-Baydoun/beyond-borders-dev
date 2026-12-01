@@ -23,9 +23,10 @@ async function create(data) {
 const findById = (id) => prisma.emailMessage.findUnique({ where: { id } });
 const update = (id, data) => prisma.emailMessage.update({ where: { id }, data });
 
-// WAITING emails whose next try is due, oldest first.
+// WAITING emails whose next try is due: one-time links first, soonest to expire first (they stop working), then the
+// others oldest first. Under the daily limit, a password link is never left waiting behind ordinary emails.
 const findDue = (now, take = 50) =>
-  prisma.emailMessage.findMany({ where: { status: 'WAITING', nextTryAt: { lte: now } }, orderBy: [{ linkExpiresAt: { sort: 'asc', nulls: 'first' } }, { nextTryAt: 'asc' }], take });
+  prisma.emailMessage.findMany({ where: { status: 'WAITING', nextTryAt: { lte: now } }, orderBy: [{ linkExpiresAt: { sort: 'asc', nulls: 'last' } }, { nextTryAt: 'asc' }], take });
 
 // Takes an email for one send attempt: pushes its next try to `leaseUntil`, but only if it is still WAITING and
 // due. The minute job and an immediate try can't both send it. True when this caller got it.
