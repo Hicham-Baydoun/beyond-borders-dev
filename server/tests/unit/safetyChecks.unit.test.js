@@ -100,9 +100,12 @@ test('production: the example .test sender is a warning (providers only send fro
 test('Gmail relay: the link and the secret go together, in any environment', () => {
   expect(failed({ ...goodProd(), MAIL_RELAY_URL: 'https://script.google.com/macros/s/abc/exec' })).toEqual(['error:mail-relay-pair']);
   expect(failed({ ...goodProd(), MAIL_RELAY_SECRET: randomSecret() })).toEqual(['error:mail-relay-pair']);
-  expect(failed({ ...goodProd(), MAIL_RELAY_URL: 'http://script.google.com/macros/s/abc/exec', MAIL_RELAY_SECRET: randomSecret() })).toEqual([
-    'error:env-valid',
-  ]);
+  // Only an Apps Script web app link: the secret and the emails never go to another site.
+  for (const url of ['http://script.google.com/macros/s/abc/exec', 'https://example.com/macros/s/abc/exec', 'https://script.google.com/macros/s/abc/dev']) {
+    expect(failed({ ...goodProd(), MAIL_RELAY_URL: url, MAIL_RELAY_SECRET: randomSecret() })).toEqual(['error:env-valid']);
+  }
+  const workspace = 'https://script.google.com/a/macros/bbtravel.example/s/abc/exec'; // a Google Workspace account
+  expect(failed({ ...goodProd(), MAIL_RELAY_URL: workspace, MAIL_RELAY_SECRET: randomSecret() })).toEqual([]);
 });
 
 test('production: the Gmail relay counts as an email account, and its sender address is not checked', () => {

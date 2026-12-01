@@ -16,6 +16,8 @@ function doPost(e) {
   } catch (err) {
     return reply({ ok: false, error: 'The request is not JSON.' });
   }
+  // Never send with the sample value: it is public in the repository.
+  if (SECRET === 'PASTE-THE-SECRET-HERE' || SECRET.length < 16) return reply({ ok: false, error: 'Set SECRET in the script to a long random value first.' });
   if (mail.secret !== SECRET) return reply({ ok: false, error: 'Wrong secret: MAIL_RELAY_SECRET differs from SECRET in the script.' });
   try {
     const options = { name: mail.name || 'Beyond Borders' };

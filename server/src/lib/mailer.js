@@ -73,10 +73,11 @@ async function sendThroughRelay(message, relay = { url: env.MAIL_RELAY_URL, secr
   }
 }
 
-// Chosen once at startup: the Gmail relay when it is set, SMTP otherwise, nothing in tests.
+// Chosen once at startup: the Gmail relay when its link and secret are both set, SMTP otherwise, nothing in tests.
+// A link without its secret would fail every email, so SMTP stays in use (the safety check reports it).
 function makeDeliver() {
   if (env.NODE_ENV === 'test') return null;
-  if (env.MAIL_RELAY_URL) return (message) => sendThroughRelay(message);
+  if (env.MAIL_RELAY_URL && env.MAIL_RELAY_SECRET) return (message) => sendThroughRelay(message);
   const transport = nodemailer.createTransport(transportOptions());
   return (message) => transport.sendMail(message);
 }

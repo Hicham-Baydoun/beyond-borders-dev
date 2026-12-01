@@ -39,6 +39,8 @@ sends it from that account.
    name ("Beyond Borders"), because Gmail always sends from its own address.
 7. Test: on the live site, use **Forgot password?** with your own account. The email arrives within a minute. Every
    email the site sends also appears in the Gmail account's **Sent** folder.
+8. If the site ran without email confirmation (`REQUIRE_EMAIL_CONFIRMATION=false`, see below), decide whether new
+   customers should confirm their email again: set it to `true`, then test with a new sign-up.
 
 Limits: Gmail lets a script send to 100 recipients a day. After a change to the script, publish it with **Deploy >
 Manage deployments > Edit > Version: New version**; the link stays the same.
