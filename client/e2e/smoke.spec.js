@@ -2,6 +2,8 @@
 // every page opens on every engine, and on a 360 px phone nothing scrolls sideways.
 // When a module ships a page (search, package details, booking, My bookings), add it to PUBLIC_PAGES
 // or STAFF_PAGES; the booking flow up to the payment redirect is added with M4/M5.
+import { createHash, randomBytes } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
 import { expect, test } from '@playwright/test';
 import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_TRIP } from './accounts.js';
 
@@ -52,7 +54,20 @@ async function logIn(page, account) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(account.email);
   await page.locator('input[type="password"]').fill(account.password);
+  let recovery;
+  if (['SUPER_ADMIN', 'ADMINISTRATOR'].includes(account.role)) {
+    const url = process.env.E2E_DATABASE_URL || 'postgresql://bbtms:bbtms@localhost:5432/bbtms_test';
+    if (!/(_test|test)$/.test(new URL(url).pathname) || /neon\.tech/.test(url)) throw new Error('Staff smoke credentials require a test database.');
+    const db = new PrismaClient({ datasources: { db: { url } } });
+    recovery = randomBytes(10).toString('hex').toUpperCase();
+    try { await db.staffUser.update({ where: { email: account.email }, data: { mfaRecovery: { push: createHash('sha256').update(recovery).digest('hex') } } }); }
+    finally { await db.$disconnect(); }
+  }
   await page.getByRole('button', { name: 'Log in' }).click();
+  if (recovery) {
+    await page.getByLabel('Verification code').fill(recovery);
+    await page.getByRole('button', { name: 'Verify code' }).click();
+  }
 }
 
 test.describe('public pages', () => {

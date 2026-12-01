@@ -3,6 +3,14 @@ const clock = require('../../lib/clock');
 const { handle, sessionCall, actor } = require('../../lib/http');
 const service = require('./service');
 
+const twoStep = require('./twoStep');
+const { Events, emit } = require('../../lib/eventBus');
+async function signedIn(req, user, mfaVersion) {
+  await sessionCall(cb => req.session.regenerate(cb));
+  const now = clock.now().getTime();
+  req.session.user = { kind: user.kind, id: user.id, role: user.role, name: user.name, loginAt: now, lastSeen: now, mfaVersion };
+  await sessionCall(cb => req.session.save(cb));
+}
 const SESSION_COOKIE = 'bbtms.sid';
 
 module.exports = {
@@ -29,16 +37,26 @@ module.exports = {
 
   login: handle(async (req, res) => {
     const user = await service.login(req.body, { ip: req.ip });
-    // A new session id after login prevents session fixation (FR-ACC-03).
-    await sessionCall((cb) => req.session.regenerate(cb));
-    // loginAt: lets a password reset end older sessions. lastSeen: the 30-minute idle timer (NFR-SEC-04).
-    // Both use the staging clock, so tests can move time (middleware/sessionGuard.js).
-    const now = clock.now().getTime();
-    req.session.user = { kind: user.kind, id: user.id, role: user.role, name: user.name, loginAt: now, lastSeen: now };
-    await sessionCall((cb) => req.session.save(cb));
+    const step = user.kind === 'STAFF' && await twoStep.begin(user.id);
+    if (step) {
+      await sessionCall(cb => req.session.regenerate(cb));
+      req.session.pendingMfa = step.pending;
+      await sessionCall(cb => req.session.save(cb));
+      return res.set('Cache-Control', 'no-store').json({ challenge: step.challenge });
+    }
+    await signedIn(req, user);
     res.json({ user });
   }),
 
+  verifyMfa: handle(async (req, res) => {
+    const pending = req.session.pendingMfa;
+    const codes = await twoStep.verify(pending, req.body.code);
+    const user = await service.getSessionUser({ kind: 'STAFF', id: pending.id, loginAt: pending.at, mfaVersion: pending.version });
+    if (!user) throw require('../../lib/errors').unauthorized('Your account changed. Sign in again.');
+    await signedIn(req, user, pending.version);
+    emit(Events.LOGIN_SUCCEEDED, { kind: 'STAFF', id: user.id, name: user.name });
+    res.set('Cache-Control', 'no-store').json({ user, recoveryCodes: codes });
+  }),
   forgotPassword: handle(async (req, res) => {
     await service.requestPasswordReset(req.body.email);
     res.json({ message: 'If this email is registered, we have sent you a link. It works for 30 minutes.' });
