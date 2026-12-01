@@ -351,6 +351,8 @@ async function listRefunds(user, { status, branchId } = {}) {
 }
 
 module.exports = {
+  // ENH-06: for M8's listener on payment.link_requested (loaded on first use: paymentLink.js requires this file).
+  emailPaymentLink: (payload) => require('./paymentLink').emailLink(payload),
   checkoutFor,
   retryCardRefund,
   retryableRefunds,

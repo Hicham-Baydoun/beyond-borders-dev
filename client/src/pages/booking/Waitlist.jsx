@@ -89,11 +89,18 @@ export function MyWaitlist() {
   const toast = useToast();
   const [entries, setEntries] = useState([]);
   const [error, setError] = useState(null);
+  // Only the latest load counts: an older one that fails late never hides a newer list.
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const mine = (latest.current += 1);
     setError(null);
     api('/waitlist')
-      .then((r) => setEntries(r.entries))
-      .catch((err) => setError(err.message));
+      .then((r) => {
+        if (mine !== latest.current) return;
+        setEntries(r.entries);
+        setError(null);
+      })
+      .catch((err) => mine === latest.current && setError(err.message));
   }, []);
   useEffect(load, [load]);
   // A failed load says so (with a retry) instead of looking like "not on any waiting list".
