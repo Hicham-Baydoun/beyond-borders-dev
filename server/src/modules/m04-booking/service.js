@@ -526,8 +526,9 @@ async function findForReview(reference, customer) {
   return { id: b.id, reference: b.reference, status: b.status };
 }
 const bookingIdsForPackage = (packageId) => repo.idsForPackage(packageId);
-// Map(bookingId -> customerId).
-const customerIdsOf = async (ids) => new Map((ids.length ? await repo.ownersOf(ids) : []).map((b) => [b.id, b.customerId]));
+// Map(bookingId -> { reference, customerId, packageId, packageTitle }).
+const reviewContextOf = async (ids) =>
+  new Map((ids.length ? await repo.forReviews(ids) : []).map((b) => [b.id, { reference: b.reference, customerId: b.customerId, packageId: b.departure.package.id, packageTitle: b.departure.package.title }]));
 
 // ---------- For M5 (payments) ----------
 
@@ -577,7 +578,7 @@ module.exports = {
   confirmedDepartingOn,
   findForReview,
   bookingIdsForPackage,
-  customerIdsOf,
+  reviewContextOf,
   HOLD_MINUTES,
   AGENT_HOLD_HOURS,
   CHANGE_DAYS,

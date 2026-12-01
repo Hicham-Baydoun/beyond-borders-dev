@@ -94,10 +94,11 @@ async function updateTravelers(tx, bookingId, rows) {
 const listActiveOnDeparture = (departureId) =>
   prisma.booking.findMany({ where: { departureId, status: { in: ['PENDING', 'CONFIRMED'] } }, include: listInclude, orderBy: { createdAt: 'asc' } });
 
-// FR-REV-01: the bookings of a package (its reviews hang off them), and who owns each booking.
+// FR-REV-01/02: the bookings of a package (its reviews hang off them), and each reviewed booking's owner and trip.
 const idsForPackage = async (packageId) =>
   (await prisma.booking.findMany({ where: { departure: { packageId } }, select: { id: true } })).map((b) => b.id);
-const ownersOf = (ids) => prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, customerId: true } });
+const forReviews = (ids) =>
+  prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, customerId: true, departure: { select: { package: { select: { id: true, title: true } } } } } });
 
 // FR-SRC-02 popularity: CONFIRMED or COMPLETED bookings confirmed since `since`, per package.
 async function popularityByPackage(packageIds, since) {
@@ -148,7 +149,7 @@ module.exports = {
   findManyByIds,
   popularityByPackage,
   idsForPackage,
-  ownersOf,
+  forReviews,
   listActiveOnDeparture,
   findById,
   listConfirmedDepartingOn,

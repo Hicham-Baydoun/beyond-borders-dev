@@ -3,7 +3,7 @@
 // 1,000 characters. Visitors see visible reviews (first name and last initial) and the average on the trip page.
 const clock = require('../../lib/clock');
 const { Events, emit } = require('../../lib/eventBus');
-const { conflict } = require('../../lib/errors');
+const { conflict, notFound } = require('../../lib/errors');
 const accounts = require('../m01-accounts/service');
 const bookings = require('../m04-booking/service');
 const repo = require('./repository');
@@ -11,6 +11,7 @@ const repo = require('./repository');
 const MSG = {
   notCompleted: 'You can review a trip after it is completed.',
   already: 'You have already reviewed this trip.',
+  notFound: 'This review does not exist.',
 };
 
 // "Rana K." (TC-REV-01-01): never the full name of a customer on a public page.
@@ -51,9 +52,41 @@ async function listForPackage(packageId) {
   const ids = await bookings.bookingIdsForPackage(packageId);
   if (!ids.length) return [];
   const rows = await repo.listVisible(ids);
-  const owners = await bookings.customerIdsOf(rows.map((r) => r.bookingId));
-  const names = await accounts.customersByIds([...new Set(owners.values())]);
-  return rows.map((r) => ({ ...reviewDto(r), author: publicName(names.get(owners.get(r.bookingId))?.fullName) }));
+  const { ctx, names } = await contextOf(rows);
+  return rows.map((r) => ({ ...reviewDto(r), author: publicName(names.get(ctx.get(r.bookingId)?.customerId)?.fullName) }));
 }
 
-module.exports = { create, forBooking, summaryFor, listForPackage, publicName, MSG };
+// Each review's booking (reference, owner, trip) and its customer, in two queries for the whole list.
+async function contextOf(rows) {
+  const ctx = await bookings.reviewContextOf(rows.map((r) => r.bookingId));
+  const names = await accounts.customersByIds([...new Set([...ctx.values()].map((c) => c.customerId))]);
+  return { ctx, names };
+}
+
+// FR-REV-02: the moderation list, with the full customer name and booking reference (staff only).
+async function listForModeration({ hidden }) {
+  const rows = await repo.listAll({ hidden: hidden === undefined ? undefined : hidden === 'true' });
+  const { ctx, names } = await contextOf(rows);
+  return rows.map((r) => {
+    const c = ctx.get(r.bookingId);
+    return { ...reviewDto(r), hidden: r.hidden, reference: c?.reference, packageId: c?.packageId, packageTitle: c?.packageTitle, customerName: names.get(c?.customerId)?.fullName ?? null };
+  });
+}
+
+// FR-REV-02: hide (or show again) a review. Never deleted; hidden reviews leave the public list and the average.
+async function setHidden(id, hidden, staff) {
+  const review = await repo.findById(id);
+  if (!review) throw notFound(MSG.notFound);
+  if (review.hidden === hidden) return { ...reviewDto(review), hidden };
+  const saved = await repo.setHidden(id, hidden);
+  const [c] = (await bookings.reviewContextOf([review.bookingId])).values();
+  emit(hidden ? Events.REVIEW_HIDDEN : Events.REVIEW_SHOWN, {
+    actor: { kind: 'STAFF', id: staff.id, name: staff.name, role: staff.role },
+    reference: c?.reference,
+    reviewId: id,
+    rating: review.rating,
+  });
+  return { ...reviewDto(saved), hidden: saved.hidden };
+}
+
+module.exports = { create, forBooking, summaryFor, listForPackage, listForModeration, setHidden, publicName, MSG };
