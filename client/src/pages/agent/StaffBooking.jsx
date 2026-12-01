@@ -78,7 +78,7 @@ export default function StaffBooking() {
           <p className="eyebrow text-accent-700">Booking {b.reference}</p>
           <h1 className="mt-2 text-4xl">{d.package.title}</h1>
           <p className="mt-2 text-primary-600">
-            {d.package.destination.name}, {d.package.destination.country} · {formatRange(d.departureDate, d.returnDate)} · {b.channel === 'AGENT' ? `Booked by ${b.createdBy}` : 'Booked online'}
+            {d.package.destination.name}, {d.package.destination.country} · {formatRange(d.departureDate, d.returnDate)} · {b.channel === 'AGENT' ? `Booked by ${b.createdBy}${b.branch ? ` (${b.branch.name})` : ''}` : 'Booked online'}
           </p>
         </div>
         <BookingStatusBadge status={b.status} />

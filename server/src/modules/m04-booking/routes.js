@@ -20,6 +20,8 @@ const staffListQuery = z.object({
   q: z.string().trim().max(120).optional(),
   status: z.enum(['PENDING', 'CONFIRMED', 'CANCELLED', 'REFUNDED', 'EXPIRED', 'COMPLETED']).optional(),
   customerId: z.coerce.number().int().positive().optional(),
+  // BRN-01: a super admin's filter; ignored for branch staff, who always see their own branch and online bookings.
+  branchId: z.union([z.literal('online'), z.coerce.number().int().positive()]).optional(),
 });
 
 // Customers: their own bookings (FR-BKG-05). Staff: every booking, with search and filters.

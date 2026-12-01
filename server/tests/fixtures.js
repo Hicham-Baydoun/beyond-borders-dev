@@ -47,9 +47,19 @@ function fixtures(tag) {
       },
     });
 
+  // This file's branch (BRN-01): agents and branch administrators work in one; super admins in none.
+  const branch = (name = `Branch ${label}`) => prisma.branch.upsert({ where: { name }, update: { active: true }, create: { name, city: 'Beirut' } });
+
   const staff = async (role, over = {}) =>
     prisma.staffUser.create({
-      data: { fullName: `Test ${role}`, email: `${unique(role.toLowerCase())}${domain}`, role, passwordHash: await bcrypt.hash(PW, 4), ...over },
+      data: {
+        fullName: `Test ${role}`,
+        email: `${unique(role.toLowerCase())}${domain}`,
+        role,
+        passwordHash: await bcrypt.hash(PW, 4),
+        ...(role !== 'SUPER_ADMIN' && over.branchId === undefined && { branchId: (await branch()).id }),
+        ...over,
+      },
     });
 
   async function loggedIn(app, account) {
@@ -106,9 +116,11 @@ function fixtures(tag) {
     await prisma.booking.deleteMany({ where: { createdByStaff: { email: { endsWith: domain } } } });
     await prisma.customer.deleteMany({ where: { email: { endsWith: domain } } });
     await prisma.staffUser.deleteMany({ where: { email: { endsWith: domain } } });
+    await prisma.booking.updateMany({ where: { branch: { name: { endsWith: label } } }, data: { branchId: null } });
+    await prisma.branch.deleteMany({ where: { name: { endsWith: label }, staff: { none: {} } } });
   }
 
-  return { trip, customer, staff, loggedIn, booking, cleanup, label, domain, PW };
+  return { trip, customer, staff, branch, loggedIn, booking, cleanup, label, domain, PW };
 }
 
 module.exports = { fixtures };

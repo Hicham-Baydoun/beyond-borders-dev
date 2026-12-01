@@ -28,3 +28,12 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 - Pages: `/book/:departureId`, `/bookings/:ref`, `/my-bookings`; staff `/agent/bookings`, `/agent/bookings/new`,
   `/agent/bookings/:ref`.
 - Left for the team: branch on bookings (KAN-95).
+
+## Branches (KAN-95)
+
+- `booking.branchId`: the agent's branch for agent bookings (never taken from the request), the branch a super admin
+  chooses, or null for online bookings ("Online" in lists and reports).
+- Staff lists: branch staff see their branch and online bookings; a super admin sees all and may filter with
+  `?branchId=<id>|online`. Any staff member can open any booking by reference.
+- Changing, cancelling, recording a payment or refund, or attaching a document on another branch's booking answers
+  403 for branch staff (`assertStaffMayChange`); head office can.

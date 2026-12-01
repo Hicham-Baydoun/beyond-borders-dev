@@ -9,7 +9,7 @@ const { agencyToday } = require('../../lib/agencyTime');
 const { protectPassport, toTravelerDto } = require('../../lib/passport');
 const { isStaffRole } = require('@bb/shared');
 const { Events, emit } = require('../../lib/eventBus');
-const { badRequest, conflict, notFound } = require('../../lib/errors');
+const { badRequest, conflict, forbidden, notFound } = require('../../lib/errors');
 const accounts = require('../m01-accounts/service');
 const { totalFor, day } = require('../m02-catalog/pricing');
 const { assertTransition } = require('./stateMachine');
@@ -112,7 +112,7 @@ function bookableOrFail(departure, today) {
 }
 
 // Online and agent bookings share every check; only the hold and "created by" differ (BR-02).
-async function placeBooking({ customerId, departureId, travelers, channel, staff = null }) {
+async function placeBooking({ customerId, departureId, travelers, channel, staff = null, branchId = null }) {
   const today = agencyToday();
   const before = await catalog().getDeparture(departureId);
   bookableOrFail(before, today);
@@ -142,6 +142,7 @@ async function placeBooking({ customerId, departureId, travelers, channel, staff
             departureId,
             channel,
             createdByStaffId: staff?.id ?? null,
+            branchId,
             status: 'PENDING',
             pricePerPerson: price.pricePerPerson,
             totalPrice: totalFor(price.pricePerPerson, travelers.length),
@@ -150,7 +151,7 @@ async function placeBooking({ customerId, departureId, travelers, channel, staff
           travelers.map(travelerRow),
         );
       });
-      emit(Events.BOOKING_CREATED, { actor: staff, bookingId: booking.id, reference: booking.reference, customerId, channel });
+      emit(Events.BOOKING_CREATED, { actor: staff, bookingId: booking.id, reference: booking.reference, customerId, channel, branchId });
       return summaryDto(booking);
     } catch (err) {
       // FR-BKG-04: a reference clash (extremely rare) rolls the transaction back; try again with a new code.
@@ -164,10 +165,34 @@ async function placeBooking({ customerId, departureId, travelers, channel, staff
 const createOnlineBooking = (customer, { departureId, travelers }) => placeBooking({ customerId: customer.id, departureId, travelers, channel: 'ONLINE' });
 
 // FR-BKG-07: an agent books for a customer they chose; hold 24 hours, "Created by" is the agent.
-async function createAgentBooking(staff, { customerId, departureId, travelers }) {
+// BRN-01: an agent's booking belongs to the agent's branch, never one sent in the request; a super admin (head
+// office, no branch) must choose one.
+async function createAgentBooking(staff, { customerId, departureId, travelers, branchId }) {
+  const scope = accounts.branchScope(staff);
+  if (scope === null && !branchId) throw fieldError('branchId', 'Choose the branch this booking is for.');
+  const bookingBranch = scope ?? (await accounts.getOpenBranch(branchId)).id;
   const customer = await accounts.getCustomer(customerId);
   if (customer.status === 'DEACTIVATED') throw conflict(MSG.customerClosed);
-  return placeBooking({ customerId, departureId, travelers, channel: 'AGENT', staff });
+  return placeBooking({ customerId, departureId, travelers, channel: 'AGENT', staff, branchId: bookingBranch });
+}
+
+// BRN-01: branch staff may change their own branch's bookings and online ones; another branch's booking only by
+// head office. Customers are already limited to their own bookings by findAccessible().
+function assertMayChange(b, user) {
+  if (user.kind === 'CUSTOMER') return;
+  const scope = accounts.branchScope(user);
+  if (scope === null || b.branchId === null || b.branchId === scope) return;
+  throw forbidden(`This booking belongs to ${b.branch?.name ?? 'another branch'}. Ask that branch or head office to change it.`, { code: 'OTHER_BRANCH' });
+}
+
+// For M5 (office payments, refunds) and M6 (attaching documents): the same branch rule.
+async function assertStaffMayChange(reference, user) {
+  assertMayChange(await findAccessible(reference, user), user);
+}
+async function assertStaffMayChangeById(bookingId, user) {
+  const b = await repo.findById(bookingId);
+  if (!b) throw notFound(MSG.bookingNotFound);
+  assertMayChange(b, user);
 }
 
 const summaryDto = (b) => ({
@@ -228,6 +253,7 @@ async function getBooking(reference, user) {
     cancelledAt: b.cancelledAt,
     cancelReason: b.cancelReason,
     createdBy: b.createdByStaff?.fullName ?? null,
+    ...(staffView && { branch: b.branch ? { id: b.branch.id, name: b.branch.name } : null }),
     ...allowedActions(b, departure),
     amountPaid: await payments().amountPaid(b.id),
     departure: departureDto(departure),
@@ -254,6 +280,7 @@ const listItem = (b, departures, customers) => {
     createdAt: b.createdAt,
     holdUntil: b.holdUntil,
     createdBy: b.createdByStaff?.fullName ?? null,
+    ...(customers && { branch: b.branch ? { id: b.branch.id, name: b.branch.name } : null }),
     departure: d ? departureDto(d) : null,
     ...(customers && { customer: c ? { id: c.id, fullName: c.fullName, email: c.email, phone: c.phone } : null }),
   };
@@ -267,9 +294,13 @@ async function listMine(customer) {
 }
 
 // Staff list. q: a booking reference, or a customer's name, email or phone (FR-CUS-02 rules).
-async function listForStaff({ q, status, customerId } = {}) {
+// BRN-01: branch staff see their branch's bookings and online ones; a super admin sees all and may filter by
+// branchId (a number, or 'online').
+async function listForStaff(user, { q, status, customerId, branchId } = {}) {
   const term = (q ?? '').trim();
-  const filter = { status, customerId };
+  const scope = accounts.branchScope(user);
+  const branch = scope !== null ? scope : branchId === 'online' ? { only: null } : branchId ? { only: Number(branchId) } : undefined;
+  const filter = { status, customerId, branch };
   if (term) {
     filter.customerIds = (await accounts.searchCustomers(term)).map((c) => c.id);
     if (/^[A-Za-z0-9]{6}$/.test(term)) filter.reference = term.toUpperCase();
@@ -301,6 +332,8 @@ async function summariesByIds(ids) {
       {
         reference: b.reference,
         status: b.status,
+        branchId: b.branchId,
+        branchName: b.branch?.name ?? null,
         customerName: customers.get(b.customerId)?.fullName ?? null,
         tripTitle: departures.get(b.departureId)?.package.title ?? null,
         departureDate: departures.get(b.departureId)?.departureDate ?? null,
@@ -320,6 +353,7 @@ function assertChangeable(b, departure, user) {
 
 async function changeTravelers(reference, user, travelers) {
   const b = await findAccessible(reference, user);
+  assertMayChange(b, user);
   const departure = await catalog().getDeparture(b.departureId);
   assertChangeable(b, departure, user);
   if (travelers.length !== b.travelers.length) throw fieldError('travelers', MSG.sameCount);
@@ -368,6 +402,7 @@ async function refundQuote(reference, user) {
 // server could run out of database connections while transactions wait for a second one.
 async function cancel(reference, user, reason) {
   const b = await findAccessible(reference, user);
+  assertMayChange(b, user);
   const actor = actorOf(user);
   const [departure, rules] = await Promise.all([catalog().getDeparture(b.departureId), policy().rulesFor(b.createdAt)]);
   const outcome = await withLockedBookingById(b.id, async (tx, booking) => {
@@ -525,6 +560,8 @@ module.exports = {
   setCheckoutSession,
   withLockedBooking,
   withLockedBookingById,
+  assertStaffMayChange,
+  assertStaffMayChangeById,
   findForDocuments,
   findForDocumentsById,
   documentData,

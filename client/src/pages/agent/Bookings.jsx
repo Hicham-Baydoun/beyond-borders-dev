@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import { branchFilterOptions, useBranches } from '../../lib/useBranches.js';
 import { formatDay } from '../../lib/format.js';
 import { Alert, BookingStatusBadge, Button, Input, Select, Table, formatPrice } from '../../components/ui';
 
@@ -25,6 +26,7 @@ export function StaffBookingsTable({ bookings, showCustomer = true, empty = 'No 
     { key: 'date', header: 'Departs', render: (b) => (b.departure ? formatDay(b.departure.departureDate) : '—') },
     { key: 'travelers', header: 'Travelers', align: 'right', render: (b) => b.travelers },
     { key: 'channel', header: 'Booked', render: (b) => (b.channel === 'AGENT' ? `By ${b.createdBy ?? 'agent'}` : 'Online') },
+    { key: 'branch', header: 'Branch', render: (b) => b.branch?.name ?? 'Online' },
     { key: 'status', header: 'Status', render: (b) => <BookingStatusBadge status={b.status} /> },
     { key: 'total', header: 'Total', align: 'right', render: (b) => <span className="tabular-nums">{formatPrice(b.totalPrice)}</span> },
   ];
@@ -34,11 +36,13 @@ export function StaffBookingsTable({ bookings, showCustomer = true, empty = 'No 
 export default function Bookings() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
+  const [branchId, setBranchId] = useState('');
+  const { isSuper, branches } = useBranches();
   const [state, setState] = useState({ loading: true, error: null, bookings: [] });
 
   useEffect(() => {
     let live = true;
-    const params = new URLSearchParams({ ...(q.trim() && { q: q.trim() }), ...(status && { status }) });
+    const params = new URLSearchParams({ ...(q.trim() && { q: q.trim() }), ...(status && { status }), ...(branchId && { branchId }) });
     const t = setTimeout(() => {
       api(`/bookings?${params}`)
         .then((r) => live && setState({ loading: false, error: null, bookings: r.bookings }))
@@ -48,7 +52,7 @@ export default function Bookings() {
       live = false;
       clearTimeout(t);
     };
-  }, [q, status]);
+  }, [q, status, branchId]);
 
   return (
     <div className="space-y-6">
@@ -60,9 +64,10 @@ export default function Bookings() {
         <Button to="/agent/bookings/new">New booking</Button>
       </header>
 
-      <form role="search" onSubmit={(e) => e.preventDefault()} className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+      <form role="search" onSubmit={(e) => e.preventDefault()} className={`grid gap-4 ${isSuper ? 'sm:grid-cols-[2fr_1fr_1fr]' : 'sm:grid-cols-[2fr_1fr]'}`}>
         <Input label="Search" type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Reference, or customer name, email or phone" />
         <Select label="Status" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS_OPTIONS} />
+        {isSuper && <Select label="Branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
       </form>
 
       {state.error ? (
