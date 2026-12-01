@@ -307,6 +307,8 @@ model Traveler {
   passportLast3       String   @db.VarChar(3)
   passportExpiry      DateTime @db.Date
 
+  // NFR-PER-01 (KAN-70): places left joins travelers to bookings on every search and every booking.
+  @@index([bookingId])
   @@map("traveler")
 }
 
