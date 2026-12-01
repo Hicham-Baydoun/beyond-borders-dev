@@ -25,3 +25,9 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 was paid). `POST /departures/:id/cancel { reason }` sets the departure CANCELLED, then M4 cancels each booking
 (`cancelForDeparture`) and M5 starts the refunds; M8 emails every customer. Running it again finishes any booking
 a failure left behind.
+
+## Trip cost (KAN-97)
+
+`departure.costPerPerson` (optional, 0 allowed): what one traveler costs the agency. Only the admin package view and
+`getDepartureCosts(ids)` (for M10) return it; public search, package and departure answers never do. The admin
+departure form shows the margin per traveler, and the list flags "Cost missing".

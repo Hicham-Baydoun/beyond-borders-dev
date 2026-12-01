@@ -53,16 +53,23 @@ const places = z.coerce
   .int('Places must be a whole number.')
   .min(1, 'Places must be at least 1.')
   .max(500, 'Places can be at most 500.');
+// BRN-03: what one traveler costs the agency on this departure (staff only). Empty = not entered yet; 0 is allowed.
+const COST_MSG = 'Enter the cost per traveler in dollars, for example 480 or 480.50, or leave it empty.';
+const costPerPerson = z.preprocess(
+  (v) => (v === '' || v === undefined ? null : typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : v),
+  z.string({ invalid_type_error: COST_MSG }).regex(MONEY, COST_MSG).nullable(),
+);
 const departure = z
-  .object({ departureDate: isoDate('Enter the departure date.'), returnDate: isoDate('Enter the return date.'), totalPlaces: places })
+  .object({ departureDate: isoDate('Enter the departure date.'), returnDate: isoDate('Enter the return date.'), totalPlaces: places, costPerPerson: costPerPerson.optional() })
   .refine((v) => v.returnDate > v.departureDate, { message: RETURN_AFTER, path: ['returnDate'] });
 const departureUpdate = z
   .object({
     departureDate: isoDate('Enter the departure date.').optional(),
     returnDate: isoDate('Enter the return date.').optional(),
     totalPlaces: places.optional(),
+    costPerPerson: costPerPerson.optional(),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Change a date or the places, then save.');
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'Change a date, the places or the cost, then save.');
 
 // FR-CAT-04 (BR-01). SEASONAL_PRICE: value is the price per person. DISCOUNT: value is a percentage.
 const PROMOTION_TYPES = ['SEASONAL_PRICE', 'DISCOUNT'];
