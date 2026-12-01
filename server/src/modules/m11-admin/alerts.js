@@ -94,4 +94,8 @@ async function summary(user) {
   return { openAlerts, failedEmails };
 }
 
-module.exports = { listen, raise, listAlerts, markHandled, summary, MSG };
+const mailBudgetAlert = (day, count, limit) => prisma.adminAlert.upsert({
+  where: { budgetDay: day }, update: {}, create: { kind: 'MAIL_BUDGET', budgetDay: day,
+    message: 'Daily mail usage reached ' + count + ' of ' + limit + '. Check the outbox.', createdAt: clock.now() },
+});
+module.exports = { mailBudgetAlert, listen, raise, listAlerts, markHandled, summary, MSG };

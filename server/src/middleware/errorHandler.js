@@ -20,6 +20,7 @@ function errorHandler(err, _req, res, _next) {
     return res.status(status).json({ error: message });
   }
   // Log only safe fields: messages and stacks of parser errors can contain request data (passwords, passports).
+  void require('../lib/sentry').capture('server', err);
   console.error('Unhandled error', { name: err?.name, type: err?.type, status: err?.status, code: err?.code });
   res.status(500).json({ error: 'Something went wrong on our side. Please try again in a moment.' });
 }

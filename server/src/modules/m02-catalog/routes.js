@@ -4,6 +4,7 @@
 const express = require('express');
 const { z } = require('zod');
 const {
+  isoDateSchema,
   destinationSchema,
   destinationUpdateSchema,
   packageSchema,
@@ -55,6 +56,15 @@ router.post('/packages', admin, body(packageSchema), controller.createPackage);
 router.patch('/packages/:id', admin, validate.id, body(packageUpdateSchema), controller.updatePackage);
 router.post('/packages/:id/archive', admin, validate.id, controller.archivePackage);
 router.post('/packages/:id/restore', admin, validate.id, controller.restorePackage);
+
+const seriesBody = body(z.object({
+  first: isoDateSchema('Enter the first departure date.'), repeat: z.enum(['weekly', 'days', 'monthly']),
+  interval: z.number().int().min(1).max(365).default(1), totalPlaces: z.number().int().min(1).max(500),
+  count: z.number().int().min(1).max(500).optional(), end: isoDateSchema('Enter an end date.').optional(),
+}).refine(v => Boolean(v.count) !== Boolean(v.end) && (!v.end || v.end >= v.first), 'Choose a count or an end date on or after the first date.'));
+router.post('/packages/:id/series/preview', admin, validate.id, seriesBody, controller.previewSeries);
+router.post('/packages/:id/series', admin, validate.id, seriesBody, controller.saveSeries);
+router.post('/packages/:id/duplicate', admin, validate.id, controller.duplicate);
 
 // Departures (FR-CAT-03)
 router.post('/packages/:id/departures', admin, validate.id, body(departureSchema), controller.createDeparture);

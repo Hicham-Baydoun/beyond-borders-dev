@@ -129,6 +129,9 @@ enum EmailStatus {
 // ---------- Users (M1, M7) ----------
 
 model Customer {
+  staffNotes CustomerNote[]
+  staffTags CustomerTagLink[]
+  deletedAt         DateTime?
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
@@ -154,6 +157,7 @@ model Customer {
 }
 
 model StaffUser {
+  customerNotes CustomerNote[]
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
@@ -237,15 +241,20 @@ model Destination {
 }
 
 model Photo {
+  packageId     Int?
+  package       Package? @relation(fields: [packageId], references: [id])
   id            Int         @id @default(autoincrement())
-  destinationId Int
-  destination   Destination @relation(fields: [destinationId], references: [id])
+  destinationId Int?
+  // Restrict, as when the column was required (KAN-121 only made it optional): a destination with photos stays.
+  destination   Destination? @relation(fields: [destinationId], references: [id], onDelete: Restrict)
   filePath      String
 
   @@map("photo")
 }
 
 model Package {
+  ownPhotos        Boolean @default(false)
+  photos           Photo[]
   id               Int           @id @default(autoincrement())
   destinationId    Int
   destination      Destination   @relation(fields: [destinationId], references: [id])
@@ -615,8 +624,9 @@ enum ExpenseCategory {
 model AdminAlert {
   id            Int       @id @default(autoincrement())
   kind          String // WRONG_AMOUNT | PAID_LATE | REFUND_FAILED
-  bookingId     Int
-  reference     String
+  bookingId     Int?
+  reference     String?
+  budgetDay     String? @unique
   branchId      Int? // the booking's branch (null: online), for BRN-02 visibility
   paymentId     Int? // the late payment, or the failed refund
   amount        Decimal?  @db.Decimal(10, 2)
@@ -646,4 +656,39 @@ model BranchExpense {
 
   @@index([branchId, month])
   @@map("branch_expense")
+}
+
+model CustomerNote {
+  id Int @id @default(autoincrement())
+  customerId Int
+  authorId Int
+  text String @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  author StaffUser @relation(fields: [authorId], references: [id], onDelete: NoAction) // as created by its migration
+  @@index([customerId, createdAt])
+  @@map("customer_note")
+}
+
+model CustomerTag {
+  id Int @id @default(autoincrement())
+  name String @unique @db.VarChar(60)
+  customers CustomerTagLink[]
+  @@map("customer_tag")
+}
+
+model CustomerTagLink {
+  customerId Int
+  tagId Int
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tag CustomerTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@id([customerId, tagId])
+  @@index([tagId])
+  @@map("customer_tag_link")
+}
+
+model MailBudget {
+  day String @id
+  reserved Int @default(0)
+  @@map("mail_budget")
 }

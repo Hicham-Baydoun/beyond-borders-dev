@@ -560,11 +560,11 @@ async function updateCustomer(id, changes, staff) {
 
 // FR-CUS-02: "khou" finds Khoury; "+961 70 123 456" and "70123456" both find the same phone.
 // An empty term lists the newest customers.
-async function searchCustomers(term = '') {
+async function searchCustomers(term = '', customerIds) {
   const t = term.trim();
-  if (!t) return (await repo.recentCustomers()).map(customerDto);
+  if (!t) return (await repo.recentCustomers(20, customerIds)).map(customerDto);
   const digits = t.replace(/\D/g, '');
-  return (await repo.searchCustomers({ term: t, digits: digits.length >= 6 ? digits : null })).map(customerDto);
+  return (await repo.searchCustomers({ term: t, customerIds, digits: digits.length >= 6 ? digits : null })).map(customerDto);
 }
 
 // Map(id -> customer) for other modules' lists (booking lists show the customer's name).
@@ -612,6 +612,8 @@ module.exports = {
   findPaymentLinkToken,
   extendPaymentLinkTokens,
   usePaymentLinkTokens,
+  staffNamesByIds: repo.staffNamesByIds,
+  reportRecipients: repo.reportRecipients,
   branchFilter,
   branchFor,
   getOpenBranch,

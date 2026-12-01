@@ -15,6 +15,7 @@ services:
     buildCommand: >-
       npm ci --include=dev &&
       npm run build -w client &&
+      node scripts/upload-sentry-maps.js &&
       cd server && npx prisma generate && npx prisma migrate deploy
     startCommand: npm start -w server
     envVars:
@@ -24,6 +25,8 @@ services:
         value: "20"
       - key: SESSION_SECRET
         generateValue: true
+      # CLIENT_URL (links in emails, Stripe's return pages) is not needed: the site uses Render's own address
+      # (RENDER_EXTERNAL_URL). Add it only for a custom domain, for example https://www.beyondborders.travel.
       - key: DATABASE_URL
         sync: false # Render asks for it on first deploy: paste the team Neon URL
       - key: ENCRYPTION_KEY

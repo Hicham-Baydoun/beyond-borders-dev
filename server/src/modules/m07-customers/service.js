@@ -5,12 +5,23 @@
 const accounts = require('../m01-accounts/service');
 const bookings = require('../m04-booking/service');
 
+const prisma = require('../../lib/prisma');
+
 async function withBookingCounts(customers) {
-  const counts = await bookings.countByCustomer(customers.map((c) => c.id));
-  return customers.map((c) => ({ ...c, bookings: counts.get(c.id) ?? 0 }));
+  const ids = customers.map(c => c.id);
+  const [counts, links] = await Promise.all([
+    bookings.countByCustomer(ids),
+    prisma.customerTagLink.findMany({ where: { customerId: { in: ids } }, include: { tag: true }, orderBy: { tag: { name: 'asc' } } }),
+  ]);
+  const tags = new Map(ids.map(id => [id, []]));
+  for (const link of links) tags.get(link.customerId).push(link.tag);
+  return customers.map(c => ({ ...c, bookings: counts.get(c.id) ?? 0, tags: tags.get(c.id) }));
 }
 
-const search = async (term) => withBookingCounts(await accounts.searchCustomers(term));
+async function search(term, tagId) {
+  const links = tagId && await prisma.customerTagLink.findMany({ where: { tagId }, select: { customerId: true } });
+  return withBookingCounts(await accounts.searchCustomers(term, links?.map(link => link.customerId)));
+}
 
 const create = (data, staff) => accounts.createCustomerByStaff(data, staff);
 

@@ -1,7 +1,8 @@
 // /admin/catalog/packages/:id: one package's details, departures (FR-CAT-03) and prices (FR-CAT-04, BR-01).
 // A price change never touches bookings already made: they keep the price frozen when they were created.
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import SeriesForm from './SeriesForm.jsx';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { EXTRA_UNITS, PROMOTION_TYPES, bookingCancelSchema, extraSchema, departureSchema, departureUpdateSchema, packageUpdateSchema, promotionSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
@@ -227,6 +228,12 @@ function CancelDepartureDialog({ departure, onClose, onDone }) {
 
 export default function PackageEditor() {
   const { id } = useParams();
+  return <PackageEditorForId key={id} id={id} />;
+}
+
+function PackageEditorForId({ id }) {
+  const navigate = useNavigate();
+  const [copying, setCopying] = useState(false);
   const toast = useToast();
   const [state, setState] = useState({ loading: true, error: null, pkg: null });
   const [dialog, setDialog] = useState(null); // { kind: 'departure' | 'promotion', item }
@@ -323,6 +330,15 @@ export default function PackageEditor() {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-4xl">{pkg.title}</h1>
           <StatusBadge status={pkg.status} />
+          <Button size="sm" variant="secondary" disabled={copying} onClick={async () => {
+            setCopying(true);
+            try {
+              const result = await api('/packages/' + pkg.id + '/duplicate', { method: 'POST' });
+              navigate('/admin/catalog/packages/' + result.package.id);
+              toast.success('Archived copy created');
+            } catch (err) { toast.error('Could not duplicate the package', err.message); }
+            finally { setCopying(false); }
+          }}>Duplicate package</Button>
         </div>
         <p className="text-primary-600">
           {pkg.destination.name}, {pkg.destination.country} ·{' '}
@@ -334,6 +350,7 @@ export default function PackageEditor() {
       <section aria-labelledby="departures-title" className="space-y-4">
         <div className="flex items-end justify-between gap-4">
           <h2 id="departures-title" className="text-2xl">Departures</h2>
+          <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'series' })} disabled={archived}>Add series</Button>
           <Button size="sm" onClick={() => setDialog({ kind: 'departure', item: null })} disabled={archived}>Add departure</Button>
         </div>
         <Table columns={departureColumns} rows={pkg.departures} caption="Departures" empty="No departures yet. Add the first date." />
@@ -369,6 +386,11 @@ export default function PackageEditor() {
         </div>
       </section>
 
+      {dialog?.kind === 'series' && <SeriesForm id={pkg.id} onClose={() => setDialog(null)} onSaved={r => {
+        toast.success(r.created + ' departures created', r.skipped.length + ' existing dates skipped.');
+        setDialog(null);
+        load();
+      }} />}
       {dialog?.kind === 'departure' && (
         <DepartureDialog
           pkgId={pkg.id}

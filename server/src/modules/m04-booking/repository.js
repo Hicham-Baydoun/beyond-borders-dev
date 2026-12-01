@@ -209,7 +209,9 @@ const expireWaitlistOffers = (now) => prisma.$queryRaw`
   RETURNING id, "departureId"`;
 
 // ENH-02: an agent's traveler change moved someone to another price category, so the total follows.
-const setTotalPrice = (tx, id, totalPrice) => tx.booking.update({ where: { id }, data: { totalPrice } });
+// promoDiscount: given when the change capped a fixed promo discount at the new trip amount.
+const setTotalPrice = (tx, id, totalPrice, promoDiscount) =>
+  tx.booking.update({ where: { id }, data: { totalPrice, ...(promoDiscount !== undefined && { promoDiscount }) } });
 
 // ENH-06: pay-by-link tracking and the agent's hold extension.
 const updateBooking = (id, data) => prisma.booking.update({ where: { id }, data });

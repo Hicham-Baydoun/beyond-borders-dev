@@ -36,9 +36,10 @@ const updateCustomer = (id, data) => prisma.customer.update({ where: { id }, dat
 const literal = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // Name or email: case-insensitive partial match. digits: the term's digits when there are at least 6 (phone).
-const searchCustomers = ({ term, digits, take = 20 }) =>
+const searchCustomers = ({ term, digits, take = 20, customerIds }) =>
   prisma.customer.findMany({
     where: {
+      ...(customerIds && { id: { in: customerIds } }),
       OR: [
         { fullName: { contains: literal(term), mode: 'insensitive' } },
         { email: { contains: literal(term), mode: 'insensitive' } },
@@ -50,7 +51,7 @@ const searchCustomers = ({ term, digits, take = 20 }) =>
     take,
   });
 
-const recentCustomers = (take = 20) => prisma.customer.findMany({ select: customerFields, orderBy: { createdAt: 'desc' }, take });
+const recentCustomers = (take = 20, customerIds) => prisma.customer.findMany({ where: customerIds ? { id: { in: customerIds } } : {}, select: customerFields, orderBy: { createdAt: 'desc' }, take });
 
 // kind: 'CUSTOMER' | 'STAFF'
 function updateAccount(kind, id, data) {
@@ -236,7 +237,15 @@ async function deactivateBranchIfEmpty(id) {
   });
 }
 
+const staffNamesByIds = ids => prisma.staffUser.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
+
+const reportRecipients = () => prisma.staffUser.findMany({
+  where: { status: 'ACTIVE', role: { in: ['ADMINISTRATOR', 'SUPER_ADMIN'] } },
+  select: { id: true, email: true, role: true, branchId: true },
+});
 module.exports = {
+  staffNamesByIds,
+  reportRecipients,
   useResetToken,
   listStaff,
   createStaff,

@@ -23,6 +23,7 @@ const envSchema = z.object({
   // The mail provider's login. Mailpit (development) needs none; every real provider does.
   SMTP_USER: blankIsUnset(z.string().optional()),
   SMTP_PASS: blankIsUnset(z.string().optional()),
+  MAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(300),
   MAIL_FROM: z.string().default('Beyond Borders <no-reply@bbtravel.test>'),
   // The Gmail relay (docs/operations/email.md): a Google Apps Script web app that sends from the agency's Gmail over
   // HTTPS, for Render's free plan, which blocks the mail ports. Used instead of SMTP when set.
@@ -34,7 +35,10 @@ const envSchema = z.object({
       .optional(),
   ),
   MAIL_RELAY_SECRET: blankIsUnset(z.string().min(16, 'must be at least 16 characters').optional()),
-  CLIENT_URL: z.string().default('http://localhost:5173'),
+  // The site's address, for every link the site sends: account and booking emails, Stripe's return pages.
+  // Unset: Render's own address (RENDER_EXTERNAL_URL, set by Render on every web service), else the Vite dev server.
+  CLIENT_URL: blankIsUnset(z.string().optional()),
+  RENDER_EXTERNAL_URL: blankIsUnset(z.string().optional()),
   // The agency's local time, for rules like 'maintenance only between 00:00 and 06:00' (NFR-AVA-01).
   TIME_ZONE: z.string().default(AGENCY_TIME_ZONE),
   ALLOW_CLOCK_CONTROL: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
@@ -48,6 +52,6 @@ const envSchema = z.object({
   BACKUP_DIR: blankIsUnset(z.string().optional()),
   // Folder holding pg_dump and pg_restore when they are not on PATH (Windows: C:Program FilesPostgreSQLin).
   PG_BIN: blankIsUnset(z.string().optional()),
-});
+}).transform((e) => ({ ...e, CLIENT_URL: e.CLIENT_URL ?? e.RENDER_EXTERNAL_URL ?? 'http://localhost:5173' }));
 
 module.exports = { envSchema };

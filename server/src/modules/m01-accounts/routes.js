@@ -5,6 +5,7 @@ const { rateLimit } = require('express-rate-limit');
 const env = require('../../config/env');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
+const challenge = require('./turnstile');
 const schemas = require('./schemas');
 const controller = require('./controller');
 
@@ -21,15 +22,15 @@ const authLimiter = rateLimit({
     res.status(429).json({ error: 'Too many attempts from your network. Wait 15 minutes, then try again.' }),
 });
 
-router.post('/auth/register', publicRoute, authLimiter, validate({ body: schemas.register }), controller.register);
+router.post('/auth/register', publicRoute, authLimiter, challenge, validate({ body: schemas.register }), controller.register);
 router.post('/auth/confirm', publicRoute, validate({ body: schemas.token }), controller.confirm);
-router.post('/auth/confirm/resend', publicRoute, authLimiter, validate({ body: schemas.resend }), controller.resend);
+router.post('/auth/confirm/resend', publicRoute, authLimiter, challenge, validate({ body: schemas.resend }), controller.resend);
 router.post('/auth/login', publicRoute, authLimiter, validate({ body: schemas.login }), controller.login);
 router.post('/auth/logout', publicRoute, controller.logout);
 router.get('/auth/me', requireRole(Roles.CUSTOMER, Roles.AGENT, Roles.ADMINISTRATOR, Roles.SUPER_ADMIN), controller.me);
 
 // FR-ACC-05 forgotten password (also completes staff invitations)
-router.post('/auth/password/forgot', publicRoute, authLimiter, validate({ body: schemas.resend }), controller.forgotPassword);
+router.post('/auth/password/forgot', publicRoute, authLimiter, challenge, validate({ body: schemas.resend }), controller.forgotPassword);
 router.post('/auth/password/reset', publicRoute, authLimiter, validate({ body: schemas.resetPassword }), controller.resetPassword);
 
 // FR-ACC-06 staff accounts. Administrators and super admins; the service limits a branch administrator
@@ -51,5 +52,22 @@ router.post('/branches', superAdmin, validate({ body: schemas.branchCreate }), c
 router.patch('/branches/:id', superAdmin, idParam, validate({ body: schemas.branchUpdate }), controller.updateBranch);
 router.post('/branches/:id/deactivate', superAdmin, idParam, controller.deactivateBranch);
 router.post('/branches/:id/reactivate', superAdmin, idParam, controller.reactivateBranch);
+
+const privacy = require('./privacy');
+const { z } = require('zod');
+const { handle, sessionCall } = require('../../lib/http');
+const customer = requireRole(Roles.CUSTOMER);
+router.get('/profile/export', customer, validate({ query: z.object({ format: z.enum(['json', 'pdf']).default('json') }) }), handle(async (req, res) => {
+  const data = await privacy.exportData(req.user.id);
+  const format = req.query.format;
+  res.set('Cache-Control', 'private, no-store').attachment('beyond-borders-data.' + format);
+  if (format === 'pdf') return res.type('application/pdf').send(privacy.toPdf(data));
+  res.json(data);
+}));
+router.delete('/profile', customer, authLimiter, validate({ body: z.object({ password: z.string().min(1).max(128) }) }), handle(async (req, res) => {
+  await privacy.remove(req.user.id, req.body.password);
+  await sessionCall(cb => req.session.destroy(cb));
+  res.clearCookie('bbtms.sid').sendStatus(204);
+}));
 
 module.exports = router;

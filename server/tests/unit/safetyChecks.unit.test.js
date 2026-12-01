@@ -19,6 +19,11 @@ const goodProd = () => ({
   ALLOW_CLOCK_CONTROL: 'false',
   STRIPE_SECRET_KEY: 'sk_live_abc',
   STRIPE_WEBHOOK_SECRET: 'whsec_abc',
+  // KAN-125 error tracking and KAN-123 bot protection. Made at run time: fixed sample keys look like leaked secrets
+  // to the secret scanner (gitleaks).
+  SENTRY_DSN: `https://${randomHex().slice(0, 32)}@o1.ingest.sentry.io/1`,
+  TURNSTILE_SECRET_KEY: randomSecret(),
+  VITE_TURNSTILE_SITE_KEY: randomSecret(),
 });
 
 const failed = (vars) => runSafetyChecks(vars).filter((r) => !r.ok).map((r) => `${r.level}:${r.id}`);
@@ -119,6 +124,14 @@ test('production: the Gmail relay counts as an email account, and its sender add
   delete vars.SMTP_USER;
   delete vars.SMTP_PASS;
   expect(failed(vars)).toEqual([]);
+});
+
+test("production without CLIENT_URL uses Render's own address for links; with neither it is an error", () => {
+  const vars = goodProd();
+  delete vars.CLIENT_URL;
+  expect(failed({ ...vars, RENDER_EXTERNAL_URL: 'https://beyond-borders.onrender.com' })).toEqual([]);
+  expect(failed(vars)).toEqual(['error:client-https']); // the development address would be emailed
+  expect(failed({ ...goodProd(), RENDER_EXTERNAL_URL: 'http://ignored.example' })).toEqual([]); // CLIENT_URL wins
 });
 
 test('an unknown time zone is an error', () => {

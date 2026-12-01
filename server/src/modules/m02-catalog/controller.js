@@ -4,7 +4,11 @@ const service = require('./service');
 
 const id = (req) => req.params.id;
 
+const { departureSeries, duplicatePackage } = require('./series');
 module.exports = {
+  previewSeries: handle(async (req, res) => res.json(await departureSeries(id(req), req.body, actor(req), false))),
+  saveSeries: handle(async (req, res) => res.json(await departureSeries(id(req), req.body, actor(req), true))),
+  duplicate: handle(async (req, res) => res.status(201).json({ package: await duplicatePackage(id(req), actor(req)) })),
   // ---------- Destinations ----------
   publicDestinations: handle(async (_req, res) => {
     res.json({ destinations: await service.listDestinations() });

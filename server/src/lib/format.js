@@ -21,4 +21,15 @@ const formatShortDate = (d) => new Date(d).toLocaleDateString('en-US', { month: 
 // For every value from the database that goes into HTML (emails).
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-module.exports = { formatUsd, formatLongDate, formatShortDate, escapeHtml };
+// One CSV cell (RFC 4180): a value with a comma, quote or line break is quoted, quotes doubled. Text that starts like
+// a formula (=, +, -, @, tab, CR) gets a leading ' so a spreadsheet shows it instead of running it (CSV injection,
+// CWE-1236): names are typed by customers. Plain numbers such as -30.00 stay numbers.
+const FORMULA_START = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+function csvCell(value) {
+  let s = String(value ?? '');
+  if (FORMULA_START.test(s) && !PLAIN_NUMBER.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+module.exports = { formatUsd, formatLongDate, formatShortDate, escapeHtml, csvCell };

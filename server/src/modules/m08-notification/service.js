@@ -11,7 +11,7 @@
 const clock = require('../../lib/clock');
 const mailer = require('../../lib/mailer');
 const storage = require('../../adapters/storage');
-const { agencyToday, addDays } = require('../../lib/agencyTime');
+const { agencyToday, agencyDayStart, addDays } = require('../../lib/agencyTime');
 const { Events, on } = require('../../lib/eventBus');
 const { conflict, notFound } = require('../../lib/errors');
 const templates = require('./templates');
@@ -48,6 +48,16 @@ const wipe = (row) => (row.linkExpiresAt ? { bodyHtml: WIPED, bodyText: null } :
 async function trySend(row) {
   const now = clock.now();
   if (!(await repo.claim(row.id, now, new Date(now.getTime() + RETRY_MINUTES * MINUTE)))) return repo.findById(row.id);
+  if (row.linkExpiresAt && row.linkExpiresAt <= now) {
+    return repo.update(row.id, { status: 'FAILED', lastError: MSG.oneTimeLink, ...wipe(row) });
+  }
+  const day = agencyToday();
+  const limit = require('../../config/env').MAIL_DAILY_LIMIT;
+  const reserved = await repo.reserve(day, limit);
+  if (reserved === null) {
+    const tomorrow = agencyDayStart(addDays(day, 1));
+    return repo.update(row.id, { nextTryAt: row.linkExpiresAt && row.linkExpiresAt < tomorrow ? row.linkExpiresAt : tomorrow });
+  }
   let ok;
   try {
     const attachments = (row.attachments ?? []).map((a) => ({ filename: a.filename, path: storage.resolve(a.path) }));
@@ -57,6 +67,13 @@ async function trySend(row) {
     ok = false;
   }
   const attempts = row.attempts + 1;
+  if (!ok) await repo.release(day);
+  if (ok && reserved >= Math.ceil(limit * 0.8)) {
+    // The email is already sent: a failed alert must never put it back in the queue (it would be sent twice).
+    await require('../m11-admin/alerts')
+      .mailBudgetAlert(day, reserved, limit)
+      .catch((err) => console.error('Mail budget alert could not be saved', { code: err?.code }));
+  }
   if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
   const gaveUp = now >= row.retryUntil;
   return repo.update(row.id, { attempts, lastError: MSG.smtp, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });

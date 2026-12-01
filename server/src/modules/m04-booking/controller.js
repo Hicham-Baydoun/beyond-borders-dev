@@ -3,14 +3,11 @@ const { handle, actor } = require('../../lib/http');
 const service = require('./service');
 const waitlist = require('./waitlist');
 
-const { formatUsd: money } = require('../../lib/format');
+const { formatUsd: money, csvCell } = require('../../lib/format');
 const { PRICE_CATEGORY_LABEL } = require('@bb/shared');
 
 // ENH-03: one CSV row per traveler, in room order, with a UTF-8 byte order mark so Excel reads Arabic names.
-const csvCell = (v) => {
-  const t = String(v ?? '');
-  return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
-};
+// csvCell neutralises names typed like a formula (=, +, -, @).
 function roomingCsv(list) {
   const lines = [['Booking', 'Customer', 'Room', 'Room type', 'Traveler', 'Date of birth', 'Age group'].join(',')];
   for (const r of list.rooms) {
