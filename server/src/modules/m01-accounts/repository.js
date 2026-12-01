@@ -97,6 +97,10 @@ async function useConfirmToken(tokenId, customerId, now) {
   });
 }
 
+// Logging in while email confirmation is off (REQUIRE_EMAIL_CONFIRMATION=false). Never touches a deactivated account.
+const activateUnconfirmedCustomer = (id) =>
+  prisma.customer.updateMany({ where: { id, status: 'UNCONFIRMED' }, data: { status: 'ACTIVE' } });
+
 // FR-ACC-05: uses the token, saves the new password and ends every session, in one transaction.
 // Other unused reset links of the same account are spent too, so only the newest email can ever work.
 // Returns 'ok', 'used' or 'deactivated' (nothing is changed unless 'ok').
@@ -261,4 +265,5 @@ module.exports = {
   createToken,
   findToken,
   useConfirmToken,
+  activateUnconfirmedCustomer,
 };

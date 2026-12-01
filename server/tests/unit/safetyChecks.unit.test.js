@@ -73,8 +73,14 @@ test('production: clock control, placeholder secrets, plain HTTP and an unencryp
 
 test('production: a local database, localhost mail and no Stripe are warnings', () => {
   expect(failed({ ...goodProd(), DATABASE_URL: 'postgresql://app:pw@localhost:5432/bbtms' })).toEqual(['warning:database-remote']);
-  expect(failed({ ...goodProd(), SMTP_HOST: 'localhost' })).toEqual(['warning:smtp']);
+  expect(failed({ ...goodProd(), SMTP_HOST: 'localhost', REQUIRE_EMAIL_CONFIRMATION: 'false' })).toEqual(['warning:smtp', 'warning:confirmation-on']);
   expect(failed({ ...goodProd(), STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' })).toEqual(['warning:stripe-on']);
+});
+
+test('production: email confirmation without a mail provider is an error (nobody could log in); turned off, a warning', () => {
+  expect(failed({ ...goodProd(), SMTP_HOST: 'localhost' })).toEqual(['warning:smtp', 'error:confirmation-email']);
+  expect(failed({ ...goodProd(), REQUIRE_EMAIL_CONFIRMATION: 'false' })).toEqual(['warning:confirmation-on']);
+  expect(failed({ ...goodProd(), REQUIRE_EMAIL_CONFIRMATION: 'no' })).toEqual(['error:env-valid']);
 });
 
 test('mail login: a user without a password (or the reverse) is an error, in any environment', () => {

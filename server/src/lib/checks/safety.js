@@ -102,6 +102,20 @@ function runSafetyChecks(vars = process.env) {
     add('database-remote', 'warning', !LOCAL_HOST.test(env.DATABASE_URL), 'Production uses the hosted database', 'DATABASE_URL points to a local database in production.');
     add('smtp', 'warning', env.SMTP_HOST !== 'localhost', 'Emails go to a real mail server', 'SMTP_HOST is localhost: confirmation and password emails will not reach anyone. See docs/operations/email.md.');
     add(
+      'confirmation-email',
+      'error',
+      !env.REQUIRE_EMAIL_CONFIRMATION || env.SMTP_HOST !== 'localhost',
+      'New customers can get their confirmation email',
+      'New customers can never log in: they must confirm their email, but SMTP_HOST is localhost. Set up a mail provider (docs/operations/email.md), or set REQUIRE_EMAIL_CONFIRMATION=false until then.',
+    );
+    add(
+      'confirmation-on',
+      'warning',
+      env.REQUIRE_EMAIL_CONFIRMATION,
+      'New customers confirm their email address',
+      'REQUIRE_EMAIL_CONFIRMATION=false: anyone can sign up with an email address that is not theirs. Set it back to true once emails arrive.',
+    );
+    add(
       'mail-from',
       'warning',
       !/@[^\s>]+\.test\b/i.test(env.MAIL_FROM),

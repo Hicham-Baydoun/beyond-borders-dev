@@ -173,6 +173,64 @@ describe('FR-ACC-02 email confirmation', () => {
   });
 });
 
+// The live site before it has a mail provider (docs/operations/email.md): REQUIRE_EMAIL_CONFIRMATION=false.
+describe('FR-ACC-02 switched off (REQUIRE_EMAIL_CONFIRMATION=false)', () => {
+  const env = require('../../../config/env');
+  beforeEach(() => {
+    env.REQUIRE_EMAIL_CONFIRMATION = false;
+  });
+  afterEach(() => {
+    env.REQUIRE_EMAIL_CONFIRMATION = true;
+  });
+
+  test('sign-up creates an active account, sends no email, and the customer can log in at once', async () => {
+    const body = valid();
+    const before = mailer.sent.length;
+    const res = await request(app).post('/api/v1/auth/register').send(body).expect(201);
+    expect(res.body.customer.status).toBe('ACTIVE');
+    expect(res.body.message).toMatch(/ready/);
+    expect(mailer.sent.length).toBe(before);
+    expect(await prisma.authToken.count({ where: { customer: { email: body.email } } })).toBe(0);
+
+    const agent = request.agent(app);
+    await agent.post('/api/v1/auth/login').send({ email: body.email, password: PW }).expect(200);
+    expect((await agent.get('/api/v1/auth/me').expect(200)).body.user.email).toBe(body.email);
+  });
+
+  test('an account still waiting for its link logs in with its password and becomes active', async () => {
+    env.REQUIRE_EMAIL_CONFIRMATION = true;
+    const body = valid();
+    await request(app).post('/api/v1/auth/register').send(body).expect(201);
+    env.REQUIRE_EMAIL_CONFIRMATION = false;
+
+    const wrong = await request(app).post('/api/v1/auth/login').send({ email: body.email, password: 'Wrong2027' });
+    expect(wrong.status).toBe(401);
+    expect((await prisma.customer.findUnique({ where: { email: body.email } })).status).toBe('UNCONFIRMED');
+
+    const agent = request.agent(app);
+    await agent.post('/api/v1/auth/login').send({ email: body.email, password: PW }).expect(200);
+    expect((await prisma.customer.findUnique({ where: { email: body.email } })).status).toBe('ACTIVE');
+    await agent.get('/api/v1/auth/me').expect(200);
+  });
+
+  test('a deactivated account stays refused', async () => {
+    const customer = await activeCustomer({ status: 'DEACTIVATED' });
+    const res = await request(app).post('/api/v1/auth/login').send({ email: customer.email, password: PW });
+    expect(res.status).toBe(403);
+    expect(res.body.details.code).toBe('DEACTIVATED');
+  });
+
+  test('"send a new link" sends nothing', async () => {
+    env.REQUIRE_EMAIL_CONFIRMATION = true;
+    const body = valid();
+    await request(app).post('/api/v1/auth/register').send(body).expect(201);
+    env.REQUIRE_EMAIL_CONFIRMATION = false;
+    const before = mailer.sent.length;
+    await request(app).post('/api/v1/auth/confirm/resend').send({ email: body.email }).expect(200);
+    expect(mailer.sent.length).toBe(before);
+  });
+});
+
 describe('FR-ACC-03 login, logout and lockout', () => {
   test('TC-ACC-03-01 customer, agent and admin log in with their role; /auth/me and logout work', async () => {
     const customer = await activeCustomer();
