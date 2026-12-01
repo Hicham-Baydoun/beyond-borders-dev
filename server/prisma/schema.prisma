@@ -194,15 +194,19 @@ model Destination {
 }
 
 model Photo {
+  packageId     Int?
+  package       Package? @relation(fields: [packageId], references: [id])
   id            Int         @id @default(autoincrement())
-  destinationId Int
-  destination   Destination @relation(fields: [destinationId], references: [id])
+  destinationId Int?
+  destination   Destination? @relation(fields: [destinationId], references: [id])
   filePath      String
 
   @@map("photo")
 }
 
 model Package {
+  ownPhotos        Boolean @default(false)
+  photos           Photo[]
   id               Int           @id @default(autoincrement())
   destinationId    Int
   destination      Destination   @relation(fields: [destinationId], references: [id])

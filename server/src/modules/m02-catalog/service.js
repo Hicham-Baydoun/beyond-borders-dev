@@ -50,7 +50,7 @@ const packageDto = (p) => ({
   includedServices: p.includedServices,
   status: p.status,
   destination: { id: p.destination.id, name: p.destination.name, country: p.destination.country, status: p.destination.status },
-  photos: (p.destination.photos ?? []).map(photoDto),
+  photos: ((p.ownPhotos ? p.photos : p.destination.photos) ?? []).map(photoDto),
   ...(p._count && { departureCount: p._count.departures }),
 });
 const departureDto = (d, placesLeft) => ({

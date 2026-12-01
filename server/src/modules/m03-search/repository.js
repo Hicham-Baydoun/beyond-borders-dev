@@ -13,7 +13,7 @@ function candidates({ today, term, from, to }) {
     SELECT d.id AS "departureId", d."departureDate", d."returnDate",
            p.id AS "packageId", p.title, p."durationDays",
            dest.name AS destination, dest.country,
-           (SELECT MIN(ph.id) FROM photo ph WHERE ph."destinationId" = dest.id) AS "photoId"
+           (SELECT MIN(ph.id) FROM photo ph WHERE (p."ownPhotos" AND ph."packageId" = p.id) OR (NOT p."ownPhotos" AND ph."destinationId" = dest.id)) AS "photoId"
     FROM departure d
     JOIN package p ON p.id = d."packageId"
     JOIN destination dest ON dest.id = p."destinationId"

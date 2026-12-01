@@ -26,6 +26,7 @@ const deletePhoto = (id) => prisma.photo.delete({ where: { id } });
 // ---------- Packages (FR-CAT-02) ----------
 
 const packageInclude = {
+  photos: { select: photoFields, orderBy: { id: 'asc' } },
   destination: { select: { id: true, name: true, country: true, status: true, photos: { select: photoFields, orderBy: { id: 'asc' } } } },
 };
 const listPackages = (where = {}) =>
