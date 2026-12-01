@@ -179,13 +179,16 @@ async function login({ email, password }, meta = {}) {
       throw locked(MSG.locked);
     }
   }
-  if (account.status === 'UNCONFIRMED') {
-    if (env.REQUIRE_EMAIL_CONFIRMATION) throw forbidden(MSG.unconfirmed, { code: 'UNCONFIRMED' });
+  let { status } = account;
+  if (status === 'UNCONFIRMED' && !env.REQUIRE_EMAIL_CONFIRMATION) {
     // Registered while confirmation was required; it no longer is, and the password was just checked.
-    // Only customers are ever unconfirmed (staff accounts start active).
-    await repo.activateUnconfirmedCustomer(account.id);
+    // Only customers are ever unconfirmed (staff accounts start active). No row changed: the account changed
+    // meanwhile (deactivated, or activated by another login), so go by its status now.
+    const { count } = await repo.activateUnconfirmedCustomer(account.id);
+    status = count === 1 ? 'ACTIVE' : ((await repo.findCustomerById(account.id))?.status ?? 'DEACTIVATED');
   }
-  if (account.status === 'DEACTIVATED') throw forbidden(MSG.deactivated, { code: 'DEACTIVATED' });
+  if (status === 'UNCONFIRMED') throw forbidden(MSG.unconfirmed, { code: 'UNCONFIRMED' });
+  if (status === 'DEACTIVATED') throw forbidden(MSG.deactivated, { code: 'DEACTIVATED' });
 
   const user = sessionUser(kind, account);
   emit(Events.LOGIN_SUCCEEDED, { kind, id: account.id, name: account.fullName, ...meta });
