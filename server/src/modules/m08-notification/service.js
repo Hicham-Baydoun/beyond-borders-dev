@@ -20,6 +20,7 @@ const repo = require('./repository');
 // Loaded on first use: these modules load this one through the module registry.
 const bookings = () => require('../m04-booking/service');
 const documents = () => require('../m06-documents/service');
+const reviews = () => require('../m09-reviews/service');
 
 const RETRY_MINUTES = 10;
 const RETRY_HOURS = 24;
@@ -138,6 +139,13 @@ const handlers = {
 
   [Events.REFUND_COMPLETED]: ({ bookingId, paymentId }) =>
     toCustomer(bookingId, `refund:${paymentId}`, (b) => templates.refunded(b, b.payments.find((p) => p.id === paymentId) ?? { amount: 0 })),
+
+  // ENH-10 (KAN-115): once per review; an edited reply sends nothing (dedupe key and a separate event).
+  [Events.REVIEW_REPLIED]: async ({ bookingId, reviewId }) => {
+    const review = await reviews().replyOf(reviewId);
+    if (!review?.reply) return null;
+    return toCustomer(bookingId, `review-reply:${reviewId}`, (b) => templates.reviewReplied(b, review));
+  },
 
   // FR-NOT-03: only after a successful upload (M6 emits nothing for a refused file).
   [Events.DOCUMENT_ATTACHED]: ({ bookingId, documentId, docType }) =>

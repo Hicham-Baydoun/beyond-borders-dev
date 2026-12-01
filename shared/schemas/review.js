@@ -20,4 +20,13 @@ const reviewCreate = z.object({
 const reviewVisibility = z.object({ hidden: z.boolean({ required_error: 'Say whether the review is hidden.', invalid_type_error: 'Say whether the review is hidden.' }) });
 const reviewListQuery = z.object({ hidden: z.enum(['true', 'false']).optional() });
 
-module.exports = { reviewCreateSchema: reviewCreate, reviewVisibilitySchema: reviewVisibility, reviewListQuerySchema: reviewListQuery, REVIEW_MAX };
+// ENH-10 (KAN-115): the agency's public reply under a review.
+const reviewReply = z.object({
+  reply: z
+    .string({ required_error: 'Write the reply.' })
+    .trim()
+    .min(1, 'Write the reply.')
+    .max(REVIEW_MAX, `The reply can have at most ${REVIEW_MAX.toLocaleString('en-US')} characters.`),
+});
+
+module.exports = { reviewReplySchema: reviewReply, reviewCreateSchema: reviewCreate, reviewVisibilitySchema: reviewVisibility, reviewListQuerySchema: reviewListQuery, REVIEW_MAX };

@@ -23,7 +23,25 @@ function layout(b, subject, lines, { link = true } = {}) {
   return { subject, html, text };
 }
 
+// ENH-10: the review page of the trip, where the reply is shown.
+const tripUrl = (b) => `${env.CLIENT_URL}/packages/${b.departure.package.id}`;
+
 module.exports = {
+  // ENH-10 (KAN-115): the agency answered the customer's review.
+  reviewReplied: (b, { reply }) => {
+    const subject = `Beyond Borders replied to your review of ${b.departure.package.title}`;
+    const lines = [`Thank you for reviewing ${b.departure.package.title}. We replied to your review:`, reply];
+    const html = [
+      `<p>Hello ${esc(b.customer.fullName)},</p>`,
+      `<p>${esc(lines[0])}</p>`,
+      `<blockquote style="border-left:3px solid #ccc;margin:0;padding-left:12px">${esc(reply).replace(/\n/g, '<br>')}</blockquote>`,
+      `<p><a href="${tripUrl(b)}">See it on the trip page</a></p>`,
+      `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+    ].join('');
+    const text = [`Hello ${b.customer.fullName},`, ...lines, `See it on the trip page: ${tripUrl(b)}`, `${agency.name}, ${agency.phone}, ${agency.email}`].join('\n\n');
+    return { subject, html, text };
+  },
+
   // FR-NOT-01
   confirmed: (b, { attached }) =>
     layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [

@@ -16,6 +16,10 @@ module.exports = {
     const review = await service.setHidden(Number(req.params.id), req.body.hidden, req.user);
     res.json({ review, message: review.hidden ? 'The review is hidden.' : 'The review is visible again.' });
   }),
+  reply: handle(async (req, res) => {
+    const { first, ...review } = await service.reply(Number(req.params.id), req.body.reply, req.user);
+    res.json({ review, message: first ? 'Reply published. The customer is told by email.' : 'Reply updated.' });
+  }),
   forPackage: handle(async (req, res) => {
     const id = Number(req.params.id);
     const [reviews, summary] = await Promise.all([service.listForPackage(id), service.summaryFor(id)]);

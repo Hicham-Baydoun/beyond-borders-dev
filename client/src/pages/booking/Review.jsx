@@ -9,6 +9,17 @@ import { Button, Spinner, Textarea, useToast } from '../../components/ui';
 
 const LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
 
+// ENH-10 (KAN-115): the agency's reply, under the review it answers.
+export function AgencyReply({ reply }) {
+  if (!reply) return null;
+  return (
+    <div className="mt-3 border-l-2 border-accent-600/60 pl-4">
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-700">Reply from Beyond Borders</p>
+      <p className="mt-1 whitespace-pre-line text-sm text-primary-700">{reply}</p>
+    </div>
+  );
+}
+
 export function Stars({ rating, size = 'text-lg' }) {
   return (
     <span className={`${size} tracking-wider text-accent-700`} role="img" aria-label={`${rating} out of 5 stars`}>
@@ -85,6 +96,7 @@ export function ReviewSection({ reference }) {
         <div className="border border-primary-900/10 bg-surface p-5">
           <Stars rating={state.review.rating} />
           {state.review.comment && <p className="mt-2 whitespace-pre-line text-primary-700">{state.review.comment}</p>}
+          <AgencyReply reply={state.review.reply} />
         </div>
       ) : (
         <ReviewForm reference={reference} onDone={(review) => setState({ loading: false, review, canReview: false })} />
@@ -120,6 +132,7 @@ export function PackageReviews({ packageId }) {
                 <span className="text-sm text-primary-600">{reviewDate.format(new Date(r.createdAt))}</span>
               </div>
               {r.comment && <p className="mt-2 whitespace-pre-line text-primary-700">{r.comment}</p>}
+              <AgencyReply reply={r.reply} />
             </li>
           ))}
         </ul>

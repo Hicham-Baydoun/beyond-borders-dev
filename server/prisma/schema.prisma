@@ -166,6 +166,7 @@ model StaffUser {
   documents          TravelDocument[]
   tokens             AuthToken[]
   expensesEntered    BranchExpense[]
+  reviewReplies      Review[]
 
   @@index([branchId])
   @@map("staff_user")
@@ -469,6 +470,11 @@ model Review {
   comment   String?  @db.VarChar(1000)
   hidden    Boolean  @default(false)
   createdAt DateTime @default(now())
+  // ENH-10 (KAN-115): the agency's public reply, shown under the review as "Reply from Beyond Borders".
+  reply            String?    @db.VarChar(1000)
+  repliedAt        DateTime?
+  repliedByStaffId Int?
+  repliedByStaff   StaffUser? @relation(fields: [repliedByStaffId], references: [id])
 
   @@map("review")
 }
