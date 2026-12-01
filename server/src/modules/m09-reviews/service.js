@@ -16,6 +16,7 @@ const MSG = {
 
 // "Rana K." (TC-REV-01-01): never the full name of a customer on a public page.
 const publicName = (fullName) => {
+  if (fullName === 'Deleted customer') return 'Former customer';
   const [first, ...rest] = String(fullName ?? '').trim().split(/\s+/);
   const last = rest.at(-1);
   return last ? `${first} ${last[0].toUpperCase()}.` : first || 'Traveler';

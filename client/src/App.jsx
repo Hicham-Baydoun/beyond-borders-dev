@@ -8,6 +8,7 @@ import { ADMIN_ROLES, STAFF_ROLES, staffPages } from './config/menus.js';
 import ComingSoon from './pages/ComingSoon.jsx';
 import Credits from './pages/Credits.jsx';
 import DevUi from './pages/DevUi.jsx';
+import Profile from './pages/auth/Profile.jsx';
 import Home from './pages/Home.jsx';
 import NotFound from './pages/NotFound.jsx';
 import Confirm from './pages/auth/Confirm.jsx';
@@ -93,7 +94,7 @@ export default function App() {
           <Route path="bookings/:ref" element={<BookingSummary />} />
           <Route path="payment/success" element={<PaymentResult outcome="success" />} />
           <Route path="payment/cancelled" element={<PaymentResult outcome="cancelled" />} />
-          <Route path="profile" element={Soon('Profile', 'M1 Accounts (KAN-6)')} />
+          <Route path="profile" element={<Profile />} />
         </Route>
 
         {/* Component gallery for reviewers, development builds only */}

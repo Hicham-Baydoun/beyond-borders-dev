@@ -92,6 +92,7 @@ enum EmailStatus {
 // ---------- Users (M1, M7) ----------
 
 model Customer {
+  deletedAt         DateTime?
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
