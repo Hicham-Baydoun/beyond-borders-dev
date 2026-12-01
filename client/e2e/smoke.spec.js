@@ -26,6 +26,7 @@ const STAFF_PAGES = [
   { path: '/agent/bookings', heading: 'Bookings' },
   { path: '/agent/bookings/new', heading: 'New booking' },
   { path: '/agent/payments', heading: 'Refunds' },
+  { path: '/admin/audit', heading: 'Audit log' },
 ];
 
 // The page must not be wider than the window (staff tables scroll inside their own box instead).

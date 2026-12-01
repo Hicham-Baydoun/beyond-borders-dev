@@ -10,3 +10,11 @@
 agency time (`TIME_ZONE`, default Asia/Beirut) on the same night; actual times are recorded afterwards.
 
 See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
+
+## Audit log (KAN-65, KAN-66)
+
+- `audit.js` listens to every event on the bus and writes one entry: actor (staff, customer, visitor or System),
+  action (the event name), record (booking reference, staff, customer...) and details. Modules only emit events.
+- `GET /admin/audit` (administrators): filters actor, action prefix, entity, entityId, from/to (agency days), page
+  of 50. Every write route answers 405, and the database refuses UPDATE, DELETE and TRUNCATE on audit_log_entry
+  (trigger in migration 20261130150000).

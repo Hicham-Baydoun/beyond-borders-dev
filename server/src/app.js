@@ -91,6 +91,9 @@ function createApp() {
 
   for (const mod of modules) {
     if (mod.router) api.use(mod.router);
+    // Event listeners (audit log, emails, documents). Each module subscribes once, however many apps are built
+    // (tests build one per file), so the API and the tests react to events the same way.
+    if (typeof mod.listen === 'function') mod.listen();
   }
 
   app.use('/api/v1', api);
