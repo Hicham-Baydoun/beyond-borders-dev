@@ -171,6 +171,10 @@ function CancelDepartureDialog({ departure, onClose, onDone }) {
 
 export default function PackageEditor() {
   const { id } = useParams();
+  return <PackageEditorForId key={id} id={id} />;
+}
+
+function PackageEditorForId({ id }) {
   const navigate = useNavigate();
   const [copying, setCopying] = useState(false);
   const toast = useToast();

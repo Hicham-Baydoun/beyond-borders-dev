@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
-import { Button, Modal } from '../../components/ui';
+import { Button, Input, Modal, Select } from '../../components/ui';
 
 export default function SeriesForm({ id, onClose, onSaved }) {
   const [repeat, setRepeat] = useState('weekly');
@@ -26,17 +26,17 @@ export default function SeriesForm({ id, onClose, onSaved }) {
     <Modal open title="Add departure series" onClose={onClose} dismissible={!busy}>
       <form className="space-y-4" onSubmit={submit} onChange={() => setPreview(null)}>
         <fieldset disabled={busy} className="grid gap-3">
-          <label>First departure <input required name="first" type="date" /></label>
-          <label>Repeat <select value={repeat} onChange={e => setRepeat(e.target.value)}>
-            <option value="weekly">Weekly</option><option value="days">Every N days</option><option value="monthly">Monthly</option>
-          </select></label>
-          {repeat === 'days' && <label>Days between departures <input required name="interval" type="number" defaultValue="2" min="1" max="365" /></label>}
-          <label>End series by <select value={limit} onChange={e => setLimit(e.target.value)}>
-            <option value="count">Number of departures</option><option value="end">Last departure date</option>
-          </select></label>
-          {limit === 'count' ? <label>Departure count <input required name="count" type="number" min="1" max="500" defaultValue="4" /></label>
-            : <label>End date <input required name="end" type="date" /></label>}
-          <label>Places per departure <input required name="totalPlaces" type="number" min="1" max="500" defaultValue="20" /></label>
+          <Input label="First departure" required name="first" type="date" />
+          <Select label="Repeat" value={repeat} onChange={e => setRepeat(e.target.value)} options={[
+            { value: 'weekly', label: 'Weekly' }, { value: 'days', label: 'Every N days' }, { value: 'monthly', label: 'Monthly' },
+          ]} />
+          {repeat === 'days' && <Input label="Days between departures" required name="interval" type="number" defaultValue="2" min="1" max="365" />}
+          <Select label="End series by" value={limit} onChange={e => setLimit(e.target.value)} options={[
+            { value: 'count', label: 'Number of departures' }, { value: 'end', label: 'Last departure date' },
+          ]} />
+          {limit === 'count' ? <Input label="Departure count" required name="count" type="number" min="1" max="500" defaultValue="4" />
+            : <Input label="End date" required name="end" type="date" />}
+          <Input label="Places per departure" required name="totalPlaces" type="number" min="1" max="500" defaultValue="20" />
         </fieldset>
         {error && <p role="alert">{error}</p>}
         {preview && <ul className="max-h-48 overflow-y-auto" aria-label="Departure preview">{preview.dates.map(d =>

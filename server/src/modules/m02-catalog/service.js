@@ -336,6 +336,7 @@ async function getDepartures(ids) {
 const markDeparted = (today = agencyToday()) => repo.markDeparted(today);
 
 module.exports = {
+  searchCandidates: repo.candidates,
   getDepartureCosts,
   departureCancelPreview,
   cancelDeparture,
