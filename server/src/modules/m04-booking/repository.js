@@ -169,7 +169,9 @@ const promoStats = (ids, now) => prisma.$queryRaw`
   GROUP BY 1`;
 
 // ENH-02: an agent's traveler change moved someone to another price category, so the total follows.
-const setTotalPrice = (tx, id, totalPrice) => tx.booking.update({ where: { id }, data: { totalPrice } });
+// promoDiscount: given when the change capped a fixed promo discount at the new trip amount.
+const setTotalPrice = (tx, id, totalPrice, promoDiscount) =>
+  tx.booking.update({ where: { id }, data: { totalPrice, ...(promoDiscount !== undefined && { promoDiscount }) } });
 
 const setCheckoutSession = (id, checkoutSessionId) => prisma.booking.update({ where: { id }, data: { checkoutSessionId } });
 

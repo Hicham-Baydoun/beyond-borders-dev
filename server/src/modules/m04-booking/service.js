@@ -12,7 +12,7 @@ const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, conflict, forbidden, notFound } = require('../../lib/errors');
 const accounts = require('../m01-accounts/service');
 const { travelerPrices, priceLines, linesTotal, percentOf, day } = require('../m02-catalog/pricing');
-const { PRICE_CATEGORY_LABEL, ROOM_TYPE_LABEL, defaultRooms, priceCategory, roomProblem } = require('@bb/shared');
+const { BEDS, PRICE_CATEGORY_LABEL, ROOM_TYPE_LABEL, defaultRooms, isInfant, priceCategory, roomProblem } = require('@bb/shared');
 const { assertTransition } = require('./stateMachine');
 const { generateReference } = require('./reference');
 const { calculateRefund, daysBetween } = require('./refund');
@@ -532,6 +532,29 @@ function repriceTravelers(b, departure, travelers, user) {
   return Object.assign(priced, { changed });
 }
 
+// ENH-03: a new date of birth can turn an infant into a traveler who needs a bed, so every stored room must still
+// have a bed for each adult and child. Rooms with a bed to spare are fine. Bookings made before rooms (no roomNo)
+// have nothing to check.
+function assertRoomsStillFit(b, departure, travelers) {
+  const stored = new Map(b.travelers.map((t) => [t.id, t]));
+  const rooms = new Map(); // roomNo -> { type, beds needed }
+  for (const t of travelers) {
+    const { roomNo, roomType } = stored.get(t.id);
+    if (roomNo == null) continue;
+    const room = rooms.get(roomNo) ?? { type: roomType, needed: 0 };
+    if (!isInfant(t, day(departure.departureDate))) room.needed += 1;
+    rooms.set(roomNo, room);
+  }
+  for (const [roomNo, room] of rooms) {
+    if (room.needed > BEDS[room.type]) {
+      throw fieldError(
+        'travelers',
+        `With these dates of birth, room ${roomNo} (${ROOM_TYPE_LABEL[room.type].toLowerCase()}) would need ${room.needed} beds but has ${BEDS[room.type]}. Please contact the agency to change the rooms.`,
+      );
+    }
+  }
+}
+
 async function changeTravelers(reference, user, travelers) {
   const b = await findAccessible(reference, user);
   assertMayChange(b, user);
@@ -541,6 +564,7 @@ async function changeTravelers(reference, user, travelers) {
   const own = new Set(b.travelers.map((t) => t.id));
   if (new Set(travelers.map((t) => t.id)).size !== own.size || travelers.some((t) => !own.has(t.id))) throw fieldError('travelers', MSG.notTheseTravelers);
   validateTravelers(departure, travelers);
+  assertRoomsStillFit(b, departure, travelers);
   const priced = repriceTravelers(b, departure, travelers, user);
 
   await prisma.$transaction(async (tx) => {
@@ -549,7 +573,11 @@ async function changeTravelers(reference, user, travelers) {
     await repo.updateTravelers(tx, b.id, travelers.map((t, i) => ({ id: t.id, ...travelerRow(t, priced[i]) })));
     if (priced.changed) {
       const rows = b.travelers.map((t) => ({ ...t, ...priced[travelers.findIndex((x) => x.id === t.id)] }));
-      await repo.setTotalPrice(tx, b.id, linesTotal(linesOf({ ...b, travelers: rows })));
+      // A fixed promo discount can now be more than the trip itself: it is capped at the trip, so the total never
+      // goes below the extras (never negative).
+      const trip = new D(linesTotal(priceLines(rows, b.singleSupplement)));
+      const promoDiscount = b.promoDiscount == null ? null : D.min(new D(b.promoDiscount), trip).toFixed(2);
+      await repo.setTotalPrice(tx, b.id, linesTotal(linesOf({ ...b, travelers: rows, promoDiscount })), promoDiscount);
     }
   });
   emit(Events.BOOKING_TRAVELERS_CHANGED, { actor: actorOf(user), bookingId: b.id, reference: b.reference, travelers: travelers.map((t) => t.fullName) });
