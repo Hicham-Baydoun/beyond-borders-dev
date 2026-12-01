@@ -1,7 +1,9 @@
 // Customer registration (FR-ACC-01). Public registration creates customer accounts only.
 // Built with the shared form pattern (KAN-83): the password rule is the server's own schema from @bb/shared.
+// The new account waits for the emailed link (FR-ACC-02), unless the site has email confirmation switched off
+// (REQUIRE_EMAIL_CONFIRMATION=false, docs/operations/email.md): the customer is then logged in straight away.
 import { useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { PASSWORD_HINT, registerSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { roleHome, useAuth } from '../../lib/auth.jsx';
@@ -12,26 +14,46 @@ import AuthShell from './AuthShell.jsx';
 import ResendConfirmation from './ResendConfirmation.jsx';
 
 export default function Register() {
-  const { user } = useAuth();
-  const [done, setDone] = useState(null); // registered email
+  const { user, login } = useAuth();
+  const navigate = useNavigate();
+  // { email, ready }: ready = the account is already active (no confirmation email on this site).
+  const [done, setDone] = useState(null);
   const form = useApiForm(registerSchema, { fullName: '', email: '', phone: '', password: '' });
 
   if (user) return <Navigate to={roleHome[user.role] ?? '/'} replace />;
 
   const onSubmit = form.submit(async (values) => {
-    await api('/auth/register', { method: 'POST', body: values });
-    setDone(values.email);
+    const { customer } = await api('/auth/register', { method: 'POST', body: values });
+    if (customer.status !== 'ACTIVE') {
+      setDone({ email: values.email, ready: false });
+      return;
+    }
+    try {
+      const u = await login(values.email, values.password);
+      navigate(roleHome[u.role] ?? '/', { replace: true });
+    } catch {
+      // The account exists (for example the login hit the rate limit): never show an error on a form that worked.
+      setDone({ email: values.email, ready: true });
+    }
   });
+
+  if (done?.ready) {
+    return (
+      <AuthShell title="Your account is ready" subtitle={`Log in with ${done.email} and the password you just chose.`}>
+        <Button to="/login" className="w-full">Log in</Button>
+      </AuthShell>
+    );
+  }
 
   if (done) {
     return (
-      <AuthShell title="Check your email" subtitle={`We sent a confirmation link to ${done}.`}>
+      <AuthShell title="Check your email" subtitle={`We sent a confirmation link to ${done.email}.`}>
         <div className="space-y-4">
           <Alert tone="success" title="Your account is almost ready">
             Open the link in the email to activate your account. It is valid for 24 hours and works once.
           </Alert>
           <p className="text-sm text-slate-600">Didn&apos;t get the email? Check your spam folder, or send a new link.</p>
-          <ResendConfirmation defaultEmail={done} />
+          <ResendConfirmation defaultEmail={done.email} />
         </div>
       </AuthShell>
     );

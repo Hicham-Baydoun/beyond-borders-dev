@@ -39,3 +39,6 @@ services:
         sync: false # the provider's SMTP key
       - key: MAIL_FROM
         sync: false # Beyond Borders <the verified sender address>
+      # "false" while there is no mail provider (nobody could confirm their account); "true" once emails arrive.
+      - key: REQUIRE_EMAIL_CONFIRMATION
+        sync: false

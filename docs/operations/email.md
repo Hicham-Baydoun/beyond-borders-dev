@@ -9,6 +9,19 @@ Without a mail provider nothing reaches anyone. The log then shows `Email could 
 `code: 'ESOCKET'` and `reason: 'connect ECONNREFUSED 127.0.0.1:1025'`: the site is still pointing to the
 development mail catcher.
 
+## Until there is a mail provider: sign-up without the confirmation email
+
+New customers confirm their email address before they can log in (FR-ACC-02). Without a mail provider that email
+never arrives, so nobody could ever log in. Until a provider is set up, the live site runs with
+`REQUIRE_EMAIL_CONFIRMATION=false` (Render, **Environment**):
+
+- a new account is active at once, and the customer is logged in straight after signing up;
+- an account that was still waiting for its link logs in with its password and becomes active;
+- no confirmation email is sent.
+
+The price: anyone can sign up with an email address that is not theirs. Once emails arrive (the steps below), set
+`REQUIRE_EMAIL_CONFIRMATION=true` again.
+
 ## Render's free plan blocks the usual mail ports
 
 Since 26 September 2025, free Render web services cannot connect to ports 25, 465 and 587
@@ -32,6 +45,7 @@ blocked, so it works on the free plan.
    | `SMTP_USER` | the SMTP login (`...@smtp-brevo.com`), not your own email |
    | `SMTP_PASS` | the SMTP key |
    | `MAIL_FROM` | `Beyond Borders <the sender from step 2>` |
+   | `REQUIRE_EMAIL_CONFIRMATION` | `true` (new customers confirm their email again) |
 
    Save. Render redeploys in a few minutes.
 5. Test: create an account on the live site. The confirmation arrives within a minute; the first time, also look in
@@ -42,8 +56,8 @@ blocked, so it works on the free plan.
 1. On the Google account, turn on 2-Step Verification, then create an app password at
    [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
 2. In Render, change the instance type to Starter, then set `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`,
-   `SMTP_USER=` the Gmail address, `SMTP_PASS=` the 16-character app password and
-   `MAIL_FROM=Beyond Borders <the Gmail address>`.
+   `SMTP_USER=` the Gmail address, `SMTP_PASS=` the 16-character app password,
+   `MAIL_FROM=Beyond Borders <the Gmail address>` and `REQUIRE_EMAIL_CONFIRMATION=true`.
 
 A paid instance also never sleeps. On the free plan,
 [.github/workflows/keep-awake.yml](../../.github/workflows/keep-awake.yml) pings the site every 5 minutes for the
@@ -63,8 +77,9 @@ In Render, open **Logs** and search for `Email could not be sent`. The `reason` 
 Emails that failed while the provider was missing are tried again on their own, every 10 minutes. Account links stop being retried when the link expires; the customer can press "Send a new link" on the
 login or sign-up page.
 
-`npm run check:safety -w server` warns when production still uses `localhost` or a `.test` sender, and fails when only
-one of `SMTP_USER` and `SMTP_PASS` is set.
+`npm run check:safety -w server` warns when production still uses `localhost` or a `.test` sender, or skips the
+confirmation email. It fails when only one of `SMTP_USER` and `SMTP_PASS` is set, and when new customers must confirm
+their email but there is no mail provider.
 
 ## Development
 

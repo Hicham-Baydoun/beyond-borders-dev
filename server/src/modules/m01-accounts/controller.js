@@ -10,7 +10,10 @@ module.exports = {
     const customer = await service.register(req.body);
     res.status(201).json({
       customer,
-      message: 'Check your email to confirm your account. The link is valid for 24 hours.',
+      message:
+        customer.status === 'ACTIVE'
+          ? 'Your account is ready. You can log in now.'
+          : 'Check your email to confirm your account. The link is valid for 24 hours.',
     });
   }),
 

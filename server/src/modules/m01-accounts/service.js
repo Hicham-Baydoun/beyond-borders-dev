@@ -98,6 +98,8 @@ async function sendConfirmation(customer) {
 
 
 // FR-ACC-01. Public registration only ever creates customers.
+// The account waits for the emailed link (FR-ACC-02), unless REQUIRE_EMAIL_CONFIRMATION=false (a site with no mail
+// provider yet): it is then active at once and no email is sent.
 async function register({ fullName, email, phone, password }) {
   if (await findAccountByEmail(email)) throw conflict(MSG.duplicate);
   const customer = await repo
@@ -107,10 +109,10 @@ async function register({ fullName, email, phone, password }) {
       phone,
       phoneDigits: phone.replace(/\D/g, ''),
       passwordHash: await bcrypt.hash(password, BCRYPT_COST),
-      status: 'UNCONFIRMED',
+      status: env.REQUIRE_EMAIL_CONFIRMATION ? 'UNCONFIRMED' : 'ACTIVE',
     })
     .catch(onDuplicate(MSG.duplicate)); // two registrations at the same moment
-  await sendConfirmation(customer);
+  if (customer.status === 'UNCONFIRMED') await sendConfirmation(customer);
   emit(Events.CUSTOMER_REGISTERED, { customerId: customer.id });
   return { id: customer.id, email: customer.email, status: customer.status };
 }
@@ -129,7 +131,9 @@ async function confirmEmail(token) {
 }
 
 // Always succeeds from the caller's view, so it never reveals which emails have accounts.
+// Without email confirmation there is nothing to send: a waiting account becomes active at its next login.
 async function resendConfirmation(email) {
+  if (!env.REQUIRE_EMAIL_CONFIRMATION) return;
   const customer = await repo.findCustomerByEmail(email);
   if (customer && customer.status === 'UNCONFIRMED') await sendConfirmation(customer);
 }
@@ -175,7 +179,12 @@ async function login({ email, password }, meta = {}) {
       throw locked(MSG.locked);
     }
   }
-  if (account.status === 'UNCONFIRMED') throw forbidden(MSG.unconfirmed, { code: 'UNCONFIRMED' });
+  if (account.status === 'UNCONFIRMED') {
+    if (env.REQUIRE_EMAIL_CONFIRMATION) throw forbidden(MSG.unconfirmed, { code: 'UNCONFIRMED' });
+    // Registered while confirmation was required; it no longer is, and the password was just checked.
+    // Only customers are ever unconfirmed (staff accounts start active).
+    await repo.activateUnconfirmedCustomer(account.id);
+  }
   if (account.status === 'DEACTIVATED') throw forbidden(MSG.deactivated, { code: 'DEACTIVATED' });
 
   const user = sessionUser(kind, account);
