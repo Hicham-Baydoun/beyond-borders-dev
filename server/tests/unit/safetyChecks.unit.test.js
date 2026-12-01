@@ -19,6 +19,11 @@ const goodProd = () => ({
   ALLOW_CLOCK_CONTROL: 'false',
   STRIPE_SECRET_KEY: 'sk_live_abc',
   STRIPE_WEBHOOK_SECRET: 'whsec_abc',
+  // KAN-125 error tracking and KAN-123 bot protection. Made at run time: fixed sample keys look like leaked secrets
+  // to the secret scanner (gitleaks).
+  SENTRY_DSN: `https://${randomHex().slice(0, 32)}@o1.ingest.sentry.io/1`,
+  TURNSTILE_SECRET_KEY: randomSecret(),
+  VITE_TURNSTILE_SITE_KEY: randomSecret(),
 });
 
 const failed = (vars) => runSafetyChecks(vars).filter((r) => !r.ok).map((r) => `${r.level}:${r.id}`);
