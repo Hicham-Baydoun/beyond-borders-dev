@@ -12,6 +12,13 @@ const staff = requireRole(Roles.AGENT, Roles.ADMINISTRATOR);
 // FR-PAY-01: the customer pays their own booking on Stripe's page.
 router.post('/payments/checkout', requireRole(Roles.CUSTOMER), validate({ body: z.object({ reference: bookingReferenceSchema }) }), controller.checkout);
 
+// ENH-06 (KAN-111): pay-by-link. Staff send it; the customer opens and pays it without logging in (the token is the
+// key, bound to one booking and ending with its hold).
+const tokenParam = validate({ params: z.object({ token: z.string().min(20).max(100) }) });
+router.post('/payments/links', requireRole(Roles.AGENT, Roles.ADMINISTRATOR), validate({ body: z.object({ reference: bookingReferenceSchema }) }), controller.sendLink);
+router.get('/pay/:token', publicRoute, tokenParam, controller.openLink);
+router.post('/pay/:token/checkout', publicRoute, tokenParam, controller.linkCheckout);
+
 // FR-PAY-03: called by Stripe. No session and no role: the Stripe signature is the authentication.
 router.post('/payments/webhook', publicRoute, controller.webhook);
 

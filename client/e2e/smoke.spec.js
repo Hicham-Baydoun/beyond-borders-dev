@@ -36,6 +36,7 @@ const STAFF_PAGES = [
   { path: '/admin/promo-codes', heading: 'Promo codes' },
   { path: '/admin/settings', heading: 'Settings' },
   { path: '/search?sort=price_asc', heading: 'Explore trips' },
+  { path: '/pay/done?ref=K7P2QX', heading: 'Thank you' },
 ];
 
 // The page must not be wider than the window (staff tables scroll inside their own box instead).

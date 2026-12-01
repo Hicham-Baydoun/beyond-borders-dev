@@ -35,7 +35,19 @@ router.get('/admin/settings', admin, controller.getSettings);
 router.patch(
   '/admin/settings',
   admin,
-  validate({ body: z.object({ reviewEmails: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, 'Change a setting, then save.') }),
+  validate({
+    body: z
+      .object({
+        reviewEmails: z.boolean().optional(),
+        paymentLinkHoldHours: z.coerce
+          .number({ invalid_type_error: 'Enter a number of hours from 1 to 72.' })
+          .int('Enter a whole number of hours from 1 to 72.')
+          .min(1, 'Enter a number of hours from 1 to 72.')
+          .max(72, 'Enter a number of hours from 1 to 72.')
+          .optional(),
+      })
+      .refine((v) => Object.keys(v).length > 0, 'Change a setting, then save.'),
+  }),
   controller.updateSettings,
 );
 

@@ -407,6 +407,8 @@ async function getBooking(reference, user) {
     cancelReason: b.cancelReason,
     createdBy: b.createdByStaff?.fullName ?? null,
     ...(staffView && { branch: b.branch ?? null }),
+    // ENH-06: pay-by-link tracking for the agent (paid = CONFIRMED).
+    ...(staffView && { paymentLink: { sentAt: b.paymentLinkSentAt, openedAt: b.paymentLinkOpenedAt } }),
     ...allowedActions(b, departure),
     extras: (b.extras ?? []).map(extraDto), // ENH-04
     amountPaid: payments().amountPaidFrom(paymentRows),
@@ -755,6 +757,59 @@ async function promoStats(ids) {
   return new Map(rows.map((r) => [r.id, { uses: r.uses, paidBookings: r.paidBookings, revenue: new D(r.revenue).toFixed(2), saved: new D(r.saved).toFixed(2) }]));
 }
 
+// ---------- ENH-06 (KAN-111): pay-by-link ----------
+
+// The booking an agent sends a payment link for (their branch's, or online, BRN-01).
+async function paymentLinkTarget(reference, staff) {
+  const b = await findAccessible(reference, staff);
+  assertMayChange(b, staff);
+  const customer = await accounts.getCustomer(b.customerId);
+  return { id: b.id, reference: b.reference, status: b.status, holdUntil: b.holdUntil, holdActive: holdActive(b), totalPrice: b.totalPrice.toFixed(2), customer };
+}
+
+// A phone booking's hold extended up to the agency's maximum (M11 setting), from now. Unused payment links last as
+// long (M1).
+async function extendHold(reference, staff) {
+  const b = await findAccessible(reference, staff);
+  assertMayChange(b, staff);
+  if (!holdActive(b)) throw conflict(b.status === 'PENDING' ? 'The hold has already ended. Create a new booking.' : `This booking is ${b.status.toLowerCase()}, so its hold cannot change.`);
+  const hours = (await policy().getSettings()).paymentLinkHoldHours;
+  const until = new Date(clock.now().getTime() + hours * 3_600_000);
+  if (until <= b.holdUntil) return { holdUntil: b.holdUntil, hours, extended: false };
+  await repo.updateBooking(b.id, { holdUntil: until });
+  await accounts.extendPaymentLinkTokens(b.id, until);
+  emit(Events.BOOKING_HOLD_EXTENDED, { actor: actorOf(staff), bookingId: b.id, reference: b.reference, holdUntil: until, hours });
+  return { holdUntil: until, hours, extended: true };
+}
+
+const notePaymentLink = (bookingId, what) => repo.updateBooking(bookingId, what === 'sent' ? { paymentLinkSentAt: clock.now() } : { paymentLinkOpenedAt: clock.now() });
+
+// What the payment page shows: the trip, the travelers' names, the price lines and the hold. No passports.
+async function paymentLinkView(bookingId) {
+  const data = await documentData(bookingId);
+  if (!data) return null;
+  const b = await repo.findById(bookingId);
+  const holdMs = b.status === 'PENDING' ? b.holdUntil.getTime() - clock.now().getTime() : 0;
+  return {
+    id: b.id,
+    reference: data.reference,
+    status: data.status,
+    holdActive: holdMs > 0,
+    holdSecondsLeft: Math.max(0, Math.floor(holdMs / 1000)),
+    firstOpen: !b.paymentLinkOpenedAt,
+    customerName: data.customer.fullName,
+    customerEmail: data.customer.email,
+    trip: { title: data.departure.package.title, destination: data.departure.package.destination, departureDate: data.departure.departureDate, returnDate: data.departure.returnDate },
+    travelers: data.travelers.map((t) => t.fullName),
+    priceLines: data.priceLines,
+    totalPrice: data.totalPrice,
+    currency: data.currency,
+  };
+}
+
+// M5 checks the token, then pays this booking (raw row, like getBookingForPayment).
+const getBookingForPaymentById = (id) => repo.findById(id);
+
 // FR-NOT-04: confirmed bookings leaving on this agency day.
 const confirmedDepartingOn = (date) => repo.listConfirmedDepartingOn(date);
 
@@ -823,6 +878,11 @@ module.exports = {
   documentData,
   confirmedDepartingOn,
   roomingList,
+  paymentLinkTarget,
+  extendHold,
+  notePaymentLink,
+  paymentLinkView,
+  getBookingForPaymentById,
   // ENH-01 (KAN-106): the waiting list (waitlist.js), for M12 and the routes.
   expireWaitlistOffers: (...a) => require('./waitlist').expireOffers(...a),
   priceLinesOf: linesOf,

@@ -56,6 +56,9 @@ router.delete('/waitlist/:id', requireRole(Roles.CUSTOMER), idParam, controller.
 router.get('/departures/:id/waitlist', requireRole(Roles.AGENT, Roles.ADMINISTRATOR), idParam, controller.departureWaitlist);
 router.post('/waitlist/:id/offer', requireRole(Roles.AGENT, Roles.ADMINISTRATOR), idParam, controller.offerWaitlist);
 
+// ENH-06 (KAN-111): a phone booking's hold extended to the agency's maximum, for a payment link.
+router.post('/bookings/:ref/extend-hold', requireRole(Roles.AGENT, Roles.ADMINISTRATOR), refParam, controller.extendHold);
+
 // FR-BKG-06: what the cancellation would refund, then the cancellation itself.
 router.get('/bookings/:ref/refund-quote', anyone, refParam, controller.refundQuote);
 router.post('/bookings/:ref/cancel', anyone, refParam, validate({ body: bookingCancelSchema }), controller.cancel);

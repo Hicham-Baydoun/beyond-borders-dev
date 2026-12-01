@@ -1,0 +1,138 @@
+// ENH-06 (KAN-111): /pay/:token, the payment link an agent emailed. No login: the token pays this one booking until
+// its hold ends. "Pay by card" opens Stripe Checkout; the booking is confirmed only by Stripe's signed webhook.
+// /pay/done: where Stripe sends the customer back.
+import { useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
+import { api } from '../../lib/api.js';
+import { formatRange } from '../../lib/format.js';
+import { Alert, Button, Spinner, formatPrice } from '../../components/ui';
+import { mmss, useCountdown } from './payment.jsx';
+
+function Countdown({ seconds }) {
+  const left = useCountdown(seconds);
+  return (
+    <p className="font-sans text-lg tabular-nums" role="timer" aria-live="off">
+      {left > 0 ? (
+        <>
+          Places held for{' '}
+          <strong>
+            {left > 3600 ? `${Math.floor(left / 3600)} h ${Math.floor((left % 3600) / 60)} min` : mmss(left)}
+          </strong>
+        </>
+      ) : (
+        'The time to pay has ended.'
+      )}
+    </p>
+  );
+}
+
+export default function PayByLink() {
+  const { token } = useParams();
+  const [state, setState] = useState({ loading: true, error: null, booking: null });
+  const [paying, setPaying] = useState({ busy: false, error: null });
+
+  useEffect(() => {
+    api(`/pay/${encodeURIComponent(token)}`)
+      .then((r) => setState({ loading: false, error: null, booking: r.booking }))
+      .catch((err) => setState({ loading: false, error: err.message, booking: null }));
+  }, [token]);
+
+  const pay = async () => {
+    setPaying({ busy: true, error: null });
+    try {
+      const r = await api(`/pay/${encodeURIComponent(token)}/checkout`, { method: 'POST' });
+      window.location.assign(r.url);
+    } catch (err) {
+      setPaying({ busy: false, error: err.message });
+    }
+  };
+
+  if (state.loading)
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner label="Loading your booking" />
+      </div>
+    );
+  if (state.error)
+    return (
+      <Alert tone="warning" title="This link can't be used">
+        {state.error}
+      </Alert>
+    );
+
+  const b = state.booking;
+  return (
+    <div className="mx-auto max-w-2xl space-y-8">
+      <header>
+        <p className="eyebrow text-accent-700">Booking {b.reference}</p>
+        <h1 className="mt-2 text-4xl">{b.trip.title}</h1>
+        <p className="mt-2 text-primary-600">
+          {b.trip.destination.name}, {b.trip.destination.country} ·{' '}
+          {formatRange(b.trip.departureDate, b.trip.returnDate)}
+        </p>
+      </header>
+
+      <section aria-labelledby="summary-title" className="space-y-3 border border-primary-900/10 bg-surface p-6">
+        <h2 id="summary-title" className="text-2xl">
+          Your booking
+        </h2>
+        <p className="text-sm text-primary-600">
+          For {b.customerName}. Travelers: {b.travelers.join(', ')}.
+        </p>
+        <dl className="space-y-1 text-sm">
+          {b.priceLines.map((l) => (
+            <div key={`${l.category}-${l.label}`} className="flex justify-between gap-3">
+              <dt className="text-primary-600">{l.category === 'PROMO' ? l.label : `${l.label} × ${l.count}`}</dt>
+              <dd className="tabular-nums">{formatPrice(l.amount)}</dd>
+            </div>
+          ))}
+          <div className="flex justify-between gap-3 border-t border-primary-900/10 pt-2 text-base">
+            <dt className="font-semibold">Total</dt>
+            <dd className="font-sans text-2xl font-semibold tabular-nums">{formatPrice(b.totalPrice)}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section aria-labelledby="pay-title" className="space-y-4 border border-accent-600/30 bg-accent-50/40 p-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="pay-title" className="text-2xl">
+            Pay to confirm
+          </h2>
+          <Countdown seconds={b.holdSecondsLeft} />
+        </div>
+        <p className="text-sm text-primary-600">
+          You pay {formatPrice(b.totalPrice)} by card on our payment provider&apos;s secure page. You don&apos;t need an
+          account. The booking is confirmed as soon as they tell us the payment went through.
+        </p>
+        {paying.error && <Alert tone="danger" title={paying.error} />}
+        <Button onClick={pay} loading={paying.busy}>
+          Pay by card
+        </Button>
+      </section>
+    </div>
+  );
+}
+
+export function PayByLinkDone() {
+  const [params] = useSearchParams();
+  const cancelled = params.get('cancelled') === '1';
+  const ref = params.get('ref');
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <h1 className="text-4xl">{cancelled ? 'Payment not made' : 'Thank you'}</h1>
+      {cancelled ? (
+        <p className="text-primary-700">
+          Nothing was charged. You can go back to the link in your email and pay while the places are still held.
+        </p>
+      ) : (
+        <p className="text-primary-700">
+          Your payment {ref ? `for booking ${ref} ` : ''}is being confirmed by our payment provider. You will receive
+          the confirmation, the invoice and the itinerary by email in a few moments.
+        </p>
+      )}
+      <Button variant="secondary" to="/">
+        Back to Beyond Borders
+      </Button>
+    </div>
+  );
+}

@@ -86,6 +86,24 @@ async function issueToken(purpose, owner, minutes, pagePath) {
   return link;
 }
 
+// ---------- ENH-06 (KAN-111): payment links ----------
+// A PAYMENT_LINK token pays one booking (bookingId) and ends with its hold. Only the SHA-256 is stored, like every
+// other token. Returns the raw token for the link M5 emails.
+async function issuePaymentLinkToken(bookingId, expiresAt) {
+  const { token, tokenHash } = newToken();
+  await repo.createToken({ purpose: 'PAYMENT_LINK', tokenHash, expiresAt, bookingId });
+  return token;
+}
+// The token row for a link, or null (unknown, tampered or another kind of token).
+async function findPaymentLinkToken(token) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
+  const row = await repo.findToken(hashToken(token));
+  return row?.purpose === 'PAYMENT_LINK' && row.bookingId ? row : null;
+}
+// The hold was extended: the booking's unused links last as long. Paid: they are used up.
+const extendPaymentLinkTokens = (bookingId, expiresAt) => repo.updateBookingTokens(bookingId, { expiresAt });
+const usePaymentLinkTokens = (bookingId) => repo.updateBookingTokens(bookingId, { usedAt: clock.now() });
+
 async function sendConfirmation(customer) {
   const link = await issueToken('CONFIRM_EMAIL', { customerId: customer.id }, CONFIRM_HOURS * 60, '/confirm');
   await sendAccountEmail({
@@ -590,6 +608,10 @@ async function accountName(kind, id) {
 }
 
 module.exports = {
+  issuePaymentLinkToken,
+  findPaymentLinkToken,
+  extendPaymentLinkTokens,
+  usePaymentLinkTokens,
   branchFilter,
   branchFor,
   getOpenBranch,

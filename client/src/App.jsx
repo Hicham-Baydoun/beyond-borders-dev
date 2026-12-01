@@ -43,6 +43,7 @@ import Alerts from './pages/admin/Alerts.jsx';
 import RoomingList from './pages/agent/RoomingList.jsx';
 import PromoCodes from './pages/admin/PromoCodes.jsx';
 import Settings from './pages/admin/Settings.jsx';
+import PayByLink, { PayByLinkDone } from './pages/booking/PayByLink.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
@@ -93,6 +94,9 @@ export default function App() {
         <Route path="forgot-password" element={<ForgotPassword />} />
         <Route path="reset-password" element={<ResetPassword />} />
         <Route path="credits" element={<Credits />} />
+        {/* ENH-06 (KAN-111): pay-by-link, no login */}
+        <Route path="pay/done" element={<PayByLinkDone />} />
+        <Route path="pay/:token" element={<PayByLink />} />
         <Route element={<RequireRole roles={['CUSTOMER']} />}>
           <Route path="my-bookings" element={<MyBookings />} />
           <Route path="bookings/:ref" element={<BookingSummary />} />

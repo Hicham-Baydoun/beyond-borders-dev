@@ -83,6 +83,8 @@ const resetLoginStateUnlessLocked = (kind, id, now) =>
 
 const createToken = (data) => prisma.authToken.create({ data });
 const findToken = (tokenHash) => prisma.authToken.findUnique({ where: { tokenHash } });
+// ENH-06: the PAYMENT_LINK tokens of a booking that are still unused.
+const updateBookingTokens = (bookingId, data) => prisma.authToken.updateMany({ where: { bookingId, purpose: 'PAYMENT_LINK', usedAt: null }, data });
 
 // Uses the token and activates the customer in one transaction (FR-ACC-02).
 // - usedAt: null makes a second, simultaneous use fail instead of activating twice.
@@ -263,6 +265,7 @@ module.exports = {
   lockUnlessLocked,
   resetLoginStateUnlessLocked,
   createToken,
+  updateBookingTokens,
   findToken,
   useConfirmToken,
   activateUnconfirmedCustomer,

@@ -32,3 +32,17 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 A payment belongs to its booking's branch (no copy on the payment row). The refunds list follows the same scope as
 bookings, with `?branchId=` for super admins; office payments and refund completion on another branch's booking
 answer 403 for branch staff.
+
+## Pay-by-link (ENH-06, KAN-111)
+
+- `POST /payments/links { reference }` (staff): emails the customer of a PENDING booking a link to `/pay/<token>`.
+  The token is an M1 `auth_token` (purpose `PAYMENT_LINK`), stored hashed, bound to that booking (`bookingId`) and
+  ending with its hold. The email goes through the outbox like account emails (body wiped once sent); the token
+  never travels in an event, because events are written to the audit log.
+- `GET /pay/:token` and `POST /pay/:token/checkout` (public): the booking summary (no passports), then Stripe
+  Checkout through the same `checkoutFor()` as FR-PAY-01. Only the signed webhook confirms (FR-PAY-03); then the
+  booking's links are used up. Expired holds, used, tampered and unknown tokens are refused with a clear message.
+- `POST /bookings/:ref/extend-hold` (M4, staff): up to the M11 setting `paymentLinkHoldHours` (default 24, 1-72);
+  unused links follow the hold.
+- Tracking: `booking.paymentLinkSentAt` / `paymentLinkOpenedAt` on the staff booking page; audit events
+  `payment.link_sent`, `payment.link_opened`, `booking.hold_extended`.

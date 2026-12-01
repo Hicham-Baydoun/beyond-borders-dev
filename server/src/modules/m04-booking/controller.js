@@ -73,6 +73,11 @@ module.exports = {
     res.json({ quote: await service.refundQuote(req.params.ref, req.user) });
   }),
 
+  extendHold: handle(async (req, res) => {
+    const r = await service.extendHold(req.params.ref, actor(req));
+    res.json({ ...r, message: r.extended ? `The places are now held for ${r.hours} hours.` : `The places are already held for at least ${r.hours} hours.` });
+  }),
+
   joinWaitlist: handle(async (req, res) => {
     const entry = await waitlist.join(req.user, req.body);
     res.status(201).json({ entry, message: `You are number ${entry.position} on the waiting list. We will email you if places come back.` });

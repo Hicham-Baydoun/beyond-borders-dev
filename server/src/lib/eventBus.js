@@ -50,6 +50,9 @@ const Events = Object.freeze({
   REVIEW_ADDED: 'review.added',
   REVIEW_HIDDEN: 'review.hidden',
   REVIEW_SHOWN: 'review.shown',
+  BOOKING_HOLD_EXTENDED: 'booking.hold_extended', // ENH-06 (KAN-111)
+  PAYMENT_LINK_SENT: 'payment.link_sent', // never carries the token
+  PAYMENT_LINK_OPENED: 'payment.link_opened',
   WAITLIST_JOINED: 'waitlist.joined', // ENH-01 (KAN-106)
   WAITLIST_OFFERED: 'waitlist.offered', // places held for 12 hours; the customer is emailed
   WAITLIST_EXPIRED: 'waitlist.expired',

@@ -68,6 +68,22 @@ export default function Settings() {
           </span>
         </label>
       </section>
+      <section aria-labelledby="links-title" className="space-y-3 border border-primary-900/10 bg-surface p-6">
+        <h2 id="links-title" className="text-2xl">Payment links</h2>
+        <label className="block max-w-xs space-y-1.5">
+          <span className="block text-[0.65rem] font-medium uppercase tracking-[0.22em] text-primary-600">Longest hold for a payment link (hours)</span>
+          <input
+            type="number"
+            min="1"
+            max="72"
+            className="w-full border border-primary-900/20 bg-paper px-3 py-2"
+            defaultValue={state.settings.paymentLinkHoldHours}
+            disabled={saving}
+            onBlur={(e) => Number(e.target.value) !== state.settings.paymentLinkHoldHours && save({ paymentLinkHoldHours: Number(e.target.value) })}
+          />
+          <span className="block text-xs text-primary-500">An agent can extend a phone booking&apos;s hold up to this, from 1 to 72 hours.</span>
+        </label>
+      </section>
     </div>
   );
 }

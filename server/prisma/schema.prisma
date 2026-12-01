@@ -117,6 +117,7 @@ enum TokenPurpose {
   CONFIRM_EMAIL // 24 h, FR-ACC-02
   RESET_PASSWORD // 30 min, FR-ACC-05
   SET_PASSWORD // new staff / agent-created customers
+  PAYMENT_LINK // ENH-06: pay one booking by card without logging in; ends with the booking's hold
 }
 
 enum EmailStatus {
@@ -209,8 +210,12 @@ model AuthToken {
   customer   Customer?    @relation(fields: [customerId], references: [id])
   staffId    Int?
   staff      StaffUser?   @relation(fields: [staffId], references: [id])
+  // ENH-06 (KAN-111): the one booking a PAYMENT_LINK token can pay.
+  bookingId  Int?
+  booking    Booking?     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   createdAt  DateTime     @default(now())
 
+  @@index([bookingId])
   @@map("auth_token")
 }
 
@@ -375,11 +380,15 @@ model Booking {
   confirmedAt       DateTime? // set by the state machine; used for popularity (FR-SRC-02)
   // Stripe Checkout Session of the latest card payment attempt (FR-PAY-01). Card data never reaches BBTMS.
   checkoutSessionId String?
+  // ENH-06 (KAN-111): pay-by-link tracking for the agent (paid = the booking is CONFIRMED).
+  paymentLinkSentAt   DateTime?
+  paymentLinkOpenedAt DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
   travelers Traveler[]
   extras    BookingExtra[]
+  tokens    AuthToken[]
   payments  Payment[]
   documents TravelDocument[]
   review    Review?

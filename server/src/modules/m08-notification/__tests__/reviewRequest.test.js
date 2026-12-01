@@ -87,7 +87,7 @@ describe('ENH-09 review request email', () => {
 
     expect(
       (await asAdmin.patch('/api/v1/admin/settings').send({ reviewEmails: false }).expect(200)).body.settings,
-    ).toEqual({ reviewEmails: false });
+    ).toMatchObject({ reviewEmails: false });
     const off = await completed();
     emit(Events.BOOKING_COMPLETED, { bookingId: off.id, reference: off.reference });
     await settle();
@@ -120,6 +120,6 @@ describe('ENH-09 review request email', () => {
   test('only administrators see and change the settings', async () => {
     const asAgent = await f.loggedIn(app, await f.staff('AGENT'));
     await asAgent.get('/api/v1/admin/settings').expect(403);
-    expect((await asAdmin.get('/api/v1/admin/settings').expect(200)).body.settings).toEqual({ reviewEmails: true });
+    expect((await asAdmin.get('/api/v1/admin/settings').expect(200)).body.settings).toEqual({ reviewEmails: true, paymentLinkHoldHours: 24 });
   });
 });
