@@ -9,7 +9,11 @@
 const env = require('../../config/env');
 const { agencyToday } = require('../../lib/agencyTime');
 const accounts = require('../m01-accounts/service');
+const { Prisma } = require('@prisma/client');
 const repo = require('./repository');
+
+const D = Prisma.Decimal;
+const money = (v) => new D(v).toFixed(2);
 
 const pad = (n) => String(n).padStart(2, '0');
 const lastDayOf = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate(); // m: 1-12
@@ -81,4 +85,37 @@ async function overview(user, { period }) {
   };
 }
 
-module.exports = { overview, periodRange };
+// ---------- Reports (FR-REP-01..03, BRN-04) ----------
+// Who sees what: a branch administrator always gets their own branch, whatever they ask for; a super admin gets
+// every branch, or one branch, or only online bookings ('online').
+function reportBranch(user, requested) {
+  const scope = accounts.branchScope(user);
+  if (scope !== null) return { only: scope };
+  if (requested === 'online') return { only: null };
+  return requested ? { only: Number(requested) } : undefined;
+}
+
+const GROUP_LABEL = { day: 'Day', month: 'Month', destination: 'Destination' };
+
+// FR-REP-01. Returns { title, period, columns, rows, totals, empty } (the same shape every report export uses).
+async function sales(user, { groupBy = 'month', from, to, branchId }) {
+  const lines = await repo.salesLines({ from, to, groupBy, branch: reportBranch(user, branchId), timeZone: env.TIME_ZONE });
+  const rows = lines.map((l) => ({ key: l.key, bookings: l.bookings, sales: money(l.sales), refunds: money(l.refunds) }));
+  const sum = (k) => rows.reduce((t, r) => t.plus(r[k]), new D(0)).toFixed(2);
+  return {
+    title: 'Sales report',
+    period: { from, to, timeZone: env.TIME_ZONE },
+    groupBy,
+    columns: [
+      { key: 'key', label: GROUP_LABEL[groupBy] },
+      { key: 'bookings', label: 'Confirmed bookings', align: 'right' },
+      { key: 'sales', label: 'Sales', align: 'right', money: true },
+      { key: 'refunds', label: 'Refunds', align: 'right', money: true },
+    ],
+    rows,
+    totals: { key: 'Total', bookings: rows.reduce((n, r) => n + r.bookings, 0), sales: sum('sales'), refunds: sum('refunds') },
+    empty: rows.length ? null : 'No sales in this period.',
+  };
+}
+
+module.exports = { overview, periodRange , sales, reportBranch };
