@@ -2,11 +2,14 @@
 // on the review step, in the Stripe amount and on the invoice.
 const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
+const clock = require('../../../lib/clock');
 const gateway = require('../../../adapters/paymentGateway');
 const { fixtures } = require('../../../../tests/fixtures');
 
 const app = createApp();
 const f = fixtures('m04ageprice');
+// A fixed day before every 2027 departure of this file, so the tests do not depend on today's date.
+const BASE = new Date('2027-03-01T09:00:00Z');
 
 // The departure of f.trip() is 2027-06-12.
 const traveler = (fullName, dateOfBirth) => ({
@@ -34,6 +37,7 @@ let rana;
 let asRana;
 let asAgent;
 beforeAll(async () => {
+  clock.setNow(BASE);
   await f.cleanup();
   trip = await f.trip({ price: 650, places: 30 });
   await prisma.package.update({ where: { id: trip.pkg.id }, data: { childPercent: 75, infantPercent: 10 } });
@@ -44,6 +48,7 @@ beforeAll(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 afterAll(async () => {
+  clock.reset();
   await f.cleanup();
   await prisma.$disconnect();
 });

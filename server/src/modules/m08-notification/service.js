@@ -20,6 +20,10 @@ const repo = require('./repository');
 // Loaded on first use: these modules load this one through the module registry.
 const bookings = () => require('../m04-booking/service');
 const documents = () => require('../m06-documents/service');
+const reviews = () => require('../m09-reviews/service');
+const admin = () => require('../m11-admin/service');
+const accounts = () => require('../m01-accounts/service');
+const catalog = () => require('../m02-catalog/service');
 
 const RETRY_MINUTES = 10;
 const RETRY_HOURS = 24;
@@ -165,6 +169,37 @@ const handlers = {
   [Events.REFUND_COMPLETED]: ({ bookingId, paymentId }) =>
     toCustomer(bookingId, `refund:${paymentId}`, (b) => templates.refunded(b, b.payments.find((p) => p.id === paymentId) ?? { amount: 0 })),
 
+  // ENH-01 (KAN-106): the places are held for this customer; one email per offer. It stops at the offer's end
+  // (linkExpiresAt): never "places held for you" after they were given to the next person.
+  [Events.WAITLIST_OFFERED]: async ({ entryId, customerId, departureId, travelers, offerExpiresAt }) => {
+    const [customer, departure] = await Promise.all([accounts().getCustomer(customerId), catalog().getDeparture(departureId)]);
+    if (!customer || !departure) return null;
+    return queue({
+      to: customer.email,
+      ...templates.waitlistOffer({ customer, departure, travelers, offerExpiresAt }),
+      dedupeKey: `waitlist-offer:${entryId}`,
+      linkExpiresAt: new Date(offerExpiresAt),
+    });
+  },
+
+  // ENH-06 (KAN-111): the payment link an agent asked for (M5 builds it; the token never travels in the event).
+  [Events.PAYMENT_LINK_REQUESTED]: (payload) => require('../m05-payment/paymentLink').emailLink(payload),
+
+  // ENH-09 (KAN-114): the day after the return (FR-BKG-09 completes the booking), "How was your trip?" with five
+  // star links. Once per booking, even if the completion job runs twice; none when it is already reviewed or an
+  // administrator turned review emails off.
+  [Events.BOOKING_COMPLETED]: async ({ bookingId }) => {
+    if (!(await reviewEmailsWanted(bookingId))) return null;
+    return toCustomer(bookingId, `review-request:${bookingId}`, (b) => templates.reviewRequest(b));
+  },
+
+  // ENH-10 (KAN-115): once per review; an edited reply sends nothing (dedupe key and a separate event).
+  [Events.REVIEW_REPLIED]: async ({ bookingId, reviewId }) => {
+    const review = await reviews().replyOf(reviewId);
+    if (!review?.reply) return null;
+    return toCustomer(bookingId, `review-reply:${reviewId}`, (b) => templates.reviewReplied(b, review));
+  },
+
   // FR-NOT-03: only after a successful upload (M6 emits nothing for a refused file).
   [Events.DOCUMENT_ATTACHED]: ({ bookingId, documentId, docType }) =>
     toCustomer(bookingId, `document:${documentId}`, (b) => templates.documentAttached(b, { typeLabel: documents().TYPE_LABEL[docType] ?? 'Document' })),
@@ -172,6 +207,28 @@ const handlers = {
 
 function listen() {
   for (const [event, handler] of Object.entries(handlers)) on(event, handler);
+}
+
+// ENH-09: the setting is on and the booking has no review yet.
+async function reviewEmailsWanted(bookingId) {
+  if (!(await admin().getSettings()).reviewEmails) return false;
+  return !(await reviews().hasReview(bookingId));
+}
+
+// ENH-09, M12 "review-reminders" (daily): one reminder 7 days after the request when there is still no review, and
+// never more (dedupe key per booking). Requests older than 30 days are left alone.
+const REVIEW_REMINDER_DAYS = 7;
+async function sendReviewReminders() {
+  const now = clock.now();
+  const day = 86_400_000;
+  const due = await repo.reviewRequestsWithoutReminder(new Date(now.getTime() - 30 * day), new Date(now.getTime() - REVIEW_REMINDER_DAYS * day));
+  let queued = 0;
+  for (const { key } of due) {
+    const bookingId = Number(key.slice('review-request:'.length));
+    if (!(await reviewEmailsWanted(bookingId))) continue;
+    if (await toCustomer(bookingId, `review-reminder:${bookingId}`, (b) => templates.reviewRequest(b, { reminder: true }))) queued += 1;
+  }
+  return { queued };
 }
 
 // FR-NOT-04, M12 "send-reminders" (daily 08:00): confirmed bookings leaving in 3 days. Running twice the same day
@@ -185,4 +242,4 @@ async function sendDepartureReminders() {
 
 const countFailed = () => repo.countFailed();
 
-module.exports = { countFailed, queue, sendDue, listEmails, resend, sendDepartureReminders, listen, handlers, RETRY_MINUTES, RETRY_HOURS };
+module.exports = { sendReviewReminders, countFailed, queue, sendDue, listEmails, resend, sendDepartureReminders, listen, handlers, RETRY_MINUTES, RETRY_HOURS };

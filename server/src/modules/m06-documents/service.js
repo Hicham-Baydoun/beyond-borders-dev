@@ -65,7 +65,8 @@ function invoicePdf(b) {
   const lines = detailed ? b.priceLines : [{ label: null, unitPrice: b.pricePerPerson, count: b.travelers.length, amount: b.totalPrice }];
   for (const line of lines) {
     pdf.row([
-      { text: `${b.departure.package.title}${line.label ? `, ${line.label}` : ''}: ${usd(line.unitPrice)} x ${line.count}`, x: 50 },
+      // Ends before the amount column (CodeRabbit, PR #64): a long title is shortened, never overlapping the amount.
+      { text: `${b.departure.package.title}${line.label ? `, ${line.label}` : ''}: ${usd(line.unitPrice)} x ${line.count}`, x: 50, width: r - 50 - 90 },
       { text: usd(line.amount), x: r, align: 'right' },
     ]);
   }

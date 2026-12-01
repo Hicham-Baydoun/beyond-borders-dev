@@ -45,6 +45,14 @@ const list = ({ status, take = 100 }) =>
 
 const countFailed = () => prisma.emailMessage.count({ where: { status: 'FAILED' } });
 
+// ENH-09 (KAN-114): review requests SENT between `from` and `to` (by sentAt: a request that never reached the
+// customer gets no reminder), without a reminder yet (one reminder, never more).
+const reviewRequestsWithoutReminder = (from, to) => prisma.$queryRaw`
+  SELECT r."dedupeKey" AS key FROM email_message r
+  WHERE r."dedupeKey" LIKE 'review-request:%' AND r.status = 'SENT'
+    AND r."sentAt" >= (${from}::timestamptz AT TIME ZONE 'UTC') AND r."sentAt" <= (${to}::timestamptz AT TIME ZONE 'UTC')
+    AND NOT EXISTS (SELECT 1 FROM email_message m WHERE m."dedupeKey" = 'review-reminder:' || substr(r."dedupeKey", 16))`;
+
 // One send of the day's MAIL_DAILY_LIMIT; null when the day is used up. The day's row is created with ON CONFLICT:
 // Prisma's upsert reads then inserts, so two emails starting the day together both inserted and one failed (P2002).
 async function reserve(day, limit) {
@@ -54,4 +62,4 @@ async function reserve(day, limit) {
   return rows[0]?.reserved ?? null;
 }
 const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
-module.exports = { reserve, release, countFailed, create, findById, update, findDue, claim, list };
+module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, create, findById, update, findDue, claim, list };

@@ -1,0 +1,106 @@
+// /admin/settings: agency settings. Every change is in the audit log.
+// - ENH-09 (KAN-114): the "How was your trip?" email after each trip, and its one reminder, can be turned off.
+// - ENH-06 (KAN-111): the longest hold an agent may give a phone booking for a payment link (1 to 72 hours).
+import { useEffect, useState } from 'react';
+import { api } from '../../lib/api.js';
+import { Alert, Button, Checkbox, Input, Spinner, useToast } from '../../components/ui';
+
+const HOURS_MSG = 'Enter a whole number of hours from 1 to 72.';
+const validHours = (v) => /^\d+$/.test(String(v).trim()) && Number(v) >= 1 && Number(v) <= 72;
+
+export default function Settings() {
+  const toast = useToast();
+  const [state, setState] = useState({ loading: true, error: null, settings: null });
+  const [saving, setSaving] = useState(false);
+  const [hours, setHours] = useState(''); // the field's draft; the saved value stays in state.settings
+  const [hoursError, setHoursError] = useState(null);
+
+  useEffect(() => {
+    api('/admin/settings')
+      .then((r) => {
+        setState({ loading: false, error: null, settings: r.settings });
+        setHours(String(r.settings.paymentLinkHoldHours));
+      })
+      .catch((err) => setState({ loading: false, error: err.message, settings: null }));
+  }, []);
+
+  // On failure the fields show the saved values again.
+  const save = async (changes) => {
+    setSaving(true);
+    try {
+      const r = await api('/admin/settings', { method: 'PATCH', body: changes });
+      setState((s) => ({ ...s, settings: r.settings }));
+      setHours(String(r.settings.paymentLinkHoldHours));
+      toast.success(r.message);
+    } catch (err) {
+      setHours(String(state.settings.paymentLinkHoldHours));
+      toast.error('Not saved', err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveHours = (e) => {
+    e.preventDefault();
+    if (!validHours(hours)) {
+      setHoursError(HOURS_MSG);
+      return;
+    }
+    setHoursError(null);
+    if (Number(hours) !== state.settings.paymentLinkHoldHours) save({ paymentLinkHoldHours: Number(hours) });
+  };
+
+  if (state.loading)
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner label="Loading the settings" />
+      </div>
+    );
+  if (state.error)
+    return (
+      <Alert tone="danger" title="We could not load the settings">
+        {state.error}
+      </Alert>
+    );
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <p className="eyebrow text-accent-700">Administration</p>
+        <h1 className="mt-2 text-4xl">Settings</h1>
+      </header>
+      <section aria-labelledby="emails-title" className="space-y-3 border border-primary-900/10 bg-surface p-6">
+        <h2 id="emails-title" className="text-2xl">
+          Emails to customers
+        </h2>
+        <Checkbox
+          checked={state.settings.reviewEmails}
+          disabled={saving}
+          onChange={(e) => save({ reviewEmails: e.target.checked })}
+          label={<span className="font-medium text-primary-900">Ask for a review after each trip</span>}
+          description='The day after the return, customers get "How was your trip?" with star links to the review form, and one reminder a week later if they have not reviewed yet. Never sent once the trip is reviewed.'
+        />
+      </section>
+      <section aria-labelledby="links-title" className="space-y-3 border border-primary-900/10 bg-surface p-6">
+        <h2 id="links-title" className="text-2xl">
+          Payment links
+        </h2>
+        <form onSubmit={saveHours} noValidate className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <Input
+            label="Longest hold for a payment link (hours)"
+            className="sm:max-w-xs"
+            inputMode="numeric"
+            value={hours}
+            onChange={(e) => setHours(e.target.value)}
+            error={hoursError}
+            hint="An agent can extend a phone booking's hold up to this, from 1 to 72 hours."
+            disabled={saving}
+          />
+          <Button type="submit" variant="secondary" className="sm:mt-6" loading={saving}>
+            Save
+          </Button>
+        </form>
+      </section>
+    </div>
+  );
+}

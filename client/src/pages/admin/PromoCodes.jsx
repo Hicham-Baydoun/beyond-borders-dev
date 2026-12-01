@@ -6,7 +6,7 @@ import { PROMO_KINDS, promoCodeSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { formatDay } from '../../lib/format.js';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Badge, Button, Modal, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Checkbox, Modal, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 import { DialogButtons } from './Catalog.jsx';
 
@@ -72,15 +72,7 @@ function NewCodeDialog({ packages, onClose, onSaved }) {
           <p className="text-xs text-primary-500">None ticked: the code works on every package.</p>
           <div className="max-h-40 space-y-1 overflow-y-auto border border-primary-900/10 p-3">
             {packages.map((p) => (
-              <label key={p.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 accent-primary-900"
-                  checked={chosen.includes(p.id)}
-                  onChange={() => togglePackage(p.id)}
-                />
-                {p.title}
-              </label>
+              <Checkbox key={p.id} checked={chosen.includes(p.id)} onChange={() => togglePackage(p.id)} label={p.title} />
             ))}
           </div>
         </fieldset>

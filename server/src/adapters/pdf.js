@@ -64,13 +64,18 @@ function createPdf({ title = 'Document' } = {}) {
       }
       return doc;
     },
-    // One table row. cells: [{ text, x, align: 'left' | 'right', bold }]. Right-aligned cells end at x.
+    // One table row. cells: [{ text, x, align: 'left' | 'right', bold, width }]. Right-aligned cells end at x.
+    // width: the most the text may take; longer text is shortened with "..." so it never runs into the next column.
     row(cells, { size = 10, bold = false } = {}) {
       ensure(size * LINE);
       y -= size * LINE;
       for (const c of cells) {
         const b = c.bold ?? bold;
-        const s = latin1(c.text ?? '');
+        let s = latin1(c.text ?? '');
+        if (c.width && textWidth(s, size, b) > c.width) {
+          while (s.length > 1 && textWidth(`${s}...`, size, b) > c.width) s = s.slice(0, -1);
+          s = `${s.trimEnd()}...`;
+        }
         put(c.align === 'right' ? c.x - textWidth(s, size, b) : c.x, s, size, b);
       }
       return doc;

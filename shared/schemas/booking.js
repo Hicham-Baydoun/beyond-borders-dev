@@ -61,6 +61,13 @@ const bookingQuote = z.object({
   promoCode: promoCodeField,
 });
 
+// ENH-01 (KAN-106): join the waiting list of a full departure.
+const WAITLIST_COUNT = `Enter how many travelers need places, from 1 to ${MAX_TRAVELERS}.`;
+const waitlistJoin = z.object({
+  departureId: z.coerce.number({ invalid_type_error: 'Choose a departure.' }).int().positive('Choose a departure.'),
+  travelers: z.coerce.number({ invalid_type_error: WAITLIST_COUNT }).int(WAITLIST_COUNT).min(1, WAITLIST_COUNT).max(MAX_TRAVELERS, WAITLIST_COUNT),
+});
+
 // FR-BKG-07: an agent books for a customer they chose. Same checks as online.
 const agentBookingCreate = bookingCreate.extend({
   customerId: z.coerce.number({ invalid_type_error: 'Choose the customer.' }).int().positive('Choose the customer.'),
@@ -93,6 +100,7 @@ module.exports = {
   travelerSchema: traveler,
   bookingCreateSchema: bookingCreate,
   bookingQuoteSchema: bookingQuote,
+  waitlistJoinSchema: waitlistJoin,
   agentBookingCreateSchema: agentBookingCreate,
   travelerChangeSchema: travelerChange,
   bookingCancelSchema: bookingCancel,

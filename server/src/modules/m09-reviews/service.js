@@ -12,6 +12,7 @@ const MSG = {
   notCompleted: 'You can review a trip after it is completed.',
   already: 'You have already reviewed this trip.',
   notFound: 'This review does not exist.',
+  replyHidden: 'This review is hidden, so it cannot be replied to. Show it again first if the reply should be public.',
 };
 
 // "Rana K." (TC-REV-01-01): never the full name of a customer on a public page.
@@ -22,7 +23,8 @@ const publicName = (fullName) => {
   return last ? `${first} ${last[0].toUpperCase()}.` : first || 'Traveler';
 };
 
-const reviewDto = (r) => ({ id: r.id, rating: r.rating, comment: r.comment, createdAt: r.createdAt });
+// ENH-10: the reply travels with the review; a hidden review (and so its reply) never reaches visitors.
+const reviewDto = (r) => ({ id: r.id, rating: r.rating, comment: r.comment, createdAt: r.createdAt, reply: r.reply ?? null, repliedAt: r.repliedAt ?? null });
 
 async function create(customer, { reference, rating, comment }) {
   const b = await bookings.findForReview(reference, customer); // 404 if it isn't theirs
@@ -90,4 +92,35 @@ async function setHidden(id, hidden, staff) {
   return { ...reviewDto(saved), hidden: saved.hidden };
 }
 
-module.exports = { create, forBooking, summaryFor, listForPackage, listForModeration, setHidden, publicName, MSG };
+// ENH-10 (KAN-115): the agency replies, or edits its reply. Refused on a hidden review. The first reply emails the
+// customer (M8, once per review); an edit is only recorded in the audit log.
+async function reply(id, text, staff) {
+  const review = await repo.findById(id);
+  if (!review) throw notFound(MSG.notFound);
+  if (review.hidden) throw conflict(MSG.replyHidden);
+  const first = review.reply == null;
+  // The booking context first: if it fails, nothing is saved and the first reply can be retried (and emailed).
+  const [c] = (await bookings.reviewContextOf([review.bookingId])).values();
+  // Only while the review is still visible (another administrator may have hidden it a moment ago).
+  const saved = await repo.setReply(id, { reply: text, repliedAt: clock.now(), repliedByStaffId: staff.id });
+  if (!saved) throw conflict(MSG.replyHidden);
+  emit(first ? Events.REVIEW_REPLIED : Events.REVIEW_REPLY_EDITED, {
+    actor: { kind: 'STAFF', id: staff.id, name: staff.name, role: staff.role },
+    reference: c?.reference,
+    bookingId: review.bookingId,
+    reviewId: id,
+    packageId: c?.packageId,
+  });
+  return { ...reviewDto(saved), hidden: saved.hidden, first };
+}
+
+// For M8: the reply to put in the email (null when the review is gone).
+const replyOf = async (id) => {
+  const r = await repo.findById(id);
+  return r ? { reply: r.reply } : null;
+};
+
+// For M8 (ENH-09): no review request or reminder once the booking has a review.
+const hasReview = async (bookingId) => Boolean(await repo.findByBooking(bookingId));
+
+module.exports = { hasReview, replyOf, reply, create, forBooking, summaryFor, listForPackage, listForModeration, setHidden, publicName, MSG };

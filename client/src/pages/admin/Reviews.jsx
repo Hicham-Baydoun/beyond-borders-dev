@@ -2,9 +2,48 @@
 // trip page and its average, and can be shown again. Every change is in the audit log.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { REVIEW_MAX, reviewReplySchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
-import { Alert, Badge, Button, Select, Table, useToast } from '../../components/ui';
-import { Stars } from '../booking/Review.jsx';
+import { useApiForm } from '../../lib/useApiForm.js';
+import { Alert, Badge, Button, Modal, Select, Table, Textarea, useToast } from '../../components/ui';
+import { FormError, fieldError } from '../../components/ui/FormField.jsx';
+import { AgencyReply, Stars } from '../booking/Review.jsx';
+
+// ENH-10 (KAN-115): reply (or edit the reply), with a preview of how it looks on the trip page. The first reply
+// emails the customer; an edit does not.
+function ReplyDialog({ review, onClose, onSaved }) {
+  const form = useApiForm(reviewReplySchema, { reply: review.reply ?? '' });
+  const text = form.watch('reply') ?? '';
+  const onSubmit = form.submit(async (values) => onSaved(await api(`/reviews/${review.id}/reply`, { method: 'PUT', body: values })));
+  const busy = form.formState.isSubmitting;
+  return (
+    <Modal open onClose={onClose} title={review.reply ? 'Edit the reply' : `Reply to ${review.customerName ?? 'the customer'}`} dismissible={!busy}>
+      <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
+        <FormError form={form} />
+        <Textarea
+          label="Reply"
+          rows={4}
+          maxLength={REVIEW_MAX}
+          hint={`${text.length} of ${REVIEW_MAX.toLocaleString('en-US')} characters. ${review.reply ? 'Editing sends no new email.' : 'The customer is told by email.'}`}
+          error={fieldError(form, 'reply')}
+          {...form.register('reply')}
+        />
+        <div className="border border-primary-900/10 bg-surface p-4" aria-label="Preview">
+          <p className="text-xs uppercase tracking-[0.2em] text-primary-500">Preview on the trip page</p>
+          <div className="mt-2">
+            <Stars rating={review.rating} size="text-sm" />
+            {review.comment && <p className="mt-1 whitespace-pre-line text-sm text-primary-700">{review.comment}</p>}
+            <AgencyReply reply={text.trim() || '…'} />
+          </div>
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" loading={busy}>{review.reply ? 'Save reply' : 'Publish reply'}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 const FILTERS = [
   { value: '', label: 'All reviews' },
@@ -18,6 +57,7 @@ export default function Reviews() {
   const [hidden, setHidden] = useState('');
   const [state, setState] = useState({ loading: true, error: null, reviews: [] });
   const [busy, setBusy] = useState(null);
+  const [replying, setReplying] = useState(null);
 
   const load = useCallback(() => {
     api(`/admin/reviews${hidden ? `?hidden=${hidden}` : ''}`)
@@ -53,16 +93,32 @@ export default function Reviews() {
       ),
     },
     { key: 'rating', header: 'Rating', render: (r) => <Stars rating={r.rating} size="text-sm" /> },
-    { key: 'comment', header: 'Comment', render: (r) => <span className="block max-w-md whitespace-pre-line">{r.comment ?? '—'}</span> },
+    {
+      key: 'comment',
+      header: 'Comment',
+      render: (r) => (
+        <span className="block max-w-md whitespace-pre-line">
+          {r.comment ?? '—'}
+          <AgencyReply reply={r.reply} />
+        </span>
+      ),
+    },
     { key: 'status', header: 'Status', render: (r) => (r.hidden ? <Badge tone="warning" icon="◌">Hidden</Badge> : <Badge tone="success" icon="✓">Visible</Badge>) },
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
       align: 'right',
       render: (r) => (
-        <Button size="sm" variant={r.hidden ? 'secondary' : 'ghost'} loading={busy === r.id} onClick={() => toggle(r)}>
-          {r.hidden ? 'Show' : 'Hide'}
-        </Button>
+        <span className="flex justify-end gap-2">
+          {!r.hidden && (
+            <Button size="sm" variant="secondary" onClick={() => setReplying(r)}>
+              {r.reply ? 'Edit reply' : 'Reply'}
+            </Button>
+          )}
+          <Button size="sm" variant={r.hidden ? 'secondary' : 'ghost'} loading={busy === r.id} onClick={() => toggle(r)}>
+            {r.hidden ? 'Show' : 'Hide'}
+          </Button>
+        </span>
       ),
     },
   ];
@@ -81,6 +137,17 @@ export default function Reviews() {
         <Alert tone="danger" title="We could not load the reviews">{state.error}</Alert>
       ) : (
         <Table columns={columns} rows={state.reviews} caption="Reviews" empty={state.loading ? 'Loading…' : 'No reviews yet.'} />
+      )}
+      {replying && (
+        <ReplyDialog
+          review={replying}
+          onClose={() => setReplying(null)}
+          onSaved={(r) => {
+            toast.success(r.message);
+            setReplying(null);
+            load();
+          }}
+        />
       )}
     </div>
   );

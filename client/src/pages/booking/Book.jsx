@@ -11,7 +11,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { formatRange } from '../../lib/format.js';
 import { agePriceNote, bookingTotal } from '../../lib/agePrices.js';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Button, Select, Spinner, formatPrice } from '../../components/ui';
+import { Alert, Button, Checkbox, Input, Select, Spinner, formatPrice } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 
 const blankTraveler = { fullName: '', dateOfBirth: '', passportNo: '', passportExpiry: '' };
@@ -133,7 +133,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
         {ageNote && <p className="text-xs text-primary-600">{ageNote}, by age on the departure date.</p>}
         <PromoCodeField form={form} quote={promoQuote} />
         <p className="text-xs text-primary-500">{holdNote ?? 'Your places are held for 15 minutes once you continue. You pay the full amount by card on the next step.'}</p>
-        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>{customerId ? 'Hold the places' : 'Continue to payment'}</Button>
+        <Button type="submit" className="w-full" loading={form.formState.isSubmitting} disabled={promoQuote.busy}>{customerId ? 'Hold the places' : 'Continue to payment'}</Button>
       </aside>
     </form>
   );
@@ -141,12 +141,14 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
 
 // ENH-05 (KAN-110): the price with a promo code, from POST /bookings/quote, asked again (after a short pause) when
 // the travelers, rooms or extras change. The places are only held when the form is sent.
+// A quote counts only for the inputs it was made for (`key`): while a new one is asked for, the summary shows the
+// local total and the form waits (busy), so a stale total is never shown or submitted.
 function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId }) {
-  const [state, setState] = useState({ quote: null, error: null, busy: false });
+  const [state, setState] = useState({ key: null, quote: null, error: null, busy: false });
   const key = JSON.stringify([code, travelers.map((t) => t.dateOfBirth ?? ''), rooms, extraIds]);
   useEffect(() => {
     if (!code) {
-      setState({ quote: null, error: null, busy: false });
+      setState({ key, quote: null, error: null, busy: false });
       return undefined;
     }
     let live = true;
@@ -161,8 +163,8 @@ function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId
         ...(customerId && { customerId }),
       };
       api('/bookings/quote', { method: 'POST', body })
-        .then((r) => live && setState({ quote: r.quote, error: null, busy: false }))
-        .catch((err) => live && setState({ quote: null, error: err.details?.promoCode?.[0] ?? err.message, busy: false }));
+        .then((r) => live && setState({ key, quote: r.quote, error: null, busy: false }))
+        .catch((err) => live && setState({ key, quote: null, error: err.details?.promoCode?.[0] ?? err.message, busy: false }));
     }, 300);
     return () => {
       live = false;
@@ -170,7 +172,8 @@ function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return state;
+  const current = state.key === key;
+  return { quote: current ? state.quote : null, error: current ? state.error : null, busy: Boolean(code) && (state.busy || !current) };
 }
 
 // "Have a code?": typed here, applied with the button (or Enter), removed with "Remove".
@@ -181,27 +184,32 @@ function PromoCodeField({ form, quote }) {
     form.setValue('promoCode', text.trim().toUpperCase());
     form.clearErrors('promoCode');
   };
-  const serverError = fieldError(form, 'promoCode');
-  const error = quote.error ?? serverError;
+  const error = quote.error ?? fieldError(form, 'promoCode');
   const used = quote.quote?.promo;
+  const help = quote.busy
+    ? 'Checking the code…'
+    : used
+      ? `${used.code} saves you ${formatPrice(used.discount)}.`
+      : (quote.quote?.promoNotice ?? 'One discount per booking. A code does not apply to extras.');
   return (
-    <div className="space-y-2 border-t border-primary-900/10 pt-4">
-      <label htmlFor="promo-code" className="block text-sm font-medium text-primary-900">Have a code?</label>
-      <div className="flex gap-2">
-        <input
-          id="promo-code"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              apply();
-            }
-          }}
-          autoComplete="off"
-          className="min-w-0 flex-1 border border-primary-900/20 bg-paper px-3 py-2 font-mono text-sm uppercase"
-          aria-describedby="promo-code-help"
-        />
+    <div className="flex items-start gap-2 border-t border-primary-900/10 pt-4">
+      <Input
+        label="Have a code?"
+        className="min-w-0 flex-1"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            apply();
+          }
+        }}
+        autoComplete="off"
+        autoCapitalize="characters"
+        error={applied ? error : undefined}
+        hint={help}
+      />
+      <div className="pt-6">
         {applied ? (
           <Button
             type="button"
@@ -220,9 +228,6 @@ function PromoCodeField({ form, quote }) {
           </Button>
         )}
       </div>
-      <p id="promo-code-help" role={error ? 'alert' : undefined} className={`text-xs ${error ? 'font-medium text-danger-700' : 'text-primary-600'}`}>
-        {quote.busy ? 'Checking the code…' : error ?? (used ? `${used.code} saves you ${formatPrice(used.discount)}.` : quote.quote?.promoNotice ?? 'One discount per booking. A code does not apply to extras.')}
-      </p>
     </div>
   );
 }
@@ -246,16 +251,19 @@ function ExtrasStep({ form, extras, travelerCount }) {
           const count = e.per === 'PERSON' ? travelerCount : 1;
           return (
             <li key={e.id}>
-              <label className="flex cursor-pointer items-start gap-3 text-sm">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary-900" checked={chosen.includes(e.id)} onChange={() => toggle(e.id)} />
-                <span className="flex-1">
-                  <span className="font-medium text-primary-900">{e.name}</span>{' '}
-                  <span className="text-primary-600">
-                    {formatPrice(e.price)} {e.per === 'PERSON' ? `per traveler (${formatPrice(Number(e.price) * count)} for ${count})` : 'per booking'}
-                    {!e.refundable && ' · not refunded if you cancel'}
-                  </span>
-                </span>
-              </label>
+              <Checkbox
+                checked={chosen.includes(e.id)}
+                onChange={() => toggle(e.id)}
+                label={
+                  <>
+                    <span className="font-medium text-primary-900">{e.name}</span>{' '}
+                    <span className="text-primary-600">
+                      {formatPrice(e.price)} {e.per === 'PERSON' ? `per traveler (${formatPrice(Number(e.price) * count)} for ${count})` : 'per booking'}
+                      {!e.refundable && ' · not refunded if you cancel'}
+                    </span>
+                  </>
+                }
+              />
             </li>
           );
         })}

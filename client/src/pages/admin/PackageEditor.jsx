@@ -7,7 +7,7 @@ import { EXTRA_UNITS, PROMOTION_TYPES, bookingCancelSchema, extraSchema, departu
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Badge, Button, ConfirmDialog, Modal, Select, Spinner, Table, Textarea, formatPrice, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Checkbox, ConfirmDialog, Modal, Select, Spinner, Table, Textarea, formatPrice, useToast } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 import { DialogButtons, FormTextarea, StatusBadge } from './Catalog.jsx';
 
@@ -170,10 +170,7 @@ function ExtraDialog({ pkgId, onClose, onSaved }) {
           <FormInput form={form} name="price" label="Price (USD)" inputMode="decimal" required />
           <Select label="Charged" required options={EXTRA_UNITS.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} error={fieldError(form, 'per')} {...form.register('per')} />
         </div>
-        <label className="flex items-center gap-3 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-primary-900" {...form.register('refundable')} />
-          Refunded in full when the booking is cancelled (leave unticked for insurance)
-        </label>
+        <Checkbox {...form.register('refundable')} label="Refunded in full when the booking is cancelled (leave unticked for insurance)" />
         <DialogButtons form={form} onCancel={onClose} label="Add extra" />
       </form>
     </Modal>

@@ -352,10 +352,10 @@ const activeExtras = async (packageId) => (await repo.listExtras(packageId, { ac
 
 const PROMO_MSG = {
   unknown: "We don't know this code. Check the spelling, or leave the field empty.",
-  inactive: 'This code is no longer valid.',
-  notYet: (d) => `This code works from ${d}.`,
-  expired: 'This code has expired.',
-  otherTrip: 'This code is not valid for this trip.',
+  inactive: 'This code is no longer valid. Remove it or use another code.',
+  notYet: (d) => `This code works from ${d}. Remove it for now, or book from that day.`,
+  expired: 'This code has expired. Remove it or use another code.',
+  otherTrip: 'This code is not valid for this trip. Remove it or use another code.',
   taken: 'A code with this name already exists. Choose another name.',
 };
 const promoDto = (c) => ({

@@ -23,7 +23,69 @@ function layout(b, subject, lines, { link = true } = {}) {
   return { subject, html, text };
 }
 
+// ENH-10: the review page of the trip, where the reply is shown.
+const tripUrl = (b) => `${env.CLIENT_URL}/packages/${b.departure.package.id}`;
+
+// ENH-09 (KAN-114): five star links to the review form on the booking page, the clicked star pre-selected.
+// The booking page needs the customer to log in; it comes back to the same link after login.
+const starLinks = (b) => [1, 2, 3, 4, 5].map((n) => ({ n, url: `${bookingUrl(b)}?rate=${n}#review`, label: `${'★'.repeat(n)}${'☆'.repeat(5 - n)}` }));
+function reviewRequest(b, { reminder = false } = {}) {
+  const where = b.departure.package.destination.name;
+  const subject = reminder ? `A quick reminder: how was your trip to ${where}?` : `How was your trip to ${where}?`;
+  const intro = reminder
+    ? `A week ago we asked how your trip to ${where} went. If you have a minute, your review helps other travelers choose.`
+    : `Welcome back! We hope you enjoyed ${b.departure.package.title}. How was it? Click a star to rate your trip.`;
+  const stars = starLinks(b);
+  const html = [
+    `<p>Hello ${esc(b.customer.fullName)},</p>`,
+    `<p>${esc(intro)}</p>`,
+    `<p style="font-size:22px;letter-spacing:2px">${stars.map((s) => `<a href="${s.url}" style="text-decoration:none;color:#b8860b" title="${s.n} of 5">★</a>`).join(' ')}</p>`,
+    `<p>${stars.map((s) => `<a href="${s.url}">${s.n} ${s.n === 1 ? 'star' : 'stars'}</a>`).join(' · ')}</p>`,
+    `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+  ].join('');
+  const text = [`Hello ${b.customer.fullName},`, intro, ...stars.map((s) => `${s.label}  ${s.url}`), `${agency.name}, ${agency.phone}, ${agency.email}`].join('\n\n');
+  return { subject, html, text };
+}
+
+// ENH-01 (KAN-106): places came back on a departure the customer is waiting for.
+function waitlistOffer({ customer, departure, travelers, offerExpiresAt }) {
+  const link = `${env.CLIENT_URL}/book/${departure.id}?travelers=${travelers}`;
+  const trip = `${departure.package.title}, ${date(departure.departureDate)} to ${date(departure.returnDate)}`;
+  const until = new Date(offerExpiresAt).toLocaleString('en-GB', { timeZone: env.TIME_ZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const subject = `Places are free for you: ${departure.package.title}`;
+  const lines = [
+    `Good news: ${travelers} ${travelers === 1 ? 'place came' : 'places came'} back on ${trip}, and we are holding ${travelers === 1 ? 'it' : 'them'} for you until ${until}.`,
+    'Book before then to keep them; after that they go to the next person on the waiting list.',
+  ];
+  const html = [
+    `<p>Hello ${esc(customer.fullName)},</p>`,
+    ...lines.map((l) => `<p>${esc(l)}</p>`),
+    `<p><a href="${link}">Book your places</a></p>`,
+    `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+  ].join('');
+  const text = [`Hello ${customer.fullName},`, ...lines, `Book your places: ${link}`, `${agency.name}, ${agency.phone}, ${agency.email}`].join('\n\n');
+  return { subject, html, text };
+}
+
 module.exports = {
+  waitlistOffer,
+  reviewRequest,
+
+  // ENH-10 (KAN-115): the agency answered the customer's review.
+  reviewReplied: (b, { reply }) => {
+    const subject = `Beyond Borders replied to your review of ${b.departure.package.title}`;
+    const lines = [`Thank you for reviewing ${b.departure.package.title}. We replied to your review:`, reply];
+    const html = [
+      `<p>Hello ${esc(b.customer.fullName)},</p>`,
+      `<p>${esc(lines[0])}</p>`,
+      `<blockquote style="border-left:3px solid #ccc;margin:0;padding-left:12px">${esc(reply).replace(/\n/g, '<br>')}</blockquote>`,
+      `<p><a href="${tripUrl(b)}">See it on the trip page</a></p>`,
+      `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+    ].join('');
+    const text = [`Hello ${b.customer.fullName},`, ...lines, `See it on the trip page: ${tripUrl(b)}`, `${agency.name}, ${agency.phone}, ${agency.email}`].join('\n\n');
+    return { subject, html, text };
+  },
+
   // FR-NOT-01
   confirmed: (b, { attached }) =>
     layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [

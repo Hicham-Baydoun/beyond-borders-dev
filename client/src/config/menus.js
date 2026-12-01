@@ -45,7 +45,7 @@ const administration = {
     { to: '/admin/reports', label: 'Reports', icon: 'chart', ticket: 'M10 Reports (KAN-15)', built: true },
     { to: '/admin/audit', label: 'Audit log', icon: 'list', ticket: 'FR-ADM-02 (KAN-66)', built: true },
     { to: '/admin/emails', label: 'Email outbox', icon: 'mail', ticket: 'FR-NOT-01 (KAN-56)', built: true },
-    { to: '/admin/settings', label: 'Settings', icon: 'cog', ticket: 'M11 Admin (KAN-16)' },
+    { to: '/admin/settings', label: 'Settings', icon: 'cog', ticket: 'M11 Admin (KAN-16)', built: true },
   ],
 };
 

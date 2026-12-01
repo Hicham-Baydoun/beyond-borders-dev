@@ -7,10 +7,12 @@ const prisma = require('../../lib/prisma');
 // One grouped query for any number of departures. `db` is prisma or a transaction.
 // Prisma stores DateTime as UTC in "timestamp without time zone" columns, so `now` is turned into UTC wall
 // time before comparing; otherwise a database whose session time zone isn't UTC shifts every hold.
-async function placesLeft(ids, now, db = prisma) {
+// ENH-01 (KAN-106): places held by a waiting-list offer that has not expired count as taken too, except for the
+// customer they are held for (opts.exceptCustomerId), who is booking them.
+async function placesLeft(ids, now, db = prisma, { exceptCustomerId = null } = {}) {
   if (!ids.length) return new Map();
   const rows = await db.$queryRaw`
-    SELECT d.id, (d."totalPlaces" - COALESCE(t.taken, 0))::int AS "left"
+    SELECT d.id, (d."totalPlaces" - COALESCE(t.taken, 0) - COALESCE(w.held, 0))::int AS "left"
     FROM departure d
     LEFT JOIN (
       SELECT b."departureId", COUNT(tr.id)::int AS taken
@@ -19,6 +21,14 @@ async function placesLeft(ids, now, db = prisma) {
         AND (b.status = 'CONFIRMED' OR (b.status = 'PENDING' AND b."holdUntil" > (${now}::timestamptz AT TIME ZONE 'UTC')))
       GROUP BY b."departureId"
     ) t ON t."departureId" = d.id
+    LEFT JOIN (
+      SELECT "departureId", SUM(travelers)::int AS held
+      FROM waitlist_entry
+      WHERE "departureId" = ANY(${ids}::int[]) AND status = 'OFFERED'
+        AND "offerExpiresAt" > (${now}::timestamptz AT TIME ZONE 'UTC')
+        AND "customerId" <> ${exceptCustomerId ?? 0}
+      GROUP BY "departureId"
+    ) w ON w."departureId" = d.id
     WHERE d.id = ANY(${ids}::int[])`;
   return new Map(rows.map((r) => [r.id, r.left]));
 }
@@ -168,10 +178,57 @@ const promoStats = (ids, now) => prisma.$queryRaw`
   FROM booking WHERE "promoCodeId" = ANY(${ids}::int[])
   GROUP BY 1`;
 
+// ---------- ENH-01 (KAN-106): waiting list ----------
+
+// Null when the customer already has an active entry on this departure (partial unique index).
+async function createWaitlistEntry(data) {
+  try {
+    return await prisma.waitlistEntry.create({ data });
+  } catch (err) {
+    if (err?.code === 'P2002') return null;
+    throw err;
+  }
+}
+const findWaitlistEntry = (id) => prisma.waitlistEntry.findUnique({ where: { id } });
+// A status change applies only while the entry still has the status it was read with. True when it changed.
+async function moveWaitlistEntry(id, from, data, db = prisma) {
+  const { count } = await db.waitlistEntry.updateMany({ where: { id, status: { in: [].concat(from) } }, data });
+  return count === 1;
+}
+// Departures that still have someone WAITING (reconciled by the M12 job).
+const departuresWithWaiting = async () =>
+  (await prisma.waitlistEntry.findMany({ where: { status: 'WAITING' }, distinct: ['departureId'], select: { departureId: true } })).map((r) => r.departureId);
+// 1 = next in line: WAITING entries of the departure created before (or with a smaller id at the same time).
+const waitlistPosition = async (e) =>
+  1 + (await prisma.waitlistEntry.count({ where: { departureId: e.departureId, status: 'WAITING', OR: [{ createdAt: { lt: e.createdAt } }, { createdAt: e.createdAt, id: { lt: e.id } }] } }));
+const waitingEntries = (departureId, db = prisma) => db.waitlistEntry.findMany({ where: { departureId, status: 'WAITING' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+const waitlistForCustomer = (customerId) =>
+  prisma.waitlistEntry.findMany({ where: { customerId, status: { in: ['WAITING', 'OFFERED'] } }, orderBy: [{ createdAt: 'desc' }] });
+const waitlistForDeparture = (departureId) =>
+  prisma.waitlistEntry.findMany({ where: { departureId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+// The offer this customer holds on this departure becomes BOOKED (inside the booking transaction).
+const markWaitlistBooked = (tx, departureId, customerId, bookingId, now) =>
+  tx.waitlistEntry.updateMany({ where: { departureId, customerId, status: 'OFFERED', offerExpiresAt: { gt: now } }, data: { status: 'BOOKED', bookingId } });
+// M12: offers whose time ran out. Returns the rows changed.
+const expireWaitlistOffers = (now) => prisma.$queryRaw`
+  UPDATE waitlist_entry SET status = 'EXPIRED', "updatedAt" = (${now}::timestamptz AT TIME ZONE 'UTC')
+  WHERE status = 'OFFERED' AND "offerExpiresAt" <= (${now}::timestamptz AT TIME ZONE 'UTC')
+  RETURNING id, "departureId"`;
+
 // ENH-02: an agent's traveler change moved someone to another price category, so the total follows.
 // promoDiscount: given when the change capped a fixed promo discount at the new trip amount.
 const setTotalPrice = (tx, id, totalPrice, promoDiscount) =>
   tx.booking.update({ where: { id }, data: { totalPrice, ...(promoDiscount !== undefined && { promoDiscount }) } });
+
+// ENH-06: pay-by-link tracking and the agent's hold extension.
+const updateBooking = (id, data) => prisma.booking.update({ where: { id }, data });
+// ENH-06: a later hold, only while the booking is still PENDING with its hold running (inside the departure lock).
+// Returns 'extended', 'already' (held at least that long: nothing changes) or null (the hold has ended).
+async function extendHoldIfActive(tx, id, now, until) {
+  const { count } = await tx.booking.updateMany({ where: { id, status: 'PENDING', holdUntil: { gt: now, lt: until } }, data: { holdUntil: until } });
+  if (count === 1) return 'extended';
+  return (await tx.booking.count({ where: { id, status: 'PENDING', holdUntil: { gte: until } } })) === 1 ? 'already' : null;
+}
 
 const setCheckoutSession = (id, checkoutSessionId) => prisma.booking.update({ where: { id }, data: { checkoutSessionId } });
 
@@ -198,7 +255,19 @@ module.exports = {
   changeStatus,
   setCheckoutSession,
   setTotalPrice,
+  updateBooking,
+  extendHoldIfActive,
   listForRooming,
+  createWaitlistEntry,
+  findWaitlistEntry,
+  moveWaitlistEntry,
+  departuresWithWaiting,
+  waitlistPosition,
+  waitingEntries,
+  waitlistForCustomer,
+  waitlistForDeparture,
+  markWaitlistBooked,
+  expireWaitlistOffers,
   promoUses,
   promoStats,
 };
