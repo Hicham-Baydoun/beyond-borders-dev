@@ -12,11 +12,14 @@ const sent = [];
 // Short time limits: sign-up waits for the first try, and a blocked port (Render's free plan blocks 25, 465 and
 // 587) would otherwise hold the request for two minutes. The outbox tries again every 10 minutes anyway.
 function transportOptions(e = env) {
+  const local = e.SMTP_HOST === 'localhost';
   return {
     host: e.SMTP_HOST,
     port: e.SMTP_PORT,
     secure: e.SMTP_PORT === 465,
-    ignoreTLS: e.SMTP_HOST === 'localhost',
+    ignoreTLS: local,
+    // With a login, never send it unencrypted: a server that does not offer STARTTLS is refused.
+    requireTLS: Boolean(e.SMTP_USER) && !local,
     ...(e.SMTP_USER && { auth: { user: e.SMTP_USER, pass: e.SMTP_PASS } }),
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,

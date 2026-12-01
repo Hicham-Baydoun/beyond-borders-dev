@@ -6,13 +6,13 @@ const brevo = { SMTP_HOST: 'smtp-relay.brevo.com', SMTP_PORT: 2525, SMTP_USER: '
 
 test('Mailpit in development: no login and no TLS', () => {
   const o = transportOptions(mailpit);
-  expect(o).toMatchObject({ host: 'localhost', port: 1025, secure: false, ignoreTLS: true });
+  expect(o).toMatchObject({ host: 'localhost', port: 1025, secure: false, ignoreTLS: true, requireTLS: false });
   expect(o.auth).toBeUndefined();
 });
 
-test('a real provider gets its login, and STARTTLS on ports other than 465', () => {
+test('a real provider gets its login, and STARTTLS (required, so the password never travels in clear) on ports other than 465', () => {
   const o = transportOptions(brevo);
-  expect(o).toMatchObject({ host: 'smtp-relay.brevo.com', port: 2525, secure: false, ignoreTLS: false });
+  expect(o).toMatchObject({ host: 'smtp-relay.brevo.com', port: 2525, secure: false, ignoreTLS: false, requireTLS: true });
   expect(o.auth).toEqual({ user: 'a1b2c3@smtp-brevo.com', pass: 'xsmtpsib-key' });
 });
 
