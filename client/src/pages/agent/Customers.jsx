@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { customerCreateSchema, customerUpdateSchema } from '@bb/shared';
+import { TagBadges } from './StaffNotes.jsx';
 import { api } from '../../lib/api.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
@@ -59,13 +60,13 @@ function prefillFrom(term) {
 }
 
 // Debounced search (300 ms), shared with the new-booking page.
-export function useCustomerSearch(term) {
+export function useCustomerSearch(term, tagId = '') {
   const [state, setState] = useState({ loading: true, error: null, customers: [] });
   useEffect(() => {
     let live = true;
     setState((s) => ({ ...s, loading: true }));
     const t = setTimeout(() => {
-      api(`/customers?search=${encodeURIComponent(term.trim())}`)
+      api(`/customers?search=${encodeURIComponent(term.trim())}${tagId ? '&tagId=' + tagId : ''}`)
         .then((r) => live && setState({ loading: false, error: null, customers: r.customers }))
         .catch((err) => live && setState({ loading: false, error: err.message, customers: [] }));
     }, 300);
@@ -73,7 +74,7 @@ export function useCustomerSearch(term) {
       live = false;
       clearTimeout(t);
     };
-  }, [term]);
+  }, [term, tagId]);
   return state;
 }
 
@@ -82,10 +83,14 @@ export default function Customers() {
   const toast = useToast();
   const [term, setTerm] = useState('');
   const [adding, setAdding] = useState(false);
-  const { loading, error, customers } = useCustomerSearch(term);
+  const [tagId, setTagId] = useState('');
+  const [tags, setTags] = useState([]);
+  useEffect(() => { api('/customer-tags').then(r => setTags(r.tags)).catch(err => toast.error('Could not load tags', err.message)); }, [toast]);
+  const { loading, error, customers } = useCustomerSearch(term, tagId);
 
   const columns = [
     { key: 'name', header: 'Name', render: (c) => <Link className="font-medium text-primary-900 underline-offset-2 hover:underline" to={`/agent/customers/${c.id}`}>{c.fullName}</Link> },
+    { key: 'tags', header: 'Tags', render: c => <TagBadges tags={c.tags} /> },
     { key: 'email', header: 'Email', render: (c) => c.email },
     { key: 'phone', header: 'Phone', render: (c) => <span className="tabular-nums">{c.phone}</span> },
     { key: 'online', header: 'Online account', render: (c) => (c.hasPassword ? <Badge tone="success" icon="✓">Active</Badge> : <Badge tone="neutral" icon="–">No password yet</Badge>) },
@@ -111,6 +116,7 @@ export default function Customers() {
 
       <form role="search" onSubmit={(e) => e.preventDefault()} className="max-w-xl">
         <Input label="Search" type="search" autoFocus value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Name, email or phone" hint="Part of a name works, and the phone with or without +961 and spaces." />
+        <label>Filter by tag <select value={tagId} onChange={e => setTagId(e.target.value)}><option value="">All tags</option>{tags.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
       </form>
 
       {error && <Alert tone="danger" title="We could not search customers">{error}</Alert>}

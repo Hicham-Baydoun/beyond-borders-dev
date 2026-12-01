@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Alert, Badge, Button, Spinner, useToast } from '../../components/ui';
+import StaffNotes from './StaffNotes.jsx';
 import { CustomerDialog } from './Customers.jsx';
 import { StaffBookingsTable } from './Bookings.jsx';
 
@@ -58,6 +59,7 @@ export default function CustomerRecord() {
         </div>
       </dl>
 
+      <StaffNotes key={c.id} customer={c} refresh={load} />
       <section className="space-y-3" aria-labelledby="history-title">
         <h2 id="history-title" className="text-2xl">Booking history</h2>
         <StaffBookingsTable bookings={state.bookings} showCustomer={false} empty="No bookings yet." />

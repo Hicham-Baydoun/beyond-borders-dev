@@ -119,6 +119,8 @@ enum EmailStatus {
 // ---------- Users (M1, M7) ----------
 
 model Customer {
+  staffNotes CustomerNote[]
+  staffTags CustomerTagLink[]
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
@@ -143,6 +145,7 @@ model Customer {
 }
 
 model StaffUser {
+  customerNotes CustomerNote[]
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
@@ -599,4 +602,33 @@ model BranchExpense {
 
   @@index([branchId, month])
   @@map("branch_expense")
+}
+
+model CustomerNote {
+  id Int @id @default(autoincrement())
+  customerId Int
+  authorId Int
+  text String @db.VarChar(1000)
+  createdAt DateTime @default(now())
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  author StaffUser @relation(fields: [authorId], references: [id])
+  @@index([customerId, createdAt])
+  @@map("customer_note")
+}
+
+model CustomerTag {
+  id Int @id @default(autoincrement())
+  name String @unique @db.VarChar(60)
+  customers CustomerTagLink[]
+  @@map("customer_tag")
+}
+
+model CustomerTagLink {
+  customerId Int
+  tagId Int
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tag CustomerTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@id([customerId, tagId])
+  @@index([tagId])
+  @@map("customer_tag_link")
 }

@@ -4,7 +4,7 @@ const service = require('./service');
 
 module.exports = {
   search: handle(async (req, res) => {
-    const customers = await service.search(req.query.search);
+    const customers = await service.search(req.query.search, req.query.tagId);
     res.json({ customers, message: customers.length ? undefined : 'No customer found.' });
   }),
 
