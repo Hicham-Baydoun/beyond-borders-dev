@@ -213,9 +213,20 @@ describe('FR-ACC-02 switched off (REQUIRE_EMAIL_CONFIRMATION=false)', () => {
     await agent.get('/api/v1/auth/me').expect(200);
   });
 
-  test('a deactivated account stays refused', async () => {
-    const customer = await activeCustomer({ status: 'DEACTIVATED' });
-    const res = await request(app).post('/api/v1/auth/login').send({ email: customer.email, password: PW });
+  test('an account deactivated while its owner logs in is refused, not given a session that dies at once', async () => {
+    env.REQUIRE_EMAIL_CONFIRMATION = true;
+    const body = valid();
+    await request(app).post('/api/v1/auth/register').send(body).expect(201);
+    env.REQUIRE_EMAIL_CONFIRMATION = false;
+    const repo = require('../repository');
+    const activate = repo.activateUnconfirmedCustomer;
+    // An administrator deactivates the account between the password check and the activation.
+    const spy = jest.spyOn(repo, 'activateUnconfirmedCustomer').mockImplementationOnce(async (id) => {
+      await prisma.customer.update({ where: { id }, data: { status: 'DEACTIVATED' } });
+      return activate(id);
+    });
+    const res = await request(app).post('/api/v1/auth/login').send({ email: body.email, password: PW });
+    spy.mockRestore();
     expect(res.status).toBe(403);
     expect(res.body.details.code).toBe('DEACTIVATED');
   });

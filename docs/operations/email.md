@@ -20,7 +20,8 @@ never arrives, so nobody could ever log in. Until a provider is set up, the live
 - no confirmation email is sent.
 
 The price: anyone can sign up with an email address that is not theirs. Once emails arrive (the steps below), set
-`REQUIRE_EMAIL_CONFIRMATION=true` again.
+`REQUIRE_EMAIL_CONFIRMATION=true` again. Accounts made while it was off stay active: their address was never checked,
+so their password links and booking emails go to whatever address was typed at sign-up.
 
 ## Render's free plan blocks the usual mail ports
 
