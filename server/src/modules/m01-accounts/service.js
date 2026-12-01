@@ -591,6 +591,7 @@ async function accountName(kind, id) {
 
 module.exports = {
   staffNamesByIds: repo.staffNamesByIds,
+  reportRecipients: repo.reportRecipients,
   branchFilter,
   branchFor,
   getOpenBranch,

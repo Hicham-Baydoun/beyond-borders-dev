@@ -32,6 +32,8 @@ const salesQuery = reportQuery.and(
   }),
 );
 
+router.get('/reports/occupancy', requireRole(Roles.ADMINISTRATOR), validate({ query: reportQuery }), controller.occupancy);
+router.get('/reports/agents', requireRole(Roles.ADMINISTRATOR), validate({ query: reportQuery }), controller.agents);
 router.get('/reports/sales', requireRole(Roles.ADMINISTRATOR), validate({ query: salesQuery }), controller.sales);
 router.get('/reports/cancellations', requireRole(Roles.ADMINISTRATOR), validate({ query: reportQuery }), controller.cancellations);
 router.get('/reports/profit', requireRole(Roles.ADMINISTRATOR), validate({ query: reportQuery }), controller.profit);

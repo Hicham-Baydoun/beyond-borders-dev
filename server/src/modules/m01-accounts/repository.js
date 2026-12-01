@@ -237,8 +237,13 @@ async function deactivateBranchIfEmpty(id) {
 
 const staffNamesByIds = ids => prisma.staffUser.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
 
+const reportRecipients = () => prisma.staffUser.findMany({
+  where: { status: 'ACTIVE', role: { in: ['ADMINISTRATOR', 'SUPER_ADMIN'] } },
+  select: { id: true, email: true, role: true, branchId: true },
+});
 module.exports = {
   staffNamesByIds,
+  reportRecipients,
   useResetToken,
   listStaff,
   createStaff,
