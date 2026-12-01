@@ -18,7 +18,10 @@ async function withBookingCounts(customers) {
   return customers.map(c => ({ ...c, bookings: counts.get(c.id) ?? 0, tags: tags.get(c.id) }));
 }
 
-const search = async (term, tagId) => withBookingCounts(await accounts.searchCustomers(term, tagId));
+async function search(term, tagId) {
+  const links = tagId && await prisma.customerTagLink.findMany({ where: { tagId }, select: { customerId: true } });
+  return withBookingCounts(await accounts.searchCustomers(term, links?.map(link => link.customerId)));
+}
 
 const create = (data, staff) => accounts.createCustomerByStaff(data, staff);
 
