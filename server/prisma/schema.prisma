@@ -229,7 +229,8 @@ model Photo {
   package       Package? @relation(fields: [packageId], references: [id])
   id            Int         @id @default(autoincrement())
   destinationId Int?
-  destination   Destination? @relation(fields: [destinationId], references: [id])
+  // Restrict, as when the column was required (KAN-121 only made it optional): a destination with photos stays.
+  destination   Destination? @relation(fields: [destinationId], references: [id], onDelete: Restrict)
   filePath      String
 
   @@map("photo")
@@ -617,7 +618,7 @@ model CustomerNote {
   text String @db.VarChar(1000)
   createdAt DateTime @default(now())
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  author StaffUser @relation(fields: [authorId], references: [id])
+  author StaffUser @relation(fields: [authorId], references: [id], onDelete: NoAction) // as created by its migration
   @@index([customerId, createdAt])
   @@map("customer_note")
 }
