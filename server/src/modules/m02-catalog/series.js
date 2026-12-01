@@ -40,9 +40,12 @@ async function duplicatePackage(id, actor) {
         promotions: true, photos: { orderBy: { id: 'asc' } }, destination: { include: { photos: { orderBy: { id: 'asc' } } } },
       } });
       if (!source) throw notFound();
-      const { destinationId, description, includedServices, pricePerPerson, currency, durationDays } = source;
+      // The child and infant rates and the single supplement (KAN-107, KAN-108) are prices too: a copy without them
+      // would charge children the adult price and offer no single rooms.
+      const { destinationId, description, includedServices, pricePerPerson, currency, durationDays, childPercent, infantPercent, singleSupplement } = source;
       const clone = await tx.package.create({ data: {
         title: source.title.slice(0, 153) + ' (copy)', destinationId, description, includedServices, pricePerPerson, currency, durationDays,
+        childPercent, infantPercent, singleSupplement,
         status: 'ARCHIVED', ownPhotos: true,
         promotions: { create: source.promotions.map(({ name, type, value, startDate, endDate }) => ({ name, type, value, startDate, endDate })) },
       } });
