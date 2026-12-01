@@ -131,8 +131,9 @@ async function generated(kind, reference, user) {
 
 // For the confirmation email (M8): writes both PDFs and returns them as attachments ([{ filename, path }]).
 // An empty list when the booking is not confirmed.
-async function ensureBookingDocuments(bookingId) {
-  const data = await bookings.documentData(bookingId);
+// data: the caller's bookings.documentData(), when it already has it.
+async function ensureBookingDocuments(bookingId, data = null) {
+  data ??= await bookings.documentData(bookingId);
   if (!data?.confirmedAt) return [];
   const files = [];
   for (const kind of ['invoice', 'itinerary']) {
@@ -188,4 +189,4 @@ async function download(id, user) {
   return { filename: doc.originalName, mimeType: doc.mimeType, buffer: await storage.read(doc.filePath) };
 }
 
-module.exports = { generated, ensureBookingDocuments, attach, download, listForBooking, invoicePdf, itineraryPdf, fileKind, MSG };
+module.exports = { TYPE_LABEL, generated, ensureBookingDocuments, attach, download, listForBooking, invoicePdf, itineraryPdf, fileKind, MSG };

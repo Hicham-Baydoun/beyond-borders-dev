@@ -23,6 +23,14 @@ async function totals(bookingId, db = prisma) {
   return { paid: sum('PAYMENT'), refunded: sum('REFUND') };
 }
 
+// totals() for many bookings at once: rows { bookingId, type, _sum: { amount } }.
+const totalsByBooking = (bookingIds) =>
+  prisma.payment.groupBy({
+    by: ['bookingId', 'type'],
+    where: { bookingId: { in: bookingIds }, OR: [{ type: 'PAYMENT' }, { type: 'REFUND', refundStatus: 'COMPLETED' }] },
+    _sum: { amount: true },
+  });
+
 // The payment a refund goes back through (BR-05: same method as the payment).
 const latestPayment = (bookingId, db = prisma) =>
   db.payment.findFirst({ where: { bookingId, type: 'PAYMENT' }, orderBy: [{ paidOn: 'desc' }, { id: 'desc' }] });
@@ -47,4 +55,4 @@ const listRefunds = ({ status, branch }) =>
     take: 200,
   });
 
-module.exports = { findByGatewayTxn, findById, create, update, listForBooking, totals, latestPayment, completePendingRefund, countPendingRefunds, listRefunds };
+module.exports = { findByGatewayTxn, findById, create, update, listForBooking, totals, totalsByBooking, latestPayment, completePendingRefund, countPendingRefunds, listRefunds };

@@ -8,6 +8,14 @@ import { Alert, Badge, Button, EmptyState, Input, Select, Spinner, formatPrice }
 
 const FILTERS = ['destination', 'from', 'to', 'maxPrice', 'travelers', 'sort'];
 // FR-SRC-02
+const byDate = (a, b) => a.departureDate.localeCompare(b.departureDate) || a.title.localeCompare(b.title);
+const comparators = {
+  date: byDate,
+  price_asc: (a, b) => Number(a.pricePerPerson) - Number(b.pricePerPerson) || byDate(a, b),
+  price_desc: (a, b) => Number(b.pricePerPerson) - Number(a.pricePerPerson) || byDate(a, b),
+  popularity: (a, b) => b.popularity - a.popularity || byDate(a, b),
+};
+const sortResults = (rows, sort) => [...rows].sort(comparators[sort] ?? byDate);
 const sortOptions = [
   { value: 'date', label: 'Soonest first' },
   { value: 'price_asc', label: 'Lowest price first' },
@@ -63,7 +71,9 @@ export default function Search() {
   const applied = filtersFrom(params);
   const [form, setForm] = useState(applied);
   const [state, setState] = useState({ loading: true, error: null, results: [] });
-  const query = new URLSearchParams(Object.entries(applied).filter(([, v]) => v)).toString();
+  // The sort is applied here to the results already loaded, so changing it doesn't search again.
+  const query = new URLSearchParams(Object.entries(applied).filter(([k, v]) => v && k !== 'sort')).toString();
+  const results = sortResults(state.results, applied.sort || 'date');
 
   useEffect(() => {
     let live = true;
@@ -126,7 +136,7 @@ export default function Search() {
             />
           </div>
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {state.results.map((r) => <ResultCard key={r.departureId} r={r} travelers={applied.travelers} />)}
+            {results.map((r) => <ResultCard key={r.departureId} r={r} travelers={applied.travelers} />)}
           </div>
         </section>
       )}

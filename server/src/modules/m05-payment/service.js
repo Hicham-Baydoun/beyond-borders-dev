@@ -59,6 +59,19 @@ async function amountPaid(bookingId, db) {
   return new D(paid).minus(refunded).toFixed(2);
 }
 
+// The same sum from payment DTOs a caller already has (no extra query).
+const amountPaidFrom = (rows) =>
+  rows.reduce((sum, p) => (p.type === 'PAYMENT' ? sum.plus(p.amount) : p.refundStatus === 'COMPLETED' ? sum.minus(p.amount) : sum), new D(0)).toFixed(2);
+
+// Map(bookingId -> amount paid) for many bookings in one query.
+async function amountsPaid(bookingIds) {
+  if (!bookingIds.length) return new Map();
+  const rows = await repo.totalsByBooking(bookingIds);
+  const out = new Map(bookingIds.map((id) => [id, new D(0)]));
+  for (const r of rows) out.set(r.bookingId, out.get(r.bookingId)[r.type === 'PAYMENT' ? 'plus' : 'minus'](r._sum.amount ?? 0));
+  return new Map([...out].map(([id, v]) => [id, v.toFixed(2)]));
+}
+
 const paymentsForBooking = async (bookingId) => (await repo.listForBooking(bookingId)).map(paymentDto);
 
 // FR-PAY-02: the full amount or nothing. Deposits and partial payments are refused.
@@ -292,6 +305,8 @@ module.exports = {
   completeOfficeRefund,
   listRefunds,
   amountPaid,
+  amountPaidFrom,
+  amountsPaid,
   paymentsForBooking,
   assertFullAmount,
   MSG,

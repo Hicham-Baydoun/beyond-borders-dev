@@ -234,9 +234,15 @@ const departureDto = (d) => ({
 // GET /bookings/:ref. Passports go through toTravelerDto(): full for staff, last 3 characters for customers.
 async function getBooking(reference, user) {
   const b = await findAccessible(reference, user);
-  const departure = await catalog().getDeparture(b.departureId);
-  const holdMs = b.status === 'PENDING' ? b.holdUntil.getTime() - clock.now().getTime() : 0;
   const staffView = isStaffRole(user.role);
+  // Independent reads, in parallel (this is the most visited booking page).
+  const [departure, paymentRows, documentRows, customer] = await Promise.all([
+    catalog().getDeparture(b.departureId),
+    payments().paymentsForBooking(b.id),
+    documents().listForBooking(b.id),
+    staffView ? accounts.getCustomer(b.customerId) : null,
+  ]);
+  const holdMs = b.status === 'PENDING' ? b.holdUntil.getTime() - clock.now().getTime() : 0;
   return {
     ...summaryDto(b),
     holdActive: holdMs > 0,
@@ -250,14 +256,14 @@ async function getBooking(reference, user) {
     createdBy: b.createdByStaff?.fullName ?? null,
     ...(staffView && { branch: b.branch ?? null }),
     ...allowedActions(b, departure),
-    amountPaid: await payments().amountPaid(b.id),
+    amountPaid: payments().amountPaidFrom(paymentRows),
     departure: departureDto(departure),
     travelers: b.travelers.map((t) => toTravelerDto({ ...t, dateOfBirth: day(t.dateOfBirth), passportExpiry: day(t.passportExpiry) }, user.role)),
-    payments: await payments().paymentsForBooking(b.id),
+    payments: paymentRows,
     // FR-DOC-02: invoice, itinerary and travel documents, once the booking has been confirmed.
     documentsReady: Boolean(b.confirmedAt),
-    documents: await documents().listForBooking(b.id),
-    ...(staffView && { customer: await accounts.getCustomer(b.customerId) }),
+    documents: documentRows,
+    ...(staffView && { customer }),
   };
 }
 
@@ -416,16 +422,17 @@ async function cancel(reference, user, reason) {
 // Who is affected, with what they would get back (100% of what they paid).
 async function bookingsOnDeparture(departureId) {
   const rows = await repo.listActiveOnDeparture(departureId);
-  const customers = await accounts.customersByIds([...new Set(rows.map((b) => b.customerId))]);
-  return Promise.all(
-    rows.map(async (b) => ({
-      reference: b.reference,
-      status: b.status,
-      travelers: b._count.travelers,
-      customer: customers.get(b.customerId)?.fullName ?? null,
-      refundAmount: await payments().amountPaid(b.id),
-    })),
-  );
+  const [customers, paid] = await Promise.all([
+    accounts.customersByIds([...new Set(rows.map((b) => b.customerId))]),
+    payments().amountsPaid(rows.map((b) => b.id)),
+  ]);
+  return rows.map((b) => ({
+    reference: b.reference,
+    status: b.status,
+    travelers: b._count.travelers,
+    customer: customers.get(b.customerId)?.fullName ?? null,
+    refundAmount: paid.get(b.id) ?? '0.00',
+  }));
 }
 
 // Cancels every Pending or Confirmed booking of a cancelled departure: each in its own transaction, then a 100%

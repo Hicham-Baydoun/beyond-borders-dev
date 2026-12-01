@@ -138,7 +138,7 @@ async function login({ email, password }, meta = {}) {
   const now = clock.now();
 
   if (account.lockedUntil && account.lockedUntil > now) {
-    emit(Events.LOGIN_FAILED, { kind, id: account.id, reason: 'LOCKED', ...meta });
+    emit(Events.LOGIN_FAILED, { kind, id: account.id, name: account.fullName, reason: 'LOCKED', ...meta });
     throw locked(MSG.locked, { lockedUntil: account.lockedUntil });
   }
 
@@ -148,7 +148,7 @@ async function login({ email, password }, meta = {}) {
     // so a lock set meanwhile by a concurrent failed login is never wiped.
     if (account.lockedUntil) await repo.clearExpiredLock(kind, account.id, account.lockedUntil);
     const updated = await repo.addFailedLogin(kind, account.id);
-    emit(Events.LOGIN_FAILED, { kind, id: account.id, reason: 'WRONG_PASSWORD', ...meta });
+    emit(Events.LOGIN_FAILED, { kind, id: account.id, name: account.fullName, reason: 'WRONG_PASSWORD', ...meta });
     if (updated.failedLoginCount >= MAX_FAILED_LOGINS) {
       const lockedUntil = addMinutes(now, LOCK_MINUTES);
       await repo.lockUnlessLocked(kind, account.id, lockedUntil, now);
@@ -163,7 +163,7 @@ async function login({ email, password }, meta = {}) {
     // If one did, refuse this login too, exactly like the lock check at the top.
     const { count } = await repo.resetLoginStateUnlessLocked(kind, account.id, now);
     if (count === 0) {
-      emit(Events.LOGIN_FAILED, { kind, id: account.id, reason: 'LOCKED', ...meta });
+      emit(Events.LOGIN_FAILED, { kind, id: account.id, name: account.fullName, reason: 'LOCKED', ...meta });
       throw locked(MSG.locked);
     }
   }
@@ -171,7 +171,7 @@ async function login({ email, password }, meta = {}) {
   if (account.status === 'DEACTIVATED') throw forbidden(MSG.deactivated, { code: 'DEACTIVATED' });
 
   const user = sessionUser(kind, account);
-  emit(Events.LOGIN_SUCCEEDED, { kind, id: account.id, ...meta });
+  emit(Events.LOGIN_SUCCEEDED, { kind, id: account.id, name: account.fullName, ...meta });
   return user;
 }
 
