@@ -33,7 +33,11 @@ const MSG = {
   notFailed: 'Only failed emails can be sent again; this one is still being tried or was sent.',
   smtp: 'The mail server did not accept the message.',
   oneTimeLink: 'This email held a one-time link and cannot be sent again. Ask the person to request a new link.',
+  testAddress: 'Not sent: a test address (.test), which can never receive mail.',
 };
+
+// Reserved test domains (RFC 2606, RFC 6761): no mail can ever arrive there. The testers' accounts use bbtravel.test.
+const isTestAddress = (address) => /@[^@\s]+\.(test|example|invalid|localhost)$/i.test(String(address).trim());
 
 const WIPED = '<p>[Removed: this email held a one-time link.]</p>';
 const wipe = (row) => (row.linkExpiresAt ? { bodyHtml: WIPED, bodyText: null } : {});
@@ -46,6 +50,11 @@ async function trySend(row) {
   if (!(await repo.claim(row.id, now, new Date(now.getTime() + RETRY_MINUTES * MINUTE)))) return repo.findById(row.id);
   if (row.linkExpiresAt && row.linkExpiresAt <= now) {
     return repo.update(row.id, { status: 'FAILED', lastError: MSG.oneTimeLink, ...wipe(row) });
+  }
+  // On the live site an email to a test account is recorded, never sent: it would bounce into the agency's inbox and
+  // use the day's limit. Development still sends it, to Mailpit.
+  if (require('../../config/env').NODE_ENV === 'production' && isTestAddress(row.recipient)) {
+    return repo.update(row.id, { status: 'SENT', sentAt: now, attempts: row.attempts + 1, lastError: MSG.testAddress, ...wipe(row) });
   }
   const day = agencyToday();
   const limit = require('../../config/env').MAIL_DAILY_LIMIT;
