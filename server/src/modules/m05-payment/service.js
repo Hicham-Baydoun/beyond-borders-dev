@@ -137,6 +137,7 @@ async function recordOfficePayment(staff, { reference, amount, method, paidOn, r
 // Returns what happened, for the log and the tests: 'ignored', 'unknown_booking', 'duplicate', 'confirmed', 'late',
 // 'refund_completed' or 'refund_failed'.
 async function handleWebhook(rawBody, signature) {
+  const receivedAt = Date.now(); // NFR-PER-02 timing (see logTiming)
   if (!env.STRIPE_WEBHOOK_SECRET) throw new AppError(503, 'Card payments are not set up.');
   let event;
   try {
@@ -149,6 +150,7 @@ async function handleWebhook(rawBody, signature) {
   const session = event.data.object;
   if (session.payment_status !== 'paid') return 'ignored'; // declined or unpaid: the booking stays PENDING
   return recordCardPayment({
+    receivedAt,
     reference: session.metadata?.bookingReference,
     paymentIntentId: session.payment_intent,
     amountCents: session.amount_total,
@@ -156,7 +158,15 @@ async function handleWebhook(rawBody, signature) {
   });
 }
 
-async function recordCardPayment({ reference, paymentIntentId, amountCents, currency }) {
+// NFR-PER-02 (KAN-71): one log line per card payment with the webhook's arrival and commit times, so the time to
+// "Confirmed" can be measured from the server log. Real time (Date.now), not the staging clock: it measures.
+function logTiming(reference, result, receivedAt) {
+  if (env.NODE_ENV === 'test' || !receivedAt) return;
+  const committedAt = Date.now();
+  console.log(JSON.stringify({ event: 'payment-timing', reference, result, receivedAt: new Date(receivedAt).toISOString(), committedAt: new Date(committedAt).toISOString(), ms: committedAt - receivedAt }));
+}
+
+async function recordCardPayment({ reference, paymentIntentId, amountCents, currency, receivedAt }) {
   const outcome = await bookings.withLockedBooking(reference ?? '', async (tx, booking) => {
     if (!booking) return { result: 'unknown_booking' };
     // Stripe retries webhooks: the same payment intent is recorded once.
@@ -177,6 +187,7 @@ async function recordCardPayment({ reference, paymentIntentId, amountCents, curr
     return { result: 'late', booking, payment, changes, reason: fullAmount ? 'NOT_PENDING' : 'WRONG_AMOUNT' };
   });
 
+  logTiming(reference, outcome.result, receivedAt);
   // After the commit: announcements and the refund call (never inside the transaction; keep the webhook fast).
   for (const change of outcome.changes ?? []) bookings.announce(change);
   if (outcome.result === 'confirmed') {
