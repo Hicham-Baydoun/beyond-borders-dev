@@ -2,11 +2,11 @@
 // the payments table, the cancel dialog (FR-BKG-06) and the traveler-change dialog (FR-BKG-05).
 // The server checks every rule again; these only show what it will allow.
 import { useEffect, useState } from 'react';
-import { bookingCancelSchema, travelerChangeSchema } from '@bb/shared';
+import { DOCUMENT_TYPES, bookingCancelSchema, travelerChangeSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { fieldError, FormError } from '../../components/ui/FormField.jsx';
-import { Alert, Badge, Button, Modal, Spinner, Table, Textarea, formatPrice } from '../../components/ui';
+import { Alert, Badge, Button, Modal, Select, Spinner, Table, Textarea, formatPrice, useToast } from '../../components/ui';
 import { TravelerFields } from './Book.jsx';
 
 const METHOD = { CARD: 'Card', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer' };
@@ -129,5 +129,86 @@ export function EditTravelersDialog({ booking, staff = false, onClose, onDone })
         </div>
       </form>
     </Modal>
+  );
+}
+
+// FR-DOC-02: invoice, itinerary and the supplier documents, as downloads through the protected API routes.
+// staff: also the upload form (FR-DOC-01). onUploaded: reloads the booking.
+export function DocumentsSection({ booking, staff = false, onUploaded }) {
+  const docs = booking.documents ?? [];
+  return (
+    <section className="space-y-3" aria-labelledby="documents-title">
+      <h2 id="documents-title" className="text-2xl">Documents</h2>
+      {booking.documentsReady ? (
+        <ul className="divide-y divide-primary-900/10 border border-primary-900/10 bg-surface">
+          <DocumentLink href={`/api/v1/documents/invoice/${booking.reference}`} label={`Invoice_${booking.reference}.pdf`} type="Invoice" />
+          <DocumentLink href={`/api/v1/documents/itinerary/${booking.reference}`} label={`Itinerary_${booking.reference}.pdf`} type="Itinerary" />
+          {docs.map((d) => (
+            <DocumentLink key={d.id} href={d.url} label={d.originalName} type={d.typeLabel} meta={staff ? `Added by ${d.uploadedBy ?? 'staff'}` : null} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-primary-600">
+          {staff ? 'The invoice and itinerary are created when the booking is confirmed.' : 'Your documents will be available here after payment.'}
+        </p>
+      )}
+      {staff && !booking.documentsReady && docs.length > 0 && (
+        <ul className="divide-y divide-primary-900/10 border border-primary-900/10 bg-surface">
+          {docs.map((d) => <DocumentLink key={d.id} href={d.url} label={d.originalName} type={d.typeLabel} meta={`Added by ${d.uploadedBy ?? 'staff'}`} />)}
+        </ul>
+      )}
+      {staff && ['PENDING', 'CONFIRMED', 'COMPLETED'].includes(booking.status) && <UploadDocument reference={booking.reference} onUploaded={onUploaded} />}
+    </section>
+  );
+}
+
+function DocumentLink({ href, label, type, meta }) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+      <span className="min-w-0">
+        <span className="block text-xs uppercase tracking-[0.2em] text-primary-500">{type}</span>
+        <span className="block truncate font-medium text-primary-900">{label}</span>
+        {meta && <span className="block text-xs text-primary-500">{meta}</span>}
+      </span>
+      <Button size="sm" variant="secondary" href={href} download>Download</Button>
+    </li>
+  );
+}
+
+// FR-DOC-01: PDF, JPG or PNG up to 10 MB; the server checks the type from the file's content.
+function UploadDocument({ reference, onUploaded }) {
+  const toast = useToast();
+  const [docType, setDocType] = useState('E_TICKET');
+  const [file, setFile] = useState(null);
+  const [state, setState] = useState({ busy: false, error: null });
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!file) return setState({ busy: false, error: 'Choose the file to attach.' });
+    const body = new FormData();
+    body.append('reference', reference);
+    body.append('docType', docType);
+    body.append('file', file);
+    setState({ busy: true, error: null });
+    try {
+      const r = await api('/documents', { method: 'POST', body });
+      toast.success('Document attached', r.message);
+      setFile(null);
+      e.target.reset();
+      setState({ busy: false, error: null });
+      onUploaded?.();
+    } catch (err) {
+      setState({ busy: false, error: err.details?.file?.[0] ?? err.message });
+    }
+  };
+  return (
+    <form onSubmit={submit} noValidate className="grid gap-4 border border-dashed border-primary-900/25 p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+      <Select label="Type" value={docType} onChange={(e) => setDocType(e.target.value)} options={DOCUMENT_TYPES} />
+      <div className="space-y-1.5">
+        <label htmlFor="document-file" className="block text-[0.65rem] font-medium uppercase tracking-[0.22em] text-primary-600">File (PDF, JPG or PNG, up to 10 MB)</label>
+        <input id="document-file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="block w-full min-w-0 text-sm" aria-describedby={state.error ? 'document-error' : undefined} />
+      </div>
+      <Button type="submit" loading={state.busy}>Attach</Button>
+      {state.error && <p id="document-error" role="alert" className="text-sm font-medium text-danger-700 sm:col-span-3">⚠ {state.error}</p>}
+    </form>
   );
 }

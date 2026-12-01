@@ -21,6 +21,7 @@ const repo = require('./repository');
 const catalog = () => require('../m02-catalog/service');
 const payments = () => require('../m05-payment/service');
 const policy = () => require('../m11-admin/service');
+const documents = () => require('../m06-documents/service');
 
 const HOLD_MINUTES = 15; // BR-02, online bookings
 const AGENT_HOLD_HOURS = 24; // BR-02, agent bookings
@@ -232,6 +233,9 @@ async function getBooking(reference, user) {
     departure: departureDto(departure),
     travelers: b.travelers.map((t) => toTravelerDto({ ...t, dateOfBirth: day(t.dateOfBirth), passportExpiry: day(t.passportExpiry) }, user.role)),
     payments: await payments().paymentsForBooking(b.id),
+    // FR-DOC-02: invoice, itinerary and travel documents, once the booking has been confirmed.
+    documentsReady: Boolean(b.confirmedAt),
+    documents: await documents().listForBooking(b.id),
     ...(staffView && { customer: await accounts.getCustomer(b.customerId) }),
   };
 }
@@ -394,6 +398,52 @@ async function completeFinishedTrips() {
   return { completed: rows.length, departed };
 }
 
+// ---------- For M6 (documents) and M8 (emails) ----------
+
+// Who may open a booking's documents: its customer, or staff. Others get 404, as for the booking itself.
+async function findForDocuments(reference, user) {
+  const b = await findAccessible(reference, user);
+  return { id: b.id, reference: b.reference, status: b.status, confirmedAt: b.confirmedAt };
+}
+async function findForDocumentsById(bookingId, user) {
+  const b = await repo.findById(bookingId);
+  const own = b && user.kind === 'CUSTOMER' && b.customerId === user.id;
+  if (!b || !(own || isStaffRole(user.role))) throw notFound(MSG.bookingNotFound);
+  return { id: b.id, reference: b.reference, status: b.status, confirmedAt: b.confirmedAt };
+}
+
+// Everything an invoice, an itinerary or an email shows about a booking. Traveler names only: passports never
+// appear in documents or emails. Null when the booking does not exist.
+async function documentData(bookingId) {
+  const b = await repo.findById(bookingId);
+  if (!b) return null;
+  const [departure, customer, paymentRows] = await Promise.all([
+    catalog().getDeparture(b.departureId),
+    accounts.getCustomer(b.customerId),
+    payments().paymentsForBooking(b.id),
+  ]);
+  return {
+    id: b.id,
+    reference: b.reference,
+    status: b.status,
+    channel: b.channel,
+    createdAt: b.createdAt,
+    confirmedAt: b.confirmedAt,
+    cancelledAt: b.cancelledAt,
+    cancelReason: b.cancelReason,
+    pricePerPerson: b.pricePerPerson.toFixed(2),
+    totalPrice: b.totalPrice.toFixed(2),
+    currency: b.currency,
+    customer: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone },
+    travelers: b.travelers.map((t) => ({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth) })),
+    departure: { ...departureDto(departure), package: departure.package },
+    payments: paymentRows,
+  };
+}
+
+// FR-NOT-04: confirmed bookings leaving on this agency day.
+const confirmedDepartingOn = (date) => repo.listConfirmedDepartingOn(date);
+
 // ---------- For M5 (payments) ----------
 
 // The fields a payment needs. Customers only get their own booking.
@@ -431,6 +481,10 @@ module.exports = {
   setCheckoutSession,
   withLockedBooking,
   withLockedBookingById,
+  findForDocuments,
+  findForDocumentsById,
+  documentData,
+  confirmedDepartingOn,
   HOLD_MINUTES,
   AGENT_HOLD_HOURS,
   CHANGE_DAYS,

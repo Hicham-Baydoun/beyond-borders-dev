@@ -7,4 +7,5 @@ module.exports = {
   ...require('./schemas/booking'),
   ...require('./schemas/payment'),
   ...require('./schemas/customer'),
+  ...require('./schemas/document'),
 };

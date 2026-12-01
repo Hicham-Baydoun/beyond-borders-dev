@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { Alert, BookingStatusBadge, Button, Spinner, Table, formatPrice, useToast } from '../../components/ui';
-import { CancelBookingDialog, EditTravelersDialog, PaymentsTable } from './BookingActions.jsx';
+import { CancelBookingDialog, DocumentsSection, EditTravelersDialog, PaymentsTable } from './BookingActions.jsx';
 import { PayButton, mmss, useCountdown } from './payment.jsx';
 
 export function useBooking(reference) {
@@ -82,7 +82,7 @@ export default function BookingSummary() {
 
       {booking.status === 'CONFIRMED' && (
         <Alert tone="success" title="Your booking is confirmed">
-          Keep your reference <strong>{booking.reference}</strong>. Your invoice and itinerary will arrive by email.
+          Keep your reference <strong>{booking.reference}</strong>. Your invoice and itinerary are below and in your email.
         </Alert>
       )}
 
@@ -121,6 +121,8 @@ export default function BookingSummary() {
       </section>
 
       <Table columns={travelerColumns} rows={booking.travelers} caption="Travelers" />
+
+      {['CONFIRMED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(booking.status) && <DocumentsSection booking={booking} />}
 
       {booking.payments.length > 0 && (
         <section className="space-y-3" aria-labelledby="payments-title">

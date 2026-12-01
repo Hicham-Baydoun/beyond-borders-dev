@@ -171,6 +171,8 @@ test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
     await page.getByRole('button', { name: /^Record .* and confirm$/ }).click();
     await expect(page.getByRole('cell', { name: 'R-SMOKE-1' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Record payment' })).toHaveCount(0); // confirmed: nothing left to pay
+    await expect(page.getByText(`Invoice_${reference}.pdf`)).toBeVisible(); // FR-PAY-05
+    await expect(page.getByRole('button', { name: 'Attach' })).toBeVisible(); // FR-DOC-01
 
     // The customer finds it in My bookings, opens it and cancels: the refund is shown before confirming.
     await page.context().clearCookies();
