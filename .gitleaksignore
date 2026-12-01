@@ -1,0 +1,5 @@
+# Known false positives of the secret scanner (gitleaks), one fingerprint per line: commit:file:rule:line.
+# Only for sample values that are not real secrets; never list a real key here: rotate it instead.
+
+# KAN-127: a sample relay secret in the mailer unit test (now made at run time in the same test).
+46f44e90e5bb4eb3db29353a87c275b84076ee34:server/tests/unit/mailer.unit.test.js:generic-api-key:33

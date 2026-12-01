@@ -73,6 +73,16 @@ function runSafetyChecks(vars = process.env) {
       : 'SMTP_PASS is set but SMTP_USER is not: the password is never used. Add the login or remove both.',
   );
 
+  add(
+    'mail-relay-pair',
+    'error',
+    Boolean(env.MAIL_RELAY_URL) === Boolean(env.MAIL_RELAY_SECRET),
+    'The Gmail relay link and secret are set together',
+    env.MAIL_RELAY_URL
+      ? 'MAIL_RELAY_URL is set but MAIL_RELAY_SECRET is not: the relay refuses every email. Add the SECRET from the script.'
+      : 'MAIL_RELAY_SECRET is set but MAIL_RELAY_URL is not: emails still go through SMTP. Add the web app link or remove both.',
+  );
+
   const sameChar = /^(.)\1+$/.test(env.ENCRYPTION_KEY);
   add(
     'encryption-key',
@@ -101,13 +111,21 @@ function runSafetyChecks(vars = process.env) {
       'Add ?sslmode=require to DATABASE_URL so passwords and passport data never cross the internet in clear.',
     );
     add('database-remote', 'warning', !LOCAL_HOST.test(env.DATABASE_URL), 'Production uses the hosted database', 'DATABASE_URL points to a local database in production.');
-    add('smtp', 'warning', env.SMTP_HOST !== 'localhost', 'Emails go to a real mail server', 'SMTP_HOST is localhost: confirmation and password emails will not reach anyone. See docs/operations/email.md.');
+    // The Gmail relay or a real SMTP server: either one delivers.
+    const canEmail = Boolean(env.MAIL_RELAY_URL) || env.SMTP_HOST !== 'localhost';
+    add(
+      'smtp',
+      'warning',
+      canEmail,
+      'Emails go to a real mail server',
+      'No email account is connected (SMTP_HOST is localhost and MAIL_RELAY_URL is not set): confirmation and password emails will not reach anyone. See docs/operations/email.md.',
+    );
     add(
       'confirmation-email',
       'error',
-      !env.REQUIRE_EMAIL_CONFIRMATION || env.SMTP_HOST !== 'localhost',
+      !env.REQUIRE_EMAIL_CONFIRMATION || canEmail,
       'New customers can get their confirmation email',
-      'New customers can never log in: they must confirm their email, but SMTP_HOST is localhost. Set up a mail provider (docs/operations/email.md), or set REQUIRE_EMAIL_CONFIRMATION=false until then.',
+      'New customers can never log in: they must confirm their email, but no email account is connected. Connect one (docs/operations/email.md), or set REQUIRE_EMAIL_CONFIRMATION=false until then.',
     );
     add(
       'confirmation-on',
@@ -119,7 +137,8 @@ function runSafetyChecks(vars = process.env) {
     add(
       'mail-from',
       'warning',
-      !/@[^\s>]+\.test\b/i.test(env.MAIL_FROM),
+      // Through the relay only the name is used: Gmail always sends from its own address.
+      Boolean(env.MAIL_RELAY_URL) || !/@[^\s>]+\.test\b/i.test(env.MAIL_FROM),
       'Emails come from a real address',
       'MAIL_FROM is a .test address, which no mail provider accepts. Use the sender address verified with the provider, for example: Beyond Borders <you@gmail.com>.',
     );
