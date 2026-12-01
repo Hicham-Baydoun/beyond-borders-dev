@@ -1,5 +1,6 @@
 // The mail connection (lib/mailer.js). No network: the options handed to nodemailer, and the Gmail relay's request
 // checked with a fake fetch.
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -30,7 +31,8 @@ test('a blocked port fails within seconds, not minutes: sign-up waits for the fi
 });
 
 describe('Gmail relay (Render free plan)', () => {
-  const relay = { url: 'https://script.google.com/macros/s/abc/exec', secret: 'relay-secret-for-tests-1234' };
+  // Made at run time: a fixed sample value looks like a leaked key to the secret scanner (gitleaks in CI).
+  const relay = { url: 'https://script.google.com/macros/s/abc/exec', secret: crypto.randomBytes(16).toString('hex') };
   const message = { from: 'Beyond Borders <no-reply@bbtravel.test>', to: 'customer@example.com', subject: 'Hello', text: 'Hi', html: '<p>Hi</p>' };
 
   // Records each request and answers with this status and body, like the Apps Script web app.
