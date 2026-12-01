@@ -75,7 +75,7 @@ export default function Login() {
           )}
           <FormError form={form} />
           <FormInput form={form} name="email" label="Email" type="email" autoComplete="email" required />
-          <FormInput form={form} name="password" label="Password" type="password" autoComplete="current-password" required />
+          <FormInput form={form} name="password" label="Password" type="password" autoComplete="current-password" revealable required />
           <p className="-mt-1 text-right text-sm">
             <Link to="/forgot-password" className="font-semibold text-primary-700 hover:text-primary-900">Forgot password?</Link>
           </p>
