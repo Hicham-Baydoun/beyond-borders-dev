@@ -142,6 +142,43 @@ describe('FR-NOT-03 new travel documents', () => {
   });
 });
 
+describe('OPS-02 test addresses on the live site', () => {
+  const env = require('../../../config/env');
+  const inProduction = async (fn) => {
+    const before = env.NODE_ENV;
+    env.NODE_ENV = 'production';
+    try {
+      return await fn();
+    } finally {
+      env.NODE_ENV = before;
+    }
+  };
+  const budget = async () => (await prisma.mailBudget.aggregate({ _sum: { reserved: true } }))._sum.reserved ?? 0;
+
+  test('in production an email to a .test address is recorded as handled, never given to the mailer, and not counted', async () => {
+    const send = jest.spyOn(mailer, 'send');
+    const reservedBefore = await budget();
+    const row = await inProduction(() => notification.queue({ to: rana.email, subject: 'OPS-02 test address', html: '<p>Hello</p>', dedupeKey: `ops02:${Date.now()}` }));
+    expect(row).toMatchObject({ status: 'SENT', lastError: 'not sent: test address' });
+    expect(send).not.toHaveBeenCalled();
+    expect(mailsTo(rana.email).filter((m) => m.subject === 'OPS-02 test address')).toHaveLength(0);
+    expect(await budget()).toBe(reservedBefore);
+  });
+
+  test('in production a real address is still sent and counted; outside production a .test address is still sent (to memory here)', async () => {
+    const send = jest.spyOn(mailer, 'send');
+    const reservedBefore = await budget();
+    const real = await inProduction(() => notification.queue({ to: 'someone@gmail.com', subject: 'OPS-02 real', html: '<p>Hi</p>', dedupeKey: `ops02:${Date.now()}:real` }));
+    expect(real.status).toBe('SENT');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(await budget()).toBe(reservedBefore + 1);
+    await prisma.emailMessage.delete({ where: { id: real.id } });
+
+    await notification.queue({ to: rana.email, subject: 'OPS-02 development', html: '<p>Hi</p>', dedupeKey: `ops02:${Date.now()}:dev` });
+    expect(mailsTo(rana.email).some((m) => m.subject === 'OPS-02 development')).toBe(true);
+  });
+});
+
 describe('FR-NOT-04 reminder 3 days before departure', () => {
   test('TC-NOT-04-01/02: nothing on Jun. 8; on Jun. 9 confirmed bookings get one reminder, once; others none', async () => {
     const t = await f.trip({ name: 'Reminder', departures: [['2027-06-12', '2027-06-16']] });
