@@ -22,6 +22,8 @@ const bookings = () => require('../m04-booking/service');
 const documents = () => require('../m06-documents/service');
 const reviews = () => require('../m09-reviews/service');
 const admin = () => require('../m11-admin/service');
+const accounts = () => require('../m01-accounts/service');
+const catalog = () => require('../m02-catalog/service');
 
 const RETRY_MINUTES = 10;
 const RETRY_HOURS = 24;
@@ -140,6 +142,13 @@ const handlers = {
 
   [Events.REFUND_COMPLETED]: ({ bookingId, paymentId }) =>
     toCustomer(bookingId, `refund:${paymentId}`, (b) => templates.refunded(b, b.payments.find((p) => p.id === paymentId) ?? { amount: 0 })),
+
+  // ENH-01 (KAN-106): the places are held for this customer; one email per offer.
+  [Events.WAITLIST_OFFERED]: async ({ entryId, customerId, departureId, travelers, offerExpiresAt }) => {
+    const [customer, departure] = await Promise.all([accounts().getCustomer(customerId), catalog().getDeparture(departureId)]);
+    if (!customer || !departure) return null;
+    return queue({ to: customer.email, ...templates.waitlistOffer({ customer, departure, travelers, offerExpiresAt }), dedupeKey: `waitlist-offer:${entryId}` });
+  },
 
   // ENH-09 (KAN-114): the day after the return (FR-BKG-09 completes the booking), "How was your trip?" with five
   // star links. Once per booking, even if the completion job runs twice; none when it is already reviewed or an

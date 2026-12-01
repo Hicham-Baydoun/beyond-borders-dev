@@ -19,6 +19,7 @@ const fromService = (modulePath, fn, ticket) => async () => {
 
 const jobs = [
   { name: 'expire-holds', schedule: '* * * * *', run: fromService('../m04-booking/service', 'expireHolds', 'FR-BKG-08 (KAN-42)') },
+  { name: 'expire-waitlist-offers', schedule: '*/10 * * * *', run: fromService('../m04-booking/service', 'expireWaitlistOffers', 'ENH-01 (KAN-106)') },
   { name: 'retry-emails', schedule: '*/10 * * * *', run: fromService('../m08-notification/service', 'sendDue', 'FR-NOT-01 (KAN-56)') },
   {
     name: 'complete-bookings',

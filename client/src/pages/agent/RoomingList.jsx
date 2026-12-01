@@ -6,6 +6,7 @@ import { PRICE_CATEGORY_LABEL } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { Alert, Button, Spinner, Table } from '../../components/ui';
+import { DepartureWaitlist } from '../booking/Waitlist.jsx';
 
 export default function RoomingList() {
   const { id } = useParams();
@@ -85,6 +86,8 @@ export default function RoomingList() {
         caption="Rooms"
         empty="No confirmed bookings on this departure yet."
       />
+
+      <DepartureWaitlist departureId={id} />
     </div>
   );
 }

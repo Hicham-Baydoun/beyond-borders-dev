@@ -67,6 +67,15 @@ enum PromoKind {
   AMOUNT
 }
 
+// ENH-01 (KAN-106): a place on the waiting list of a full departure.
+enum WaitlistStatus {
+  WAITING // in the queue
+  OFFERED // places held for this customer until offerExpiresAt
+  BOOKED // the customer booked through the offer
+  EXPIRED // the offer was not used in time
+  LEFT // the customer left the list
+}
+
 enum BookingStatus {
   PENDING
   CONFIRMED
@@ -137,6 +146,7 @@ model Customer {
 
   bookings Booking[]
   tokens   AuthToken[]
+  waitlist WaitlistEntry[]
 
   @@index([phoneDigits])
   @@map("customer")
@@ -327,6 +337,7 @@ model Departure {
   cancelReason  String?
 
   bookings Booking[]
+  waitlist WaitlistEntry[]
 
   @@index([departureDate])
   @@index([packageId])
@@ -418,6 +429,27 @@ model BookingExtra {
 
   @@index([bookingId])
   @@map("booking_extra")
+}
+
+// ENH-01 (KAN-106): the waiting list of a departure (M4). One active entry (WAITING or OFFERED) per customer and
+// departure, enforced by a partial unique index (migration 20261201170000).
+model WaitlistEntry {
+  id             Int            @id @default(autoincrement())
+  departureId    Int
+  departure      Departure      @relation(fields: [departureId], references: [id])
+  customerId     Int
+  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  travelers      Int
+  status         WaitlistStatus @default(WAITING)
+  offeredAt      DateTime?
+  offerExpiresAt DateTime?
+  bookingId      Int? // the booking made through the offer
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([departureId, status, createdAt])
+  @@index([customerId])
+  @@map("waitlist_entry")
 }
 
 // ---------- Payment (M5) - rows are never deleted (Appendix B.2) ----------

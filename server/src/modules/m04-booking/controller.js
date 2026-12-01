@@ -1,6 +1,7 @@
 // M4 Booking: turns HTTP requests into service calls.
 const { handle, actor } = require('../../lib/http');
 const service = require('./service');
+const waitlist = require('./waitlist');
 
 const { formatUsd: money } = require('../../lib/format');
 const { PRICE_CATEGORY_LABEL } = require('@bb/shared');
@@ -70,6 +71,25 @@ module.exports = {
 
   refundQuote: handle(async (req, res) => {
     res.json({ quote: await service.refundQuote(req.params.ref, req.user) });
+  }),
+
+  joinWaitlist: handle(async (req, res) => {
+    const entry = await waitlist.join(req.user, req.body);
+    res.status(201).json({ entry, message: `You are number ${entry.position} on the waiting list. We will email you if places come back.` });
+  }),
+  myWaitlist: handle(async (req, res) => {
+    res.json({ entries: await waitlist.listMine(req.user) });
+  }),
+  leaveWaitlist: handle(async (req, res) => {
+    await waitlist.leave(req.user, Number(req.params.id));
+    res.json({ message: 'You left the waiting list.' });
+  }),
+  departureWaitlist: handle(async (req, res) => {
+    res.json({ entries: await waitlist.forDeparture(Number(req.params.id)) });
+  }),
+  offerWaitlist: handle(async (req, res) => {
+    const entry = await waitlist.offerByHand(actor(req), Number(req.params.id));
+    res.json({ entry, message: `The places are held for ${waitlist.OFFER_HOURS} hours and the customer is emailed a link to book them.` });
   }),
 
   roomingList: handle(async (req, res) => {

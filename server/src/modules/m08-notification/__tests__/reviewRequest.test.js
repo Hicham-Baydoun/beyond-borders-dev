@@ -8,6 +8,7 @@ const notifications = require('../service');
 const { fixtures } = require('../../../../tests/fixtures');
 
 const app = createApp();
+jest.setTimeout(20000); // the completion job also completes old bookings of other test files
 const f = fixtures('m08reviewreq');
 
 let trip;
@@ -35,6 +36,16 @@ afterAll(async () => {
 
 const emails = (prefix, id) => prisma.emailMessage.findMany({ where: { dedupeKey: `${prefix}:${id}` } });
 const settle = () => new Promise((r) => setTimeout(r, 400));
+// The completion job completes every old confirmed booking in the test database too, so the emails can take a
+// moment: wait until they are there (or 8 seconds have passed).
+const until = async (fn, ms = 8000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v || Date.now() > end) return v;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
 const completed = async () => {
   const b = await f.booking({ departure: trip.departure, customerId: rana.id, status: 'CONFIRMED' });
   ids.push(b.id);
@@ -48,6 +59,7 @@ describe('ENH-09 review request email', () => {
     await bookings.completeFinishedTrips();
     await bookings.completeFinishedTrips();
     emit(Events.BOOKING_COMPLETED, { bookingId: b.id, reference: b.reference }); // a repeated event, too
+    await until(async () => (await emails('review-request', b.id)).length > 0);
     await settle();
     const sent = await emails('review-request', b.id);
     expect(sent).toHaveLength(1);
@@ -88,7 +100,7 @@ describe('ENH-09 review request email', () => {
     const quiet = await completed();
     const reviewedLater = await completed();
     for (const b of [quiet, reviewedLater]) emit(Events.BOOKING_COMPLETED, { bookingId: b.id, reference: b.reference });
-    await settle();
+    await until(async () => (await emails('review-request', quiet.id)).length > 0 && (await emails('review-request', reviewedLater.id)).length > 0);
     await prisma.booking.update({ where: { id: reviewedLater.id }, data: { status: 'COMPLETED' } });
     await asRana.post('/api/v1/reviews').send({ reference: reviewedLater.reference, rating: 3 }).expect(201);
 

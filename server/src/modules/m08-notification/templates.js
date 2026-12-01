@@ -47,7 +47,28 @@ function reviewRequest(b, { reminder = false } = {}) {
   return { subject, html, text };
 }
 
+// ENH-01 (KAN-106): places came back on a departure the customer is waiting for.
+function waitlistOffer({ customer, departure, travelers, offerExpiresAt }) {
+  const link = `${env.CLIENT_URL}/book/${departure.id}?travelers=${travelers}`;
+  const trip = `${departure.package.title}, ${date(departure.departureDate)} to ${date(departure.returnDate)}`;
+  const until = new Date(offerExpiresAt).toLocaleString('en-GB', { timeZone: env.TIME_ZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const subject = `Places are free for you: ${departure.package.title}`;
+  const lines = [
+    `Good news: ${travelers} ${travelers === 1 ? 'place came' : 'places came'} back on ${trip}, and we are holding ${travelers === 1 ? 'it' : 'them'} for you until ${until}.`,
+    'Book before then to keep them; after that they go to the next person on the waiting list.',
+  ];
+  const html = [
+    `<p>Hello ${esc(customer.fullName)},</p>`,
+    ...lines.map((l) => `<p>${esc(l)}</p>`),
+    `<p><a href="${link}">Book your places</a></p>`,
+    `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+  ].join('');
+  const text = [`Hello ${customer.fullName},`, ...lines, `Book your places: ${link}`, `${agency.name}, ${agency.phone}, ${agency.email}`].join('\n\n');
+  return { subject, html, text };
+}
+
 module.exports = {
+  waitlistOffer,
   reviewRequest,
 
   // ENH-10 (KAN-115): the agency answered the customer's review.

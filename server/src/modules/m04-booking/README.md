@@ -75,3 +75,17 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   `/agent/departures/:id/rooming-list`, linked from the staff booking page and the package editor. Confirmed (and
   completed) bookings only; names, dates of birth and age groups, no passports or prices. The whole departure, every
   branch, because the hotel needs one list.
+
+## Waiting list (ENH-01, KAN-106)
+
+- `waitlist_entry` (M4, `waitlist.js`): departure, customer, travelers, WAITING / OFFERED / BOOKED / EXPIRED / LEFT,
+  `offerExpiresAt`. One active entry per customer and departure (partial unique index).
+- Customers: `POST /waitlist` (only when fewer places are left than they need), `GET /waitlist` (My bookings, with
+  their position), `DELETE /waitlist/:id` (leave). Trip page: "Join the waiting list" on a full date.
+- When a booking is cancelled or a hold expires, the oldest WAITING entries that fit are OFFERED for 12 hours, under
+  the departure's row lock, and emailed a link to the booking form (M8, `waitlist.offered`). `placesLeft()` counts an
+  offer as taken for everyone except its customer, so search, the trip page and booking all agree.
+- A booking by that customer on that departure uses the offer and marks the entry BOOKED (same transaction).
+- M12 `expire-waitlist-offers` (every 10 minutes): unused offers become EXPIRED and go to the next entries.
+- Staff: `GET /departures/:id/waitlist` and `POST /waitlist/:id/offer` (by hand, any order, if the places are free),
+  shown under the rooming list of the departure.

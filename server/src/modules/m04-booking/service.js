@@ -95,7 +95,8 @@ const daysBefore = (departure, today = agencyToday()) => daysBetween(today, day(
 // ---------- Places left (FR-SRC-04) ----------
 
 // Map(departureId -> places left), counted now. `db` lets the booking lock use its own transaction.
-const placesLeft = (departureIds, db) => repo.placesLeft(departureIds, clock.now(), db);
+// opts.exceptCustomerId (ENH-01): that customer's own waiting-list offer is free for them to book.
+const placesLeft = (departureIds, db, opts) => repo.placesLeft(departureIds, clock.now(), db, opts);
 
 // ---------- FR-BKG-02 and the checks the shared schema can't do ----------
 
@@ -249,7 +250,7 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
         // FR-BKG-03: lock the departure, re-check it, count places with the same transaction, then insert.
         if (!(await repo.lockDeparture(tx, departureId))) throw notFound(MSG.departureNotFound);
         bookableOrFail(await catalog().getDeparture(departureId, tx), today);
-        const left = (await placesLeft([departureId], tx)).get(departureId) ?? 0;
+        const left = (await placesLeft([departureId], tx, { exceptCustomerId: customerId })).get(departureId) ?? 0;
         if (left < travelers.length) {
           throw conflict(
             left === 0 ? 'This departure is full. Choose another date.' : `Only ${left} ${left === 1 ? 'place is' : 'places are'} left on this departure.`,
@@ -280,7 +281,11 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
           },
           travelers.map((t, i) => travelerRow(t, priced[i])),
           extras,
-        );
+        ).then(async (created) => {
+          // ENH-01: a booking made through a waiting-list offer uses its held places; the entry is BOOKED.
+          await repo.markWaitlistBooked(tx, departureId, customerId, created.id, clock.now());
+          return created;
+        });
       });
       emit(Events.BOOKING_CREATED, { actor: staff, bookingId: booking.id, reference: booking.reference, customerId, channel, branchId });
       return { ...summaryDto(booking), promoNotice };
@@ -818,6 +823,8 @@ module.exports = {
   documentData,
   confirmedDepartingOn,
   roomingList,
+  // ENH-01 (KAN-106): the waiting list (waitlist.js), for M12 and the routes.
+  expireWaitlistOffers: (...a) => require('./waitlist').expireOffers(...a),
   priceLinesOf: linesOf,
   quote,
   promoStats,

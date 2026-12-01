@@ -50,6 +50,10 @@ const Events = Object.freeze({
   REVIEW_ADDED: 'review.added',
   REVIEW_HIDDEN: 'review.hidden',
   REVIEW_SHOWN: 'review.shown',
+  WAITLIST_JOINED: 'waitlist.joined', // ENH-01 (KAN-106)
+  WAITLIST_OFFERED: 'waitlist.offered', // places held for 12 hours; the customer is emailed
+  WAITLIST_EXPIRED: 'waitlist.expired',
+  WAITLIST_LEFT: 'waitlist.left',
   SETTINGS_CHANGED: 'settings.changed', // ENH-09: an administrator changed an agency setting
   REVIEW_REPLIED: 'review.replied', // ENH-10: the first reply; the customer is emailed once
   REVIEW_REPLY_EDITED: 'review.reply_edited', // audit only, no second email

@@ -3,7 +3,7 @@
 // Customers and staff share the routes; the role decides what they may send and see (FR-BKG-07).
 const express = require('express');
 const { z } = require('zod');
-const { agentBookingCreateSchema, bookingCancelSchema, bookingCreateSchema, bookingQuoteSchema, bookingReferenceSchema, travelerChangeSchema } = require('@bb/shared');
+const { waitlistJoinSchema, agentBookingCreateSchema, bookingCancelSchema, bookingCreateSchema, bookingQuoteSchema, bookingReferenceSchema, travelerChangeSchema } = require('@bb/shared');
 const { Roles, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
 const controller = require('./controller');
@@ -46,6 +46,15 @@ router.get(
   validate({ params: z.object({ id: z.coerce.number().int().positive() }), query: z.object({ format: z.enum(['json', 'csv']).optional() }) }),
   controller.roomingList,
 );
+
+// ENH-01 (KAN-106): waiting list. Customers join, see and leave their own entries; staff see a departure's list
+// and offer places by hand.
+const idParam = validate({ params: z.object({ id: z.coerce.number().int().positive() }) });
+router.post('/waitlist', requireRole(Roles.CUSTOMER), validate({ body: waitlistJoinSchema }), controller.joinWaitlist);
+router.get('/waitlist', requireRole(Roles.CUSTOMER), controller.myWaitlist);
+router.delete('/waitlist/:id', requireRole(Roles.CUSTOMER), idParam, controller.leaveWaitlist);
+router.get('/departures/:id/waitlist', requireRole(Roles.AGENT, Roles.ADMINISTRATOR), idParam, controller.departureWaitlist);
+router.post('/waitlist/:id/offer', requireRole(Roles.AGENT, Roles.ADMINISTRATOR), idParam, controller.offerWaitlist);
 
 // FR-BKG-06: what the cancellation would refund, then the cancellation itself.
 router.get('/bookings/:ref/refund-quote', anyone, refParam, controller.refundQuote);
