@@ -3,8 +3,8 @@
 name: CodeQL
 
 on:
+  # Every pull request, including stacked ones whose base is another feature branch, gets the security scan.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   schedule:
