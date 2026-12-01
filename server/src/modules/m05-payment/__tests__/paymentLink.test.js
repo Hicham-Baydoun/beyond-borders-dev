@@ -8,10 +8,15 @@ const clock = require('../../../lib/clock');
 const env = require('../../../config/env');
 const mailer = require('../../../lib/mailer');
 const gateway = require('../../../adapters/paymentGateway');
+const { idle } = require('../../../lib/eventBus');
 const { fixtures } = require('../../../../tests/fixtures');
 
 const app = createApp();
+// The first test waits (idle()) for the confirmation email and its two PDFs, which takes several seconds here.
+jest.setTimeout(15000);
 const f = fixtures('m05paylink');
+// A fixed day before every 2027 departure of this file, so the tests do not depend on today's date.
+const BASE = new Date('2027-03-01T09:00:00Z');
 const stripe = new Stripe('sk_test_signing_only');
 
 const traveler = (fullName) => ({
@@ -20,7 +25,8 @@ const traveler = (fullName) => ({
   passportNo: 'LR 1048372',
   passportExpiry: '2030-01-01',
 });
-const linkTo = (email) => {
+const linkTo = async (email) => {
+  await idle(); // M8 sends the link on payment.link_requested
   const mail = [...mailer.sent].reverse().find((m) => m.to === email && /\/pay\//.test(m.text ?? ''));
   return mail ? { mail, token: mail.text.match(/\/pay\/([A-Za-z0-9_-]+)/)[1] } : null;
 };
@@ -52,6 +58,7 @@ let rana;
 let asAgent;
 let asAdmin;
 beforeAll(async () => {
+  clock.setNow(BASE);
   await f.cleanup();
   trip = await f.trip({ price: 650, places: 20 });
   rana = await f.customer({ fullName: 'Rana Khoury' });
@@ -59,10 +66,11 @@ beforeAll(async () => {
   asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
 });
 afterEach(() => {
-  clock.reset();
+  clock.setNow(BASE);
   jest.restoreAllMocks();
 });
 afterAll(async () => {
+  clock.reset();
   await f.cleanup();
   await prisma.$disconnect();
 });
@@ -90,7 +98,7 @@ describe('ENH-06 pay-by-link', () => {
     const b = await phoneBooking();
     const sent = await sendLink(b.reference).expect(201);
     expect(sent.body.message).toBe(`The payment link was emailed to ${rana.email}. It works until the hold ends.`);
-    const { mail, token } = linkTo(rana.email);
+    const { mail, token } = await linkTo(rana.email);
     expect(mail.subject).toBe(`Pay for your Beyond Borders booking ${b.reference}`);
 
     // The customer opens the page without logging in: the booking, no passports.
@@ -139,8 +147,8 @@ describe('ENH-06 pay-by-link', () => {
   test('TC-ENH-06-02: opening the link after the hold ended shows "This booking has expired" and starts no checkout', async () => {
     const b = await phoneBooking();
     await sendLink(b.reference).expect(201);
-    const { token } = linkTo(rana.email);
-    clock.setNow(new Date(Date.now() + 25 * 3_600_000)); // the 24-hour hold has ended
+    const { token } = await linkTo(rana.email);
+    clock.setNow(new Date(clock.now().getTime() + 25 * 3_600_000)); // the 24-hour hold has ended
     const create = jest.spyOn(gateway, 'createCheckout');
     expect((await visitor().get(`/api/v1/pay/${token}`).expect(410)).body.error).toBe(
       'This booking has expired. Call the agency to make a new booking.',
@@ -153,7 +161,7 @@ describe('ENH-06 pay-by-link', () => {
     const first = await phoneBooking();
     const second = await phoneBooking({ sameCustomer: true });
     await sendLink(first.reference).expect(201);
-    const { token } = linkTo(rana.email);
+    const { token } = await linkTo(rana.email);
     // The only booking a token reaches is its own.
     expect((await visitor().get(`/api/v1/pay/${token}`).expect(200)).body.booking.reference).toBe(first.reference);
     expect((await visitor().get(`/api/v1/pay/${token}`).expect(200)).body.booking.reference).not.toBe(second.reference);
@@ -172,12 +180,12 @@ describe('ENH-06 pay-by-link', () => {
     const b = await phoneBooking();
     await asAdmin.patch('/api/v1/admin/settings').send({ paymentLinkHoldHours: 48 }).expect(200);
     await sendLink(b.reference).expect(201);
-    const { token } = linkTo(rana.email);
+    const { token } = await linkTo(rana.email);
     const ext = await asAgent.post(`/api/v1/bookings/${b.reference}/extend-hold`).expect(200);
     expect(ext.body.message).toBe('The places are now held for 48 hours.');
-    clock.setNow(new Date(Date.now() + 30 * 3_600_000)); // past the first 24 hours, inside 48
+    clock.setNow(new Date(clock.now().getTime() + 30 * 3_600_000)); // past the first 24 hours, inside 48
     expect((await visitor().get(`/api/v1/pay/${token}`).expect(200)).body.booking.holdActive).toBe(true);
-    clock.reset(); // back to now, before the admin's session idles out (30 minutes)
+    clock.setNow(BASE); // back, before the admin's session idles out (30 minutes)
     await asAdmin.patch('/api/v1/admin/settings').send({ paymentLinkHoldHours: 24 }).expect(200);
   });
 
@@ -187,7 +195,7 @@ describe('ENH-06 pay-by-link', () => {
     const b = await phoneBooking();
     await prisma.booking.update({
       where: { reference: b.reference },
-      data: { status: 'CONFIRMED', confirmedAt: new Date() },
+      data: { status: 'CONFIRMED', confirmedAt: clock.now() },
     });
     expect((await sendLink(b.reference).expect(409)).body.error).toBe(
       'Only a booking waiting for payment can get a payment link.',

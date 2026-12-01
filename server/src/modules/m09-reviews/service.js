@@ -99,8 +99,11 @@ async function reply(id, text, staff) {
   if (!review) throw notFound(MSG.notFound);
   if (review.hidden) throw conflict(MSG.replyHidden);
   const first = review.reply == null;
-  const saved = await repo.setReply(id, { reply: text, repliedAt: clock.now(), repliedByStaffId: staff.id });
+  // The booking context first: if it fails, nothing is saved and the first reply can be retried (and emailed).
   const [c] = (await bookings.reviewContextOf([review.bookingId])).values();
+  // Only while the review is still visible (another administrator may have hidden it a moment ago).
+  const saved = await repo.setReply(id, { reply: text, repliedAt: clock.now(), repliedByStaffId: staff.id });
+  if (!saved) throw conflict(MSG.replyHidden);
   emit(first ? Events.REVIEW_REPLIED : Events.REVIEW_REPLY_EDITED, {
     actor: { kind: 'STAFF', id: staff.id, name: staff.name, role: staff.role },
     reference: c?.reference,

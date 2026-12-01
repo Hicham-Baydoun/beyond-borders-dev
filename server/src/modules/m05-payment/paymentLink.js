@@ -35,10 +35,26 @@ async function send(staff, reference) {
   const b = await bookings.paymentLinkTarget(reference, staff);
   if (b.status !== 'PENDING') throw conflict(MSG.notPending);
   if (!b.holdActive) throw conflict(MSG.holdEnded, { code: 'HOLD_ENDED' });
-  const token = await accounts.issuePaymentLinkToken(b.id, b.holdUntil);
+  // The email is sent by M8 on this event (team rule: emails come from events). M8 creates the token, so it is never
+  // in an event or the audit log.
+  emit(Events.PAYMENT_LINK_REQUESTED, {
+    actor: staff,
+    bookingId: b.id,
+    reference: b.reference,
+    holdUntil: b.holdUntil,
+  });
+  return { sentTo: b.customer.email, holdUntil: b.holdUntil };
+}
+
+// M8, on payment.link_requested: the token (M1), the email through the outbox (body wiped once sent), the "sent" note.
+async function emailLink({ bookingId, reference, holdUntil, actor }) {
+  const data = await bookings.documentData(bookingId);
+  if (!data || data.status !== 'PENDING') return null;
+  const until = new Date(holdUntil);
+  const token = await accounts.issuePaymentLinkToken(bookingId, until);
   const link = `${env.CLIENT_URL}/pay/${token}`;
-  if (env.NODE_ENV === 'development') console.log(`[dev] payment link for ${b.reference}: ${link}`);
-  const until = b.holdUntil.toLocaleString('en-GB', {
+  if (env.NODE_ENV === 'development') console.log(`[dev] payment link for ${reference}: ${link}`);
+  const when = until.toLocaleString('en-GB', {
     timeZone: env.TIME_ZONE,
     weekday: 'short',
     day: 'numeric',
@@ -46,18 +62,18 @@ async function send(staff, reference) {
     hour: '2-digit',
     minute: '2-digit',
   });
-  const subject = `Pay for your Beyond Borders booking ${b.reference}`;
-  const intro = `Here is the secure link to pay ${usd(b.totalPrice)} by card for booking ${b.reference}. It works until ${until}; after that the places are released.`;
-  await notifications().queue({
-    to: b.customer.email,
-    subject,
-    html: `<p>Hello ${esc(b.customer.fullName)},</p><p>${esc(intro)}</p><p><a href="${link}">Pay for booking ${esc(b.reference)}</a></p><p>You don't need an account. Card details are typed on our payment provider's secure page.</p><p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
-    text: `Hello ${b.customer.fullName},\n\n${intro}\n\n${link}\n\nYou don't need an account. Card details are typed on our payment provider's secure page.\n\n${agency.name}, ${agency.phone}, ${agency.email}`,
-    linkExpiresAt: b.holdUntil,
+  const intro = `Here is the secure link to pay ${usd(data.totalPrice)} by card for booking ${reference}. It works until ${when}; after that the places are released.`;
+  const row = await notifications().queue({
+    to: data.customer.email,
+    subject: `Pay for your Beyond Borders booking ${reference}`,
+    html: `<p>Hello ${esc(data.customer.fullName)},</p><p>${esc(intro)}</p><p><a href="${link}">Pay for booking ${esc(reference)}</a></p><p>You don't need an account. Card details are typed on our payment provider's secure page.</p><p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+    text: `Hello ${data.customer.fullName},\n\n${intro}\n\n${link}\n\nYou don't need an account. Card details are typed on our payment provider's secure page.\n\n${agency.name}, ${agency.phone}, ${agency.email}`,
+    linkExpiresAt: until,
   });
-  await bookings.notePaymentLink(b.id, 'sent');
-  emit(Events.PAYMENT_LINK_SENT, { actor: staff, bookingId: b.id, reference: b.reference });
-  return { sentTo: b.customer.email, holdUntil: b.holdUntil };
+  if (!row) return null; // not queued (for example, too many link emails to this address this hour)
+  await bookings.notePaymentLink(bookingId, 'sent');
+  emit(Events.PAYMENT_LINK_SENT, { actor, bookingId, reference });
+  return row;
 }
 
 // ---------- The customer opens and pays it ----------
@@ -102,4 +118,4 @@ function listen() {
   on(Events.BOOKING_CONFIRMED, ({ bookingId }) => accounts.usePaymentLinkTokens(bookingId));
 }
 
-module.exports = { send, open, checkout, listen, MSG };
+module.exports = { send, emailLink, open, checkout, listen, MSG };

@@ -15,7 +15,7 @@ export function AgencyReply({ reply }) {
   return (
     <div className="mt-3 border-l-2 border-accent-600/60 pl-4">
       <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-700">Reply from Beyond Borders</p>
-      <p className="mt-1 whitespace-pre-line text-sm text-primary-700">{reply}</p>
+      <p className="mt-1 whitespace-pre-line text-sm text-primary-700 [overflow-wrap:anywhere]">{reply}</p>
     </div>
   );
 }

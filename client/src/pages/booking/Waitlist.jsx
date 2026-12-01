@@ -2,7 +2,7 @@
 // - JoinWaitlistButton on the trip page (customers; visitors log in first),
 // - MyWaitlist on My bookings (position, the offer and "Leave the list"),
 // - DepartureWaitlist for staff on the departure's rooming-list page (offer places by hand).
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { MAX_TRAVELERS } from '@bb/shared';
 import { api } from '../../lib/api.js';
@@ -88,12 +88,30 @@ export function JoinWaitlistButton({ departure, travelers = 1 }) {
 export function MyWaitlist() {
   const toast = useToast();
   const [entries, setEntries] = useState([]);
+  const [error, setError] = useState(null);
   const load = useCallback(() => {
+    setError(null);
     api('/waitlist')
       .then((r) => setEntries(r.entries))
-      .catch(() => setEntries([]));
+      .catch((err) => setError(err.message));
   }, []);
   useEffect(load, [load]);
+  // A failed load says so (with a retry) instead of looking like "not on any waiting list".
+  if (error) {
+    return (
+      <Alert
+        tone="warning"
+        title="We could not load your waiting lists"
+        action={
+          <Button size="sm" variant="secondary" onClick={load}>
+            Try again
+          </Button>
+        }
+      >
+        {error}
+      </Alert>
+    );
+  }
   if (!entries.length) return null;
   const leave = async (e) => {
     try {
@@ -156,13 +174,22 @@ const STATUS = {
 
 export function DepartureWaitlist({ departureId }) {
   const toast = useToast();
-  const [state, setState] = useState({ loading: true, entries: [] });
+  const [state, setState] = useState({ loading: true, error: null, entries: [] });
+  // Only the latest request for the current departure may fill the table (another departure's entries never show).
+  const request = useRef(0);
   const load = useCallback(() => {
+    const mine = (request.current += 1);
+    setState({ loading: true, error: null, entries: [] });
     api(`/departures/${departureId}/waitlist`)
-      .then((r) => setState({ loading: false, entries: r.entries }))
-      .catch(() => setState({ loading: false, entries: [] }));
+      .then((r) => mine === request.current && setState({ loading: false, error: null, entries: r.entries }))
+      .catch((err) => mine === request.current && setState({ loading: false, error: err.message, entries: [] }));
   }, [departureId]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    return () => {
+      request.current += 1; // the departure changed or the page closed: ignore what is still on its way
+    };
+  }, [load]);
   const offer = async (e) => {
     try {
       const r = await api(`/waitlist/${e.id}/offer`, { method: 'POST' });
@@ -216,12 +243,26 @@ export function DepartureWaitlist({ departureId }) {
         Places that come back are offered automatically in this order. You can also offer them by hand, for example to a
         phone customer.
       </p>
-      <Table
-        columns={columns}
-        rows={state.entries}
-        caption="Waiting list"
-        empty={state.loading ? 'Loading…' : 'Nobody is waiting for this departure.'}
-      />
+      {state.error ? (
+        <Alert
+          tone="warning"
+          title="We could not load the waiting list"
+          action={
+            <Button size="sm" variant="secondary" onClick={load}>
+              Try again
+            </Button>
+          }
+        >
+          {state.error}
+        </Alert>
+      ) : (
+        <Table
+          columns={columns}
+          rows={state.entries}
+          caption="Waiting list"
+          empty={state.loading ? 'Loading…' : 'Nobody is waiting for this departure.'}
+        />
+      )}
     </section>
   );
 }

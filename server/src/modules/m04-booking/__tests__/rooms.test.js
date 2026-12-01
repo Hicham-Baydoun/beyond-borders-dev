@@ -1,12 +1,15 @@
 // ENH-03 (KAN-108): rooms on the booking, the single supplement and the rooming list for the hotel.
 const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
+const clock = require('../../../lib/clock');
 const gateway = require('../../../adapters/paymentGateway');
 const { defaultRooms, roomProblem } = require('@bb/shared');
 const { fixtures } = require('../../../../tests/fixtures');
 
 const app = createApp();
 const f = fixtures('m04rooms');
+// A fixed day before every 2027 departure of this file, so the tests do not depend on today's date.
+const BASE = new Date('2027-03-01T09:00:00Z');
 
 // The departure of f.trip() is 2027-06-12.
 const traveler = (fullName, dateOfBirth = '1988-04-02') => ({
@@ -23,6 +26,7 @@ let rana;
 let asRana;
 let asAgent;
 beforeAll(async () => {
+  clock.setNow(BASE);
   await f.cleanup();
   trip = await f.trip({ price: 650, places: 30 });
   await prisma.package.update({ where: { id: trip.pkg.id }, data: { singleSupplement: 180 } });
@@ -33,6 +37,7 @@ beforeAll(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 afterAll(async () => {
+  clock.reset();
   await f.cleanup();
   await prisma.$disconnect();
 });
@@ -158,7 +163,7 @@ describe('ENH-03 rooming list', () => {
     const pendingRef = await make([traveler('Not Paid Yet')]);
     await prisma.booking.update({
       where: { reference: confirmedRef },
-      data: { status: 'CONFIRMED', confirmedAt: new Date() },
+      data: { status: 'CONFIRMED', confirmedAt: clock.now() },
     });
     await prisma.booking.update({ where: { reference: cancelledRef }, data: { status: 'CANCELLED' } });
 

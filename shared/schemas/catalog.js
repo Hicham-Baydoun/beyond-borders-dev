@@ -44,7 +44,7 @@ const optionalMoney = (msg) =>
 const percentOfAdult = (label) => {
   const msg = `Enter the ${label} price as a percentage of the adult price, from 0 to 100, or leave it empty.`;
   return z.preprocess(
-    (v) => (v === '' || v === undefined || v === null ? null : typeof v === 'string' ? Number(v.trim()) : v),
+    (v) => (v === undefined || v === null || (typeof v === 'string' && v.trim() === '') ? null : typeof v === 'string' ? Number(v.trim()) : v),
     z.number({ invalid_type_error: msg }).int(msg).min(0, msg).max(100, msg).nullable(),
   );
 };

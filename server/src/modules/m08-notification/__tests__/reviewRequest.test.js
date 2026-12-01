@@ -2,7 +2,7 @@
 const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
 const clock = require('../../../lib/clock');
-const { Events, emit } = require('../../../lib/eventBus');
+const { Events, emit, idle } = require('../../../lib/eventBus');
 const bookings = require('../../m04-booking/service');
 const notifications = require('../service');
 const { fixtures } = require('../../../../tests/fixtures');
@@ -35,17 +35,6 @@ afterAll(async () => {
 });
 
 const emails = (prefix, id) => prisma.emailMessage.findMany({ where: { dedupeKey: `${prefix}:${id}` } });
-const settle = () => new Promise((r) => setTimeout(r, 400));
-// The completion job completes every old confirmed booking in the test database too, so the emails can take a
-// moment: wait until they are there (or 8 seconds have passed).
-const until = async (fn, ms = 8000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await fn();
-    if (v || Date.now() > end) return v;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-};
 const completed = async () => {
   const b = await f.booking({ departure: trip.departure, customerId: rana.id, status: 'CONFIRMED' });
   ids.push(b.id);
@@ -59,8 +48,7 @@ describe('ENH-09 review request email', () => {
     await bookings.completeFinishedTrips();
     await bookings.completeFinishedTrips();
     emit(Events.BOOKING_COMPLETED, { bookingId: b.id, reference: b.reference }); // a repeated event, too
-    await until(async () => (await emails('review-request', b.id)).length > 0);
-    await settle();
+    await idle(); // every listener (completion, emails) has finished
     const sent = await emails('review-request', b.id);
     expect(sent).toHaveLength(1);
     expect(sent[0].subject).toBe('How was your trip to Istanbul (m08reviewreq)?');
@@ -70,8 +58,9 @@ describe('ENH-09 review request email', () => {
   });
 
   test('TC-ENH-09-02: the star link opens the review form; submitting follows FR-REV-01', async () => {
-    const b = ids[0];
-    const { reference } = await prisma.booking.findUnique({ where: { id: b } });
+    // Its own completed booking, so it also runs alone (jest -t).
+    const own = await completed();
+    const { reference } = await prisma.booking.update({ where: { id: own.id }, data: { status: 'COMPLETED' } });
     expect((await asRana.get(`/api/v1/bookings/${reference}/review`).expect(200)).body).toMatchObject({
       canReview: true,
       review: null,
@@ -90,7 +79,6 @@ describe('ENH-09 review request email', () => {
     ).toMatchObject({ reviewEmails: false });
     const off = await completed();
     emit(Events.BOOKING_COMPLETED, { bookingId: off.id, reference: off.reference });
-    await settle();
     expect(await emails('review-request', reviewed.id)).toHaveLength(0);
     expect(await emails('review-request', off.id)).toHaveLength(0);
     await asAdmin.patch('/api/v1/admin/settings').send({ reviewEmails: true }).expect(200);
@@ -100,15 +88,15 @@ describe('ENH-09 review request email', () => {
     const quiet = await completed();
     const reviewedLater = await completed();
     for (const b of [quiet, reviewedLater]) emit(Events.BOOKING_COMPLETED, { bookingId: b.id, reference: b.reference });
-    await until(async () => (await emails('review-request', quiet.id)).length > 0 && (await emails('review-request', reviewedLater.id)).length > 0);
+    await idle(); // every listener (completion, emails) has finished
     await prisma.booking.update({ where: { id: reviewedLater.id }, data: { status: 'COMPLETED' } });
     await asRana.post('/api/v1/reviews').send({ reference: reviewedLater.reference, rating: 3 }).expect(201);
 
-    clock.setNow(new Date(Date.now() + 6 * 86_400_000)); // 6 days: too early
+    clock.setNow(new Date(clock.now().getTime() + 6 * 86_400_000)); // 6 days: too early
     await notifications.sendReviewReminders();
     expect(await emails('review-reminder', quiet.id)).toHaveLength(0);
 
-    clock.setNow(new Date(Date.now() + 8 * 86_400_000));
+    clock.setNow(new Date(clock.now().getTime() + 8 * 86_400_000));
     await notifications.sendReviewReminders();
     await notifications.sendReviewReminders();
     const reminders = await emails('review-reminder', quiet.id);
@@ -120,6 +108,9 @@ describe('ENH-09 review request email', () => {
   test('only administrators see and change the settings', async () => {
     const asAgent = await f.loggedIn(app, await f.staff('AGENT'));
     await asAgent.get('/api/v1/admin/settings').expect(403);
-    expect((await asAdmin.get('/api/v1/admin/settings').expect(200)).body.settings).toEqual({ reviewEmails: true, paymentLinkHoldHours: 24 });
+    expect((await asAdmin.get('/api/v1/admin/settings').expect(200)).body.settings).toEqual({
+      reviewEmails: true,
+      paymentLinkHoldHours: 24,
+    });
   });
 });

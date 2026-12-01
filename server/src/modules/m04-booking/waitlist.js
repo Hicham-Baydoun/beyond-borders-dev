@@ -21,12 +21,14 @@ const OFFER_HOURS = 12;
 const SYSTEM = { kind: 'SYSTEM', name: 'System' };
 
 const MSG = {
-  already: 'You are already on the waiting list for this departure.',
+  already: 'You are already on the waiting list for this departure. You can see your place on My bookings.',
   notFull: (left) => `This departure still has ${left} ${left === 1 ? 'place' : 'places'} left. Book them now instead.`,
-  notOpen: 'This departure can no longer be booked, so it has no waiting list.',
+  notOpen: 'This departure can no longer be booked, so it has no waiting list. Choose another date.',
   notFound: 'We could not find this place on the waiting list. Refresh the page and try again.',
-  notWaiting: 'Only an entry that is waiting can be offered places.',
-  tooFew: (left, n) => `Only ${left} ${left === 1 ? 'place is' : 'places are'} free, and this customer needs ${n}.`,
+  notWaiting: 'This entry is no longer waiting (it was offered places, booked or left). Refresh the waiting list.',
+  tooFew: (left, n) =>
+    `Only ${left} ${left === 1 ? 'place is' : 'places are'} free, and this customer needs ${n}. Wait until more places come back.`,
+  changed: 'This waiting-list entry changed a moment ago. Refresh the page and try again.',
 };
 
 const entryDto = (e, extra = {}) => ({
@@ -98,7 +100,8 @@ async function leave(customer, id) {
   const e = await repo.findWaitlistEntry(id);
   if (!e || e.customerId !== customer.id || !['WAITING', 'OFFERED'].includes(e.status)) throw notFound(MSG.notFound);
   const wasOffered = e.status === 'OFFERED';
-  await repo.updateWaitlistEntry(id, { status: 'LEFT' });
+  // Only from the status we read: an offer that was booked or expired meanwhile is not overwritten.
+  if (!(await repo.moveWaitlistEntry(id, e.status, { status: 'LEFT' }))) throw conflict(MSG.changed);
   emit(Events.WAITLIST_LEFT, {
     actor: { kind: 'CUSTOMER', id: customer.id, name: customer.name },
     entity: 'waitlist_entry',
@@ -110,10 +113,12 @@ async function leave(customer, id) {
 
 // ---------- Offers ----------
 
+// Null when the entry is no longer WAITING (the customer left meanwhile): no offer, no email.
 async function makeOffer(tx, entry, actor) {
   const now = clock.now();
   const offerExpiresAt = new Date(now.getTime() + OFFER_HOURS * 3_600_000);
-  await repo.updateWaitlistEntry(entry.id, { status: 'OFFERED', offeredAt: now, offerExpiresAt }, tx);
+  if (!(await repo.moveWaitlistEntry(entry.id, 'WAITING', { status: 'OFFERED', offeredAt: now, offerExpiresAt }, tx)))
+    return null;
   return {
     entryId: entry.id,
     customerId: entry.customerId,
@@ -141,7 +146,9 @@ async function offerFreedPlaces(departureId) {
     for (const e of await repo.waitingEntries(departureId, tx)) {
       if (left <= 0) break;
       if (e.travelers > left) continue; // "the first entry that fits"
-      made.push(await makeOffer(tx, e, SYSTEM));
+      const offer = await makeOffer(tx, e, SYSTEM);
+      if (!offer) continue;
+      made.push(offer);
       left -= e.travelers;
     }
     return made;
@@ -150,7 +157,8 @@ async function offerFreedPlaces(departureId) {
   return offers.length;
 }
 
-// M12, every 10 minutes: offers not used in time become EXPIRED and their places go to the next entries.
+// M12, every 10 minutes: offers not used in time become EXPIRED and their places go to the next entries. Every
+// departure with someone waiting is checked too, so places a failed run left unoffered are offered on the next one.
 async function expireOffers() {
   const expired = await repo.expireWaitlistOffers(clock.now());
   for (const e of expired)
@@ -161,7 +169,13 @@ async function expireOffers() {
       departureId: e.departureId,
     });
   let offered = 0;
-  for (const departureId of new Set(expired.map((e) => e.departureId))) offered += await offerFreedPlaces(departureId);
+  const departures = new Set([...expired.map((e) => e.departureId), ...(await repo.departuresWithWaiting())]);
+  for (const departureId of departures) {
+    offered += await offerFreedPlaces(departureId).catch((err) => {
+      console.error(`Waiting-list offers for departure ${departureId} failed; retried on the next run.`, err.message);
+      return 0;
+    });
+  }
   return { expired: expired.length, offered };
 }
 
@@ -185,11 +199,14 @@ async function offerByHand(staff, id) {
   const e = await repo.findWaitlistEntry(id);
   if (!e) throw notFound(MSG.notFound);
   if (e.status !== 'WAITING') throw conflict(MSG.notWaiting);
+  await openDepartureOrFail(e.departureId); // never invite to a cancelled, departed or archived trip
   const offer = await prisma.$transaction(async (tx) => {
     await repo.lockDeparture(tx, e.departureId);
     const left = await leftOn(e.departureId, tx);
     if (left < e.travelers) throw conflict(MSG.tooFew(left, e.travelers));
-    return makeOffer(tx, e, staff);
+    const made = await makeOffer(tx, e, staff);
+    if (!made) throw conflict(MSG.notWaiting);
+    return made;
   });
   announceOffers([offer]);
   return entryDto({ ...e, status: 'OFFERED', offeredAt: clock.now(), offerExpiresAt: offer.offerExpiresAt });
@@ -204,6 +221,8 @@ function listen() {
   };
   on(Events.BOOKING_CANCELLED, freed);
   on(Events.BOOKING_EXPIRED, freed);
+  // A booking through an offer may use fewer places than were held: the rest go to the next entry.
+  on(Events.BOOKING_CREATED, (p) => (p.usedWaitlistOffer ? freed(p) : null));
 }
 
 module.exports = {

@@ -2,6 +2,7 @@
 // hide their reply and cannot be replied to, every new or changed reply is in the audit log.
 const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
+const { idle } = require('../../../lib/eventBus');
 const { fixtures } = require('../../../../tests/fixtures');
 
 const app = createApp();
@@ -40,15 +41,6 @@ afterAll(async () => {
 const publicReviews = async () =>
   (await supertest(app).get(`/api/v1/packages/${trip.pkg.id}/reviews`).expect(200)).body.reviews;
 const emailsFor = (id) => prisma.emailMessage.findMany({ where: { dedupeKey: `review-reply:${id}` } });
-const waitFor = async (fn, ms = 3000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > end) throw new Error('timed out waiting');
-    await new Promise((r) => setTimeout(r, 50));
-  }
-};
 
 describe('ENH-10 agency replies to reviews', () => {
   test('TC-ENH-10-01: a reply appears under the review on the package page right after it is saved, and the customer is emailed', async () => {
@@ -62,7 +54,8 @@ describe('ENH-10 agency replies to reviews', () => {
       reply: 'Thank you, Rana. We now offer a central hotel on this trip.',
       repliedAt: expect.any(String),
     });
-    const [email] = await waitFor(async () => ((await emailsFor(good.id)).length ? emailsFor(good.id) : null));
+    await idle(); // the reply email listener has finished
+    const [email] = await emailsFor(good.id);
     expect(email.subject).toBe(`Beyond Borders replied to your review of ${trip.pkg.title}`);
     expect(email.bodyText).toContain('We now offer a central hotel on this trip.');
   });
@@ -73,7 +66,7 @@ describe('ENH-10 agency replies to reviews', () => {
       .send({ reply: 'Thank you, Rana. A central hotel is now included.' })
       .expect(200);
     expect(res.body.message).toBe('Reply updated.');
-    await new Promise((r) => setTimeout(r, 300));
+    await idle();
     expect(await emailsFor(good.id)).toHaveLength(1);
     expect((await publicReviews()).find((r) => r.id === good.id).reply).toBe(
       'Thank you, Rana. A central hotel is now included.',

@@ -5,10 +5,14 @@ const prisma = require('../../../lib/prisma');
 const clock = require('../../../lib/clock');
 const bookings = require('../service');
 const waitlist = require('../waitlist');
+const { idle } = require('../../../lib/eventBus');
+const mailer = require('../../../lib/mailer');
 const { fixtures } = require('../../../../tests/fixtures');
 
 const app = createApp();
 const f = fixtures('m04waitlist');
+// A fixed day before every 2027 departure of this file, so the tests do not depend on today's date.
+const BASE = new Date('2027-03-01T09:00:00Z');
 
 const traveler = (fullName) => ({
   fullName,
@@ -29,6 +33,7 @@ let ranaId;
 let samiId;
 let monaId;
 beforeAll(async () => {
+  clock.setNow(BASE);
   await f.cleanup();
   trip = await f.trip({ price: 650, places: 20 });
   holder = await f.customer({ fullName: 'Full Holder' });
@@ -52,8 +57,9 @@ beforeAll(async () => {
       holdUntil: new Date('2030-01-01'),
     });
 });
-afterEach(() => clock.reset());
+afterEach(() => clock.setNow(BASE));
 afterAll(async () => {
+  clock.reset();
   await prisma.emailMessage.deleteMany({
     where: { dedupeKey: { startsWith: 'waitlist-offer:' }, recipient: { endsWith: f.domain } },
   });
@@ -66,7 +72,6 @@ const placesLeft = async (as) =>
 const join = (as, travelers) => as.post('/api/v1/waitlist').send({ departureId: trip.departure.id, travelers });
 const entryOf = (customerId) =>
   prisma.waitlistEntry.findFirst({ where: { departureId: trip.departure.id, customerId }, orderBy: { id: 'desc' } });
-const settle = () => new Promise((r) => setTimeout(r, 400));
 
 describe('ENH-01 waiting list', () => {
   test('TC-ENH-01-01: a full departure (20 of 20) takes waiting-list entries; joining twice is refused', async () => {
@@ -76,7 +81,9 @@ describe('ENH-01 waiting list', () => {
     expect((await join(asSami, 2).expect(201)).body.entry.position).toBe(2);
     expect((await join(asMona, 1).expect(201)).body.entry.position).toBe(3);
     const twice = await join(asRana, 1).expect(409);
-    expect(twice.body.error).toBe('You are already on the waiting list for this departure.');
+    expect(twice.body.error).toBe(
+      'You are already on the waiting list for this departure. You can see your place on My bookings.',
+    );
     expect((await asRana.get('/api/v1/waitlist').expect(200)).body.entries).toEqual([
       expect.objectContaining({
         status: 'WAITING',
@@ -94,14 +101,17 @@ describe('ENH-01 waiting list', () => {
     });
     expect(two._count.travelers).toBe(2);
     await asHolder.post(`/api/v1/bookings/${two.reference}/cancel`).send({ reason: 'Change of plans' }).expect(200);
-    await settle();
+    await idle(); // every listener (offers, emails) has finished
     expect(await entryOf(ranaId)).toMatchObject({ status: 'WAITING' }); // 3 do not fit
     const sami = await entryOf(samiId);
     expect(sami).toMatchObject({ status: 'OFFERED' });
     expect(sami.offerExpiresAt.getTime() - sami.offeredAt.getTime()).toBe(12 * 3_600_000);
     const [email] = await prisma.emailMessage.findMany({ where: { dedupeKey: `waitlist-offer:${sami.id}` } });
     expect(email.subject).toBe(`Places are free for you: ${trip.pkg.title}`);
-    expect(email.bodyText).toContain(`/book/${trip.departure.id}?travelers=2`);
+    expect(email.status).toBe('SENT');
+    // The offer email ends with the offer, so its body is wiped once sent: read what the mailer sent.
+    const sent = [...mailer.sent].reverse().find((m) => m.subject === email.subject);
+    expect(sent.text).toContain(`/book/${trip.departure.id}?travelers=2`);
     expect(await placesLeft(asMona)).toBe(0); // held for Sami
     const refused = await asMona
       .post('/api/v1/bookings')
@@ -111,9 +121,9 @@ describe('ENH-01 waiting list', () => {
   });
 
   test('TC-ENH-01-03: an unused offer expires after 12 hours on the staging clock and moves to the next entry', async () => {
-    clock.setNow(new Date(Date.now() + 11 * 3_600_000));
+    clock.setNow(new Date(clock.now().getTime() + 11 * 3_600_000));
     expect(await waitlist.expireOffers()).toMatchObject({ expired: 0 });
-    clock.setNow(new Date(Date.now() + 13 * 3_600_000));
+    clock.setNow(new Date(clock.now().getTime() + 13 * 3_600_000));
     expect(await bookings.expireWaitlistOffers()).toMatchObject({ expired: 1, offered: 1 });
     expect(await entryOf(samiId)).toMatchObject({ status: 'EXPIRED' });
     expect(await entryOf(monaId)).toMatchObject({ status: 'OFFERED' }); // Rana's 3 still do not fit
@@ -140,7 +150,9 @@ describe('ENH-01 waiting list', () => {
     ]);
     const rana = list[0];
     const tooFew = await asAgent.post(`/api/v1/waitlist/${rana.id}/offer`).expect(409);
-    expect(tooFew.body.error).toBe('Only 1 place is free, and this customer needs 3.');
+    expect(tooFew.body.error).toBe(
+      'Only 1 place is free, and this customer needs 3. Wait until more places come back.',
+    );
     await asRana.delete(`/api/v1/waitlist/${rana.id}`).expect(200);
     expect((await asRana.get('/api/v1/waitlist').expect(200)).body.entries).toEqual([]);
     expect(await entryOf(ranaId)).toMatchObject({ status: 'LEFT' });

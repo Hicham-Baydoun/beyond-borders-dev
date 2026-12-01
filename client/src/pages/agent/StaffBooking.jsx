@@ -76,10 +76,10 @@ function PaymentLink({ booking, onDone }) {
         {link.sentAt && (link.openedAt ? ` · opened ${when(link.openedAt)}` : ' · not opened yet')}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={run('send', '/payments/links', { reference: booking.reference })} loading={busy === 'send'}>
+        <Button size="sm" onClick={run('send', '/payments/links', { reference: booking.reference })} loading={busy === 'send'} disabled={busy !== null}>
           {link.sentAt ? 'Send the link again' : 'Send payment link'}
         </Button>
-        <Button size="sm" variant="secondary" onClick={run('extend', `/bookings/${booking.reference}/extend-hold`)} loading={busy === 'extend'}>
+        <Button size="sm" variant="secondary" onClick={run('extend', `/bookings/${booking.reference}/extend-hold`)} loading={busy === 'extend'} disabled={busy !== null}>
           Extend the hold
         </Button>
       </div>

@@ -160,12 +160,21 @@ const handlers = {
   [Events.REFUND_COMPLETED]: ({ bookingId, paymentId }) =>
     toCustomer(bookingId, `refund:${paymentId}`, (b) => templates.refunded(b, b.payments.find((p) => p.id === paymentId) ?? { amount: 0 })),
 
-  // ENH-01 (KAN-106): the places are held for this customer; one email per offer.
+  // ENH-01 (KAN-106): the places are held for this customer; one email per offer. It stops at the offer's end
+  // (linkExpiresAt): never "places held for you" after they were given to the next person.
   [Events.WAITLIST_OFFERED]: async ({ entryId, customerId, departureId, travelers, offerExpiresAt }) => {
     const [customer, departure] = await Promise.all([accounts().getCustomer(customerId), catalog().getDeparture(departureId)]);
     if (!customer || !departure) return null;
-    return queue({ to: customer.email, ...templates.waitlistOffer({ customer, departure, travelers, offerExpiresAt }), dedupeKey: `waitlist-offer:${entryId}` });
+    return queue({
+      to: customer.email,
+      ...templates.waitlistOffer({ customer, departure, travelers, offerExpiresAt }),
+      dedupeKey: `waitlist-offer:${entryId}`,
+      linkExpiresAt: new Date(offerExpiresAt),
+    });
   },
+
+  // ENH-06 (KAN-111): the payment link an agent asked for (M5 builds it; the token never travels in the event).
+  [Events.PAYMENT_LINK_REQUESTED]: (payload) => require('../m05-payment/paymentLink').emailLink(payload),
 
   // ENH-09 (KAN-114): the day after the return (FR-BKG-09 completes the booking), "How was your trip?" with five
   // star links. Once per booking, even if the completion job runs twice; none when it is already reviewed or an

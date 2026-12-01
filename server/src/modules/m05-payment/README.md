@@ -37,8 +37,9 @@ answer 403 for branch staff.
 
 - `POST /payments/links { reference }` (staff): emails the customer of a PENDING booking a link to `/pay/<token>`.
   The token is an M1 `auth_token` (purpose `PAYMENT_LINK`), stored hashed, bound to that booking (`bookingId`) and
-  ending with its hold. The email goes through the outbox like account emails (body wiped once sent); the token
-  never travels in an event, because events are written to the audit log.
+  ending with its hold. M5 emits `payment.link_requested` (no token); M8's listener calls `paymentLink.emailLink()`,
+  which creates the token (M1) and queues the email like account emails (body wiped once sent). The token never
+  travels in an event, because events are written to the audit log.
 - `GET /pay/:token` and `POST /pay/:token/checkout` (public): the booking summary (no passports), then Stripe
   Checkout through the same `checkoutFor()` as FR-PAY-01. Only the signed webhook confirms (FR-PAY-03); then the
   booking's links are used up. Expired holds, used, tampered and unknown tokens are refused with a clear message.

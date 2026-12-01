@@ -175,8 +175,8 @@ function roomsFor(departure, travelers, rooms) {
 // Online and agent bookings share every check; only the hold and "created by" differ (BR-02).
 // ---------- ENH-05 (KAN-110): promo codes ----------
 
-const PROMO_USED_UP = 'This code has been used up.';
-const PROMO_MINE_USED = 'You have already used this code as many times as it allows.';
+const PROMO_USED_UP = 'This code has been used up. Remove it or use another code.';
+const PROMO_MINE_USED = 'You have already used this code as many times as it allows. Remove it or use another code.';
 const promoErr = (m) => badRequest(m, { promoCode: [m] });
 
 // Uses still held by a booking (paid, or a hold still running). `db`: the booking transaction, after the code's row
@@ -284,11 +284,19 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
           extras,
         ).then(async (created) => {
           // ENH-01: a booking made through a waiting-list offer uses its held places; the entry is BOOKED.
-          await repo.markWaitlistBooked(tx, departureId, customerId, created.id, clock.now());
-          return created;
+          const used = await repo.markWaitlistBooked(tx, departureId, customerId, created.id, clock.now());
+          return Object.assign(created, { usedWaitlistOffer: used.count > 0 });
         });
       });
-      emit(Events.BOOKING_CREATED, { actor: staff, bookingId: booking.id, reference: booking.reference, customerId, channel, branchId });
+      emit(Events.BOOKING_CREATED, {
+        actor: staff,
+        bookingId: booking.id,
+        reference: booking.reference,
+        customerId,
+        channel,
+        branchId,
+        ...(booking.usedWaitlistOffer && { usedWaitlistOffer: true }), // ENH-01: unused offered places go to the next entry
+      });
       return { ...summaryDto(booking), promoNotice };
     } catch (err) {
       // FR-BKG-04: a reference clash (extremely rare) rolls the transaction back; try again with a new code.
@@ -529,6 +537,8 @@ function repriceTravelers(b, departure, travelers, user) {
   let changed = false;
   const priced = travelers.map((t, i) => {
     const before = current.get(t.id);
+    // The category and price frozen at booking stay unless the date of birth changed (rates may have changed since).
+    if (day(before.dateOfBirth) === t.dateOfBirth) return { priceCategory: before.priceCategory, price: before.price.toFixed(2) };
     if (fresh[i].priceCategory === before.priceCategory) return { priceCategory: before.priceCategory, price: before.price.toFixed(2) };
     if (user.kind === 'CUSTOMER') {
       throw conflict(MSG.categoryChange(t.fullName, PRICE_CATEGORY_LABEL[fresh[i].priceCategory]), { code: 'PRICE_CATEGORY_CHANGE' });
@@ -803,9 +813,18 @@ async function extendHold(reference, staff) {
   assertMayChange(b, staff);
   if (!holdActive(b)) throw conflict(b.status === 'PENDING' ? 'The hold has already ended. Create a new booking.' : `This booking is ${b.status.toLowerCase()}, so its hold cannot change.`);
   const hours = (await policy().getSettings()).paymentLinkHoldHours;
-  const until = new Date(clock.now().getTime() + hours * 3_600_000);
-  if (until <= b.holdUntil) return { holdUntil: b.holdUntil, hours, extended: false };
-  await repo.updateBooking(b.id, { holdUntil: until });
+  // Under the departure's lock, like placeBooking (FR-BKG-03): a hold that ended meanwhile has given its places away,
+  // so it is never revived.
+  const outcome = await prisma.$transaction(async (tx) => {
+    await repo.lockDeparture(tx, b.departureId);
+    const now = clock.now();
+    const until = new Date(now.getTime() + hours * 3_600_000);
+    const result = await repo.extendHoldIfActive(tx, b.id, now, until);
+    if (!result) throw conflict('The hold has already ended. Create a new booking.');
+    return { until, extended: result === 'extended' };
+  });
+  if (!outcome.extended) return { holdUntil: b.holdUntil, hours, extended: false };
+  const until = outcome.until;
   await accounts.extendPaymentLinkTokens(b.id, until);
   emit(Events.BOOKING_HOLD_EXTENDED, { actor: actorOf(staff), bookingId: b.id, reference: b.reference, holdUntil: until, hours });
   return { holdUntil: until, hours, extended: true };
