@@ -164,9 +164,10 @@ function roomsFor(departure, travelers, rooms) {
   const chosen = rooms ?? defaultRooms(travelers, departure.departureDate, singlesOffered);
   const problem = roomProblem(chosen, travelers, departure.departureDate, singlesOffered);
   if (problem) throw fieldError('rooms', problem);
-  const out = [];
-  chosen.forEach((room, r) => room.travelers.forEach((i) => (out[i] = { roomNo: r + 1, roomType: room.type })));
-  return out;
+  // A Map, not out[i] = ...: the indexes come from the request (checked above), and are never used as property names.
+  const roomOf = new Map();
+  chosen.forEach((room, r) => room.travelers.forEach((i) => roomOf.set(i, { roomNo: r + 1, roomType: room.type })));
+  return travelers.map((_, i) => roomOf.get(i));
 }
 
 // Online and agent bookings share every check; only the hold and "created by" differ (BR-02).
