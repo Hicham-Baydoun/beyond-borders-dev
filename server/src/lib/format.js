@@ -2,7 +2,8 @@
 // in the invoice, the email and the error message (the client's twin is client/src/lib/format.js).
 
 // "$1,300.00". v: Decimal, string or number.
-const formatUsd = (v) => `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// A discount line (ENH-05) is negative: "-$65.00", not "$-65.00".
+const formatUsd = (v) => `${Number(v) < 0 ? '-' : ''}$${Math.abs(Number(v)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Calendar dates ('YYYY-MM-DD' or a DATE column at UTC midnight): "Sat, Jun 12, 2027".
 const formatLongDate = (iso) =>

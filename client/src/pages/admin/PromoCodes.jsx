@@ -1,0 +1,210 @@
+// /admin/promo-codes (ENH-05, KAN-110): codes for campaigns and partners. Create, deactivate, see uses and revenue.
+// Codes are never edited (bookings refer to them): to change one, deactivate it and create a new one.
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { PROMO_KINDS, promoCodeSchema } from '@bb/shared';
+import { api } from '../../lib/api.js';
+import { formatDay } from '../../lib/format.js';
+import { useApiForm } from '../../lib/useApiForm.js';
+import { Alert, Badge, Button, Modal, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
+import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
+import { DialogButtons } from './Catalog.jsx';
+
+const KIND_LABEL = { PERCENT: 'Percentage off', AMOUNT: 'Fixed amount off' };
+const discountText = (c) => (c.kind === 'PERCENT' ? `${Number(c.value)}% off` : `${formatPrice(c.value)} off`);
+
+function NewCodeDialog({ packages, onClose, onSaved }) {
+  const form = useApiForm(promoCodeSchema, {
+    code: '',
+    kind: 'PERCENT',
+    value: '',
+    validFrom: '',
+    validTo: '',
+    maxUses: '',
+    maxPerCustomer: '',
+    packageIds: [],
+  });
+  const kind = form.watch('kind');
+  const chosen = form.watch('packageIds') ?? [];
+  const togglePackage = (id) =>
+    form.setValue('packageIds', chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  const onSubmit = form.submit(async (values) =>
+    onSaved((await api('/promo-codes', { method: 'POST', body: values })).promoCode),
+  );
+  return (
+    <Modal open onClose={onClose} title="New promo code" dismissible={!form.formState.isSubmitting}>
+      <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
+        <p className="text-sm text-primary-600">
+          Only one discount applies to a booking: the code replaces the trip&apos;s automatic discount when it saves
+          more. It comes off the trip price, not the extras.
+        </p>
+        <FormError form={form} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormInput form={form} name="code" label="Code" placeholder="SUMMER10" autoComplete="off" required />
+          <Select
+            label="Discount"
+            required
+            options={PROMO_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
+            error={fieldError(form, 'kind')}
+            {...form.register('kind')}
+          />
+          <FormInput
+            form={form}
+            name="value"
+            label={kind === 'PERCENT' ? 'Percentage' : 'Amount (USD)'}
+            inputMode="decimal"
+            required
+          />
+          <div />
+          <FormInput form={form} name="validFrom" label="First day" type="date" required />
+          <FormInput form={form} name="validTo" label="Last day" type="date" required />
+          <FormInput form={form} name="maxUses" label="Uses in total" inputMode="numeric" hint="Empty: no limit." />
+          <FormInput
+            form={form}
+            name="maxPerCustomer"
+            label="Uses per customer"
+            inputMode="numeric"
+            hint="Empty: no limit."
+          />
+        </div>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-primary-900">Packages</legend>
+          <p className="text-xs text-primary-500">None ticked: the code works on every package.</p>
+          <div className="max-h-40 space-y-1 overflow-y-auto border border-primary-900/10 p-3">
+            {packages.map((p) => (
+              <label key={p.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary-900"
+                  checked={chosen.includes(p.id)}
+                  onChange={() => togglePackage(p.id)}
+                />
+                {p.title}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <DialogButtons form={form} onCancel={onClose} label="Create code" />
+      </form>
+    </Modal>
+  );
+}
+
+export default function PromoCodes() {
+  const toast = useToast();
+  const [state, setState] = useState({ loading: true, error: null, codes: [], packages: [] });
+  const [adding, setAdding] = useState(false);
+
+  const load = useCallback(() => {
+    Promise.all([api('/promo-codes'), api('/admin/packages?status=ACTIVE')])
+      .then(([c, p]) => setState({ loading: false, error: null, codes: c.promoCodes, packages: p.packages }))
+      .catch((err) => setState((s) => ({ ...s, loading: false, error: err.message })));
+  }, []);
+  useEffect(load, [load]);
+
+  const setActive = async (c, active) => {
+    try {
+      await api(`/promo-codes/${c.id}`, { method: 'PATCH', body: { active } });
+      toast.success(
+        active ? `${c.code} works again` : `${c.code} deactivated`,
+        active ? undefined : 'Bookings already made keep their discount.',
+      );
+      load();
+    } catch (err) {
+      toast.error('Not saved', err.message);
+    }
+  };
+
+  if (state.loading)
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner label="Loading the promo codes" />
+      </div>
+    );
+  if (state.error)
+    return (
+      <Alert tone="danger" title="We could not load the promo codes">
+        {state.error}
+      </Alert>
+    );
+
+  const packageTitle = new Map(state.packages.map((p) => [p.id, p.title]));
+  const columns = [
+    {
+      key: 'code',
+      header: 'Code',
+      render: (c) => <span className="font-mono font-semibold text-primary-900">{c.code}</span>,
+    },
+    { key: 'discount', header: 'Discount', render: discountText },
+    { key: 'dates', header: 'Valid', render: (c) => `${formatDay(c.validFrom)} to ${formatDay(c.validTo)}` },
+    {
+      key: 'packages',
+      header: 'Packages',
+      render: (c) =>
+        c.packageIds.length ? c.packageIds.map((id) => packageTitle.get(id) ?? `#${id}`).join(', ') : 'All',
+    },
+    { key: 'uses', header: 'Uses', align: 'right', render: (c) => `${c.uses}${c.maxUses ? ` of ${c.maxUses}` : ''}` },
+    {
+      key: 'revenue',
+      header: 'Revenue',
+      align: 'right',
+      render: (c) => (
+        <Link
+          className="tabular-nums underline-offset-4 hover:underline"
+          to={`/admin/reports?promoCodeId=${c.id}`}
+          title="See the sales report for this code"
+        >
+          {formatPrice(c.revenue)}
+        </Link>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (c) => <Badge tone={c.active ? 'success' : 'neutral'}>{c.active ? 'Active' : 'Deactivated'}</Badge>,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      render: (c) => (
+        <Button size="sm" variant={c.active ? 'ghost' : 'secondary'} onClick={() => setActive(c, !c.active)}>
+          {c.active ? 'Deactivate' : 'Activate'}
+        </Button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="eyebrow text-accent-700">Administration</p>
+          <h1 className="mt-2 text-4xl">Promo codes</h1>
+        </div>
+        <Button onClick={() => setAdding(true)}>New code</Button>
+      </header>
+      <p className="text-sm text-primary-600">
+        A use is a paid booking, or one whose places are still held. A hold that runs out, or a booking cancelled before
+        payment, gives its use back.
+      </p>
+      <Table
+        columns={columns}
+        rows={state.codes}
+        caption="Promo codes"
+        empty="No promo codes yet. Create one for a campaign or a partner."
+      />
+      {adding && (
+        <NewCodeDialog
+          packages={state.packages}
+          onClose={() => setAdding(false)}
+          onSaved={(c) => {
+            toast.success(`${c.code} created`);
+            setAdding(false);
+            load();
+          }}
+        />
+      )}
+    </div>
+  );
+}

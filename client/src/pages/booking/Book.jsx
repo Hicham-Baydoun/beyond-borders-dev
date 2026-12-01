@@ -41,7 +41,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   // ENH-03: rooms start as the server's default (pairs in doubles, an odd one out in a single when offered).
   const singlesOffered = departure.singleSupplement != null;
   const roomsFor = (list) => defaultRooms(list, departure.departureDate, singlesOffered);
-  const base = { departureId: departure.id, travelers: travelersInit, rooms: roomsFor(travelersInit), extras: [] };
+  const base = { departureId: departure.id, travelers: travelersInit, rooms: roomsFor(travelersInit), extras: [], promoCode: '' };
   const form = useApiForm(customerId ? agentBookingCreateSchema : bookingCreateSchema, customerId ? { customerId, ...(branchId && { branchId }), ...base } : base);
   const [travelerCount, setTravelerCount] = useState(count);
   const [roomsChosen, setRoomsChosen] = useState(false); // true once the person changes a room
@@ -71,7 +71,11 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   const current = fields.map((i) => watched[i] ?? {});
   const rooms = form.watch('rooms') ?? [];
   const extraIds = form.watch('extras') ?? [];
-  const priced = bookingTotal(departure, current, rooms, extraIds);
+  const local = bookingTotal(departure, current, rooms, extraIds);
+  // ENH-05: with a code, the server prices the booking (it knows the code and BR-01's one-discount rule).
+  const appliedCode = form.watch('promoCode') ?? '';
+  const promoQuote = usePromoQuote({ departure, travelers: current, rooms, extraIds, code: appliedCode, customerId });
+  const priced = promoQuote.quote ? { ...local, lines: promoQuote.quote.priceLines, total: promoQuote.quote.totalPrice, hasAgePrices: true } : local;
   const ageNote = agePriceNote(departure, formatPrice);
 
   // Until the person picks rooms, a baby's date of birth (no bed needed) updates the default rooms.
@@ -110,8 +114,8 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
           </div>
           {priced.hasAgePrices || priced.lines.length > 1 ? (
             priced.lines.map((l) => (
-              <div key={l.category} className="flex justify-between gap-4">
-                <dt className="text-primary-600">{l.label} × {l.count}</dt>
+              <div key={`${l.category}-${l.label}`} className="flex justify-between gap-4">
+                <dt className="text-primary-600">{l.category === 'PROMO' ? l.label : `${l.label} × ${l.count}`}</dt>
                 <dd className="tabular-nums">{formatPrice(l.amount)}</dd>
               </div>
             ))
@@ -127,10 +131,99 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
           </div>
         </dl>
         {ageNote && <p className="text-xs text-primary-600">{ageNote}, by age on the departure date.</p>}
+        <PromoCodeField form={form} quote={promoQuote} />
         <p className="text-xs text-primary-500">{holdNote ?? 'Your places are held for 15 minutes once you continue. You pay the full amount by card on the next step.'}</p>
         <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>{customerId ? 'Hold the places' : 'Continue to payment'}</Button>
       </aside>
     </form>
+  );
+}
+
+// ENH-05 (KAN-110): the price with a promo code, from POST /bookings/quote, asked again (after a short pause) when
+// the travelers, rooms or extras change. The places are only held when the form is sent.
+function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId }) {
+  const [state, setState] = useState({ quote: null, error: null, busy: false });
+  const key = JSON.stringify([code, travelers.map((t) => t.dateOfBirth ?? ''), rooms, extraIds]);
+  useEffect(() => {
+    if (!code) {
+      setState({ quote: null, error: null, busy: false });
+      return undefined;
+    }
+    let live = true;
+    setState((s) => ({ ...s, busy: true }));
+    const timer = setTimeout(() => {
+      const body = {
+        departureId: departure.id,
+        travelers: travelers.map((t) => ({ fullName: t.fullName ?? '', dateOfBirth: t.dateOfBirth ?? '' })),
+        rooms,
+        extras: extraIds,
+        promoCode: code,
+        ...(customerId && { customerId }),
+      };
+      api('/bookings/quote', { method: 'POST', body })
+        .then((r) => live && setState({ quote: r.quote, error: null, busy: false }))
+        .catch((err) => live && setState({ quote: null, error: err.details?.promoCode?.[0] ?? err.message, busy: false }));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return state;
+}
+
+// "Have a code?": typed here, applied with the button (or Enter), removed with "Remove".
+function PromoCodeField({ form, quote }) {
+  const applied = form.watch('promoCode') ?? '';
+  const [text, setText] = useState(applied);
+  const apply = () => {
+    form.setValue('promoCode', text.trim().toUpperCase());
+    form.clearErrors('promoCode');
+  };
+  const serverError = fieldError(form, 'promoCode');
+  const error = quote.error ?? serverError;
+  const used = quote.quote?.promo;
+  return (
+    <div className="space-y-2 border-t border-primary-900/10 pt-4">
+      <label htmlFor="promo-code" className="block text-sm font-medium text-primary-900">Have a code?</label>
+      <div className="flex gap-2">
+        <input
+          id="promo-code"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              apply();
+            }
+          }}
+          autoComplete="off"
+          className="min-w-0 flex-1 border border-primary-900/20 bg-paper px-3 py-2 font-mono text-sm uppercase"
+          aria-describedby="promo-code-help"
+        />
+        {applied ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setText('');
+              form.setValue('promoCode', '');
+            }}
+          >
+            Remove
+          </Button>
+        ) : (
+          <Button type="button" size="sm" variant="secondary" onClick={apply} disabled={!text.trim()}>
+            Apply
+          </Button>
+        )}
+      </div>
+      <p id="promo-code-help" role={error ? 'alert' : undefined} className={`text-xs ${error ? 'font-medium text-danger-700' : 'text-primary-600'}`}>
+        {quote.busy ? 'Checking the code…' : error ?? (used ? `${used.code} saves you ${formatPrice(used.discount)}.` : quote.quote?.promoNotice ?? 'One discount per booking. A code does not apply to extras.')}
+      </p>
+    </div>
   );
 }
 

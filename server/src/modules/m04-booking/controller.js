@@ -39,18 +39,24 @@ module.exports = {
   }),
 
   create: handle(async (req, res) => {
+    // ENH-05: when a code was not used because the automatic discount is better, the message says so.
+    const notice = (b) => (b.promoNotice ? ` ${b.promoNotice}` : '');
     if (isCustomer(req)) {
       const booking = await service.createOnlineBooking(req.user, req.body);
       return res.status(201).json({
         booking,
-        message: `Your places are held for ${service.HOLD_MINUTES} minutes. Pay before then to confirm the booking.`,
+        message: `Your places are held for ${service.HOLD_MINUTES} minutes. Pay before then to confirm the booking.${notice(booking)}`,
       });
     }
     const booking = await service.createAgentBooking(actor(req), req.body);
     res.status(201).json({
       booking,
-      message: `Booking ${booking.reference} is held for ${service.AGENT_HOLD_HOURS} hours. Record the payment to confirm it.`,
+      message: `Booking ${booking.reference} is held for ${service.AGENT_HOLD_HOURS} hours. Record the payment to confirm it.${notice(booking)}`,
     });
+  }),
+
+  quote: handle(async (req, res) => {
+    res.json({ quote: await service.quote(req.user, req.body) });
   }),
 
   get: handle(async (req, res) => {

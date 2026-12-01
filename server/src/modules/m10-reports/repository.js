@@ -36,7 +36,7 @@ const localDay = (tz) => Prisma.sql`(p."paidOn" AT TIME ZONE 'UTC' AT TIME ZONE 
 
 // FR-REP-01: one line per day, month or destination. Sales = payments in the period; refunds = refunds completed in
 // the period; bookings = distinct bookings paid in the period. groupBy is whitelisted by the route.
-function salesLines({ from, to, groupBy, branch, timeZone }) {
+function salesLines({ from, to, groupBy, branch, promoCodeId, timeZone }) {
   const key = {
     day: Prisma.sql`to_char(${localDay(timeZone)}, 'YYYY-MM-DD')`,
     month: Prisma.sql`to_char(${localDay(timeZone)}, 'YYYY-MM')`,
@@ -57,6 +57,7 @@ function salesLines({ from, to, groupBy, branch, timeZone }) {
     WHERE ${localDay(timeZone)} BETWEEN ${from}::date AND ${to}::date
       AND (p.type = 'PAYMENT' OR (p.type = 'REFUND' AND p."refundStatus" = 'COMPLETED'))
       AND ${branchSql(branch)}
+      AND ${promoCodeId ? Prisma.sql`b."promoCodeId" = ${promoCodeId}` : Prisma.sql`TRUE`}
     GROUP BY 1
     ORDER BY 1`;
 }

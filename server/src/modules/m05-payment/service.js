@@ -100,7 +100,8 @@ async function startCheckout(customer, reference) {
   const session = await gateway.createCheckout({
     reference: b.reference,
     amountCents: cents(b.totalPrice), // FR-PAY-02: the full total, never a deposit
-    lines: bookings.priceLinesOf(b).map((l) => ({ name: l.label, unitAmountCents: cents(l.unitPrice), quantity: l.count })), // ENH-02
+    // ENH-05: a promo code line is negative, which Stripe does not accept; the total is then shown as one line.
+    lines: bookings.priceLinesOf(b).some((l) => Number(l.amount) < 0) ? [] : bookings.priceLinesOf(b).map((l) => ({ name: l.label, unitAmountCents: cents(l.unitPrice), quantity: l.count })), // ENH-02
     currency: b.currency.toLowerCase(),
     successUrl: back('success'),
     cancelUrl: back('cancelled'),

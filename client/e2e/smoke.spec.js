@@ -33,6 +33,7 @@ const STAFF_PAGES = [
   { path: '/admin/reports', heading: 'Reports' },
   { path: '/admin/alerts', heading: 'Alerts' },
   { path: '/admin/reviews', heading: 'Reviews' },
+  { path: '/admin/promo-codes', heading: 'Promo codes' },
   { path: '/search?sort=price_asc', heading: 'Explore trips' },
 ];
 

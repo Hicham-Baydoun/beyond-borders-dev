@@ -13,6 +13,7 @@ const {
   promotionSchema,
   extraSchema,
   extraUpdateSchema,
+  promoCodeSchema,
   bookingCancelSchema,
 } = require('@bb/shared');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
@@ -70,5 +71,10 @@ router.delete('/promotions/:id', admin, validate.id, controller.deletePromotion)
 // ENH-04 (KAN-109): optional extras. "Remove" is PATCH { active: false }; bookings keep their frozen copy.
 router.post('/packages/:id/extras', admin, validate.id, body(extraSchema), controller.createExtra);
 router.patch('/extras/:id', admin, validate.id, body(extraUpdateSchema), controller.updateExtra);
+
+// ENH-05 (KAN-110): promo codes. Created and deactivated, never edited (bookings refer to them).
+router.get('/promo-codes', admin, controller.listPromoCodes);
+router.post('/promo-codes', admin, body(promoCodeSchema), controller.createPromoCode);
+router.patch('/promo-codes/:id', admin, validate.id, body(z.object({ active: z.boolean({ required_error: 'Say whether the code is active.' }) })), controller.setPromoCodeActive);
 
 module.exports = router;

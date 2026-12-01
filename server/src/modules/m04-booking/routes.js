@@ -3,7 +3,7 @@
 // Customers and staff share the routes; the role decides what they may send and see (FR-BKG-07).
 const express = require('express');
 const { z } = require('zod');
-const { agentBookingCreateSchema, bookingCancelSchema, bookingCreateSchema, bookingReferenceSchema, travelerChangeSchema } = require('@bb/shared');
+const { agentBookingCreateSchema, bookingCancelSchema, bookingCreateSchema, bookingQuoteSchema, bookingReferenceSchema, travelerChangeSchema } = require('@bb/shared');
 const { Roles, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
 const controller = require('./controller');
@@ -26,6 +26,9 @@ const staffListQuery = z.object({
 
 // Customers: their own bookings (FR-BKG-05). Staff: every booking, with search and filters.
 router.get('/bookings', anyone, validate({ query: staffListQuery }), controller.list);
+
+// ENH-05 (KAN-110): the price the booking form shows, with "Have a code?" applied. Nothing is reserved.
+router.post('/bookings/quote', anyone, validate({ body: bookingQuoteSchema }), controller.quote);
 
 // FR-BKG-01 online (customer) and FR-BKG-07 agent bookings.
 router.post('/bookings', anyone, bookingBody, controller.create);

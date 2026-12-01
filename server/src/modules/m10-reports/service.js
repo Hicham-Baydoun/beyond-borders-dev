@@ -87,8 +87,8 @@ function reportBranch(user, requested) {
 const GROUP_LABEL = { day: 'Day', month: 'Month', destination: 'Destination' };
 
 // FR-REP-01. Returns { title, period, columns, rows, totals, empty } (the same shape every report export uses).
-async function sales(user, { groupBy = 'month', from, to, branchId }) {
-  const lines = await repo.salesLines({ from, to, groupBy, branch: reportBranch(user, branchId), timeZone: env.TIME_ZONE });
+async function sales(user, { groupBy = 'month', from, to, branchId, promoCodeId }) {
+  const lines = await repo.salesLines({ from, to, groupBy, branch: reportBranch(user, branchId), promoCodeId, timeZone: env.TIME_ZONE });
   // ENH-04: extras are shown apart, as the part of sales that came from extras (sales still add up to the total).
   const rows = lines.map((l) => ({ key: l.key, bookings: l.bookings, sales: money(l.sales), extras: money(l.extras), refunds: money(l.refunds) }));
   const sum = (k) => rows.reduce((t, r) => t.plus(r[k]), new D(0)).toFixed(2);

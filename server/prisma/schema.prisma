@@ -61,6 +61,12 @@ enum ExtraUnit {
   BOOKING
 }
 
+// ENH-05 (KAN-110): a promo code takes a percentage or a fixed amount off the trip price.
+enum PromoKind {
+  PERCENT
+  AMOUNT
+}
+
 enum BookingStatus {
   PENDING
   CONFIRMED
@@ -285,6 +291,27 @@ model PackageExtra {
   @@map("package_extra")
 }
 
+// ENH-05 (KAN-110): codes for campaigns and partners (M2). Stored upper-case; matched case-insensitively.
+// A use is a booking that holds the code: paid, or PENDING with its hold still running (M4 counts them).
+model PromoCode {
+  id             Int       @id @default(autoincrement())
+  code           String    @unique @db.VarChar(30)
+  kind           PromoKind
+  value          Decimal   @db.Decimal(10, 2) // a percentage (PERCENT) or dollars (AMOUNT)
+  validFrom      DateTime  @db.Date
+  validTo        DateTime  @db.Date
+  maxUses        Int? // null = no total limit
+  maxPerCustomer Int? // null = no limit per customer
+  packageIds     Int[]     @default([]) // empty = every package
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  bookings Booking[]
+
+  @@map("promo_code")
+}
+
 model Departure {
   id            Int             @id @default(autoincrement())
   packageId     Int
@@ -325,6 +352,10 @@ model Booking {
   totalPrice        Decimal        @db.Decimal(10, 2) // travelers' prices + single rooms x singleSupplement
   // ENH-03: the package's single supplement, frozen at creation (null = singles were not offered).
   singleSupplement  Decimal?       @db.Decimal(10, 2)
+  // ENH-05: the promo code used and what it took off the trip price (frozen); null when none.
+  promoCodeId       Int?
+  promoCode         PromoCode?     @relation(fields: [promoCodeId], references: [id])
+  promoDiscount     Decimal?       @db.Decimal(10, 2)
   currency          String         @default("USD")
   holdUntil         DateTime
   cancelReason      String?
@@ -344,6 +375,7 @@ model Booking {
   @@index([departureId, status])
   @@index([customerId])
   @@index([branchId, createdAt])
+  @@index([promoCodeId])
   @@map("booking")
 }
 

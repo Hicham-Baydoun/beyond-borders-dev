@@ -31,10 +31,13 @@ async function lockDeparture(tx, id) {
 
 // extras (ENH-04): the chosen extras with their frozen prices.
 const createBooking = (tx, data, travelers, extras = []) =>
-  tx.booking.create({ data: { ...data, travelers: { create: travelers }, extras: { create: extras } }, include: { travelers: true, extras: true } });
+  tx.booking.create({
+    data: { ...data, travelers: { create: travelers }, extras: { create: extras } },
+    include: { travelers: true, extras: true, promoCode: { select: { code: true } } },
+  });
 
 // "Created by" on agent bookings (FR-BKG-07) reads the staff member's name.
-const detailInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, createdByStaff: { select: { id: true, fullName: true } }, branch: { select: { id: true, name: true } } };
+const detailInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, promoCode: { select: { code: true } }, createdByStaff: { select: { id: true, fullName: true } }, branch: { select: { id: true, name: true } } };
 const findByReference = (reference) => prisma.booking.findUnique({ where: { reference }, include: detailInclude });
 const findById = (id) => prisma.booking.findUnique({ where: { id }, include: detailInclude });
 
@@ -44,7 +47,7 @@ const listConfirmedDepartingOn = (date) =>
 
 // Locks one booking for a status change made together with another write (M5 payment, a cancellation).
 // The branch comes along so the branch rule (BRN-01) can be checked on the locked row itself.
-const lockInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, branch: { select: { id: true, name: true } } };
+const lockInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, promoCode: { select: { code: true } }, branch: { select: { id: true, name: true } } };
 async function lockByReference(tx, reference) {
   const [row] = await tx.$queryRaw`SELECT id FROM booking WHERE reference = ${reference} FOR UPDATE`;
   return row ? tx.booking.findUnique({ where: { id: row.id }, include: lockInclude }) : null;
@@ -144,6 +147,27 @@ const listForRooming = (departureId) =>
     orderBy: { reference: 'asc' },
   });
 
+// ENH-05: a promo code's uses: bookings that were paid, or are held and not yet expired. A hold that ran out or a
+// booking cancelled before payment gives its use back. `db`: the booking transaction (after the code's lock).
+async function promoUses(promoCodeId, customerId, now, db = prisma) {
+  const [row] = await db.$queryRaw`
+    SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE "customerId" = ${customerId ?? 0})::int AS mine
+    FROM booking
+    WHERE "promoCodeId" = ${promoCodeId}
+      AND ("confirmedAt" IS NOT NULL OR (status = 'PENDING' AND "holdUntil" > (${now}::timestamptz AT TIME ZONE 'UTC')))`;
+  return row;
+}
+
+// ENH-05: per code, its uses, paid bookings, their revenue (confirmed or completed) and the amount it saved.
+const promoStats = (ids, now) => prisma.$queryRaw`
+  SELECT "promoCodeId" AS id,
+    COUNT(*) FILTER (WHERE "confirmedAt" IS NOT NULL OR (status = 'PENDING' AND "holdUntil" > (${now}::timestamptz AT TIME ZONE 'UTC')))::int AS uses,
+    COUNT(*) FILTER (WHERE "confirmedAt" IS NOT NULL)::int AS "paidBookings",
+    COALESCE(SUM("totalPrice") FILTER (WHERE status IN ('CONFIRMED', 'COMPLETED')), 0)::text AS revenue,
+    COALESCE(SUM("promoDiscount") FILTER (WHERE status IN ('CONFIRMED', 'COMPLETED')), 0)::text AS saved
+  FROM booking WHERE "promoCodeId" = ANY(${ids}::int[])
+  GROUP BY 1`;
+
 // ENH-02: an agent's traveler change moved someone to another price category, so the total follows.
 const setTotalPrice = (tx, id, totalPrice) => tx.booking.update({ where: { id }, data: { totalPrice } });
 
@@ -173,4 +197,6 @@ module.exports = {
   setCheckoutSession,
   setTotalPrice,
   listForRooming,
+  promoUses,
+  promoStats,
 };

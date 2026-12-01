@@ -53,7 +53,7 @@ export function PriceLines({ booking }) {
     <ul className="mt-2 space-y-1 text-sm">
       {booking.priceLines.map((l) => (
         <li key={`${l.category}-${l.unitPrice}`} className="flex justify-between gap-3">
-          <span className="text-primary-600">{l.label} × {l.count}</span>
+          <span className="text-primary-600">{l.category === 'PROMO' ? l.label : `${l.label} × ${l.count}`}</span>
           <span className="tabular-nums">{formatPrice(l.amount)}</span>
         </li>
       ))}

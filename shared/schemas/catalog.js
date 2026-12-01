@@ -121,7 +121,33 @@ const extraUpdate = extraFields
   .partial()
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Change a field, then save.');
 
+// ENH-05 (KAN-110): a promo code. Codes are letters, digits and dashes, stored upper-case.
+const PROMO_KINDS = ['PERCENT', 'AMOUNT'];
+const promoCodeText = z
+  .string({ required_error: 'Enter the code.' })
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9-]{3,30}$/, 'A code has 3 to 30 letters, digits or dashes, for example SUMMER10.');
+const optionalCount = (msg) =>
+  z.preprocess((v) => (v === '' || v === undefined || v === null ? null : Number(v)), z.number({ invalid_type_error: msg }).int(msg).min(1, msg).nullable()).optional();
+const promoCode = z
+  .object({
+    code: promoCodeText,
+    kind: z.enum(PROMO_KINDS, { errorMap: () => ({ message: 'Choose a percentage or a fixed amount.' }) }),
+    value: money('Enter a value greater than 0.'),
+    validFrom: isoDate('Enter the first day the code works.'),
+    validTo: isoDate('Enter the last day the code works.'),
+    maxUses: optionalCount('Enter how many bookings may use the code in total (1 or more), or leave it empty.'),
+    maxPerCustomer: optionalCount('Enter how many times one customer may use it (1 or more), or leave it empty.'),
+    packageIds: z.array(z.coerce.number().int().positive()).max(200).default([]),
+  })
+  .refine((v) => v.validTo >= v.validFrom, { message: 'The last day must be on or after the first day.', path: ['validTo'] })
+  .refine((v) => v.kind !== 'PERCENT' || Number(v.value) <= 100, { message: 'A percentage can be at most 100.', path: ['value'] });
+
 module.exports = {
+  promoCodeSchema: promoCode,
+  promoCodeTextSchema: promoCodeText,
+  PROMO_KINDS,
   extraSchema: extraFields,
   extraUpdateSchema: extraUpdate,
   EXTRA_UNITS,

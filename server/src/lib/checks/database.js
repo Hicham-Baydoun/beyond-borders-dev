@@ -75,7 +75,7 @@ function defineChecks({ now, today }) {
         GROUP BY b.id
         HAVING COUNT(t.id) = 0 OR COUNT(t.id) > 9 OR b."totalPrice" < 0
           OR b."totalPrice" <> SUM(t.price) + COALESCE(b."singleSupplement", 0) * COUNT(DISTINCT t."roomNo") FILTER (WHERE t."roomType" = 'SINGLE')
-            + COALESCE((SELECT SUM(e.amount) FROM booking_extra e WHERE e."bookingId" = b.id), 0)`,
+            + COALESCE((SELECT SUM(e.amount) FROM booking_extra e WHERE e."bookingId" = b.id), 0) - COALESCE(b."promoDiscount", 0)`,
     },
     {
       id: 'booking-reference',

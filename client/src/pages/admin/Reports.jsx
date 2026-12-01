@@ -35,6 +35,14 @@ function ReportTable({ report }) {
 export default function Reports() {
   const { isSuper, branches } = useBranches();
   const [tab, setTab] = useState(REPORTS[0].key);
+  // ENH-05 (KAN-110): the sales of one promo code (linked from /admin/promo-codes).
+  const [promoCodeId, setPromoCodeId] = useState(() => new URLSearchParams(window.location.search).get('promoCodeId') ?? '');
+  const [promoCodes, setPromoCodes] = useState([]);
+  useEffect(() => {
+    api('/promo-codes')
+      .then((r) => setPromoCodes(r.promoCodes))
+      .catch(() => setPromoCodes([]));
+  }, []);
   const [period, setPeriod] = useState(thisMonth());
   const [branchId, setBranchId] = useState('');
   const [extra, setExtra] = useState({});
@@ -43,6 +51,7 @@ export default function Reports() {
   const params = new URLSearchParams({
     ...period,
     ...(branchId && { branchId }),
+    ...(tab === 'sales' && promoCodeId && { promoCodeId }),
     ...Object.fromEntries(current.options.map((o) => [o.name, extra[o.name] ?? o.values[0].value])),
   }).toString();
 
@@ -77,6 +86,14 @@ export default function Reports() {
           <Select key={o.name} label={o.label} value={extra[o.name] ?? o.values[0].value} onChange={(e) => setExtra((x) => ({ ...x, [o.name]: e.target.value }))} options={o.values} />
         ))}
         {isSuper && <Select label="Branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
+        {tab === 'sales' && promoCodes.length > 0 && (
+          <Select
+            label="Promo code"
+            value={promoCodeId}
+            onChange={(e) => setPromoCodeId(e.target.value)}
+            options={[{ value: '', label: 'All bookings' }, ...promoCodes.map((c) => ({ value: String(c.id), label: c.code }))]}
+          />
+        )}
       </div>
 
       {state.report && (

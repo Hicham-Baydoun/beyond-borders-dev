@@ -93,6 +93,20 @@ const findExtra = (id) => prisma.packageExtra.findUnique({ where: { id } });
 const createExtra = (packageId, data) => prisma.packageExtra.create({ data: { packageId, ...data } });
 const updateExtra = (id, data) => prisma.packageExtra.update({ where: { id }, data });
 
+// ---------- Promo codes (ENH-05, KAN-110) ----------
+
+const promoData = (c) => ({ ...c, validFrom: date(c.validFrom), validTo: date(c.validTo) });
+const listPromoCodes = () => prisma.promoCode.findMany({ orderBy: [{ active: 'desc' }, { validTo: 'desc' }, { code: 'asc' }] });
+const findPromoCode = (id) => prisma.promoCode.findUnique({ where: { id } });
+const findPromoCodeByCode = (code) => prisma.promoCode.findUnique({ where: { code } });
+const createPromoCode = (c) => prisma.promoCode.create({ data: promoData(c) });
+const updatePromoCode = (id, data) => prisma.promoCode.update({ where: { id }, data });
+// FR-BKG-03 style: the booking transaction locks the code row, so two customers cannot both take its last use.
+async function lockPromoCode(tx, id) {
+  const [row] = await tx.$queryRaw`SELECT id FROM promo_code WHERE id = ${id} FOR UPDATE`;
+  return row ?? null;
+}
+
 // ---------- Promotions (FR-CAT-04) ----------
 
 const promotionData = (p) => ({ name: p.name, type: p.type, value: p.value, startDate: date(p.startDate), endDate: date(p.endDate) });
@@ -134,6 +148,12 @@ module.exports = {
   updateDeparture,
   departuresForPricing,
   listExtras,
+  listPromoCodes,
+  findPromoCode,
+  findPromoCodeByCode,
+  createPromoCode,
+  updatePromoCode,
+  lockPromoCode,
   findExtra,
   createExtra,
   updateExtra,

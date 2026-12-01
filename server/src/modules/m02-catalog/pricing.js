@@ -16,12 +16,13 @@ const percentOf = (price, percent) => new D(price).times(percent).div(100).toDec
 
 // promotions: rows of the package's promotion table. departureDate / bookingDate: 'YYYY-MM-DD' or Date.
 // childPercent / infantPercent: the package's age rates (null = none).
-function computePrice({ basePrice, departureDate, bookingDate, promotions = [], childPercent = null, infantPercent = null }) {
+// ignoreDiscounts (ENH-05): the price a promo code starts from, when it replaces the automatic discount (BR-01).
+function computePrice({ basePrice, departureDate, bookingDate, promotions = [], childPercent = null, infantPercent = null, ignoreDiscounts = false }) {
   const dep = day(departureDate);
   const booked = day(bookingDate);
   const seasonal = promotions.find((p) => p.type === 'SEASONAL_PRICE' && covers(p, dep));
   const best = promotions
-    .filter((p) => p.type === 'DISCOUNT' && covers(p, booked))
+    .filter((p) => !ignoreDiscounts && p.type === 'DISCOUNT' && covers(p, booked))
     .reduce((top, p) => (top && new D(top.value).gte(p.value) ? top : p), null);
 
   const beforeDiscount = new D(seasonal ? seasonal.value : basePrice);
@@ -46,7 +47,7 @@ function computePrice({ basePrice, departureDate, bookingDate, promotions = [], 
 function travelerPrices(prices, departureDate, travelers) {
   const dep = day(departureDate);
   return travelers.map((t) => {
-    const category = priceCategory(day(t.dateOfBirth), dep, prices);
+    const category = priceCategory(t.dateOfBirth ? day(t.dateOfBirth) : '', dep, prices); // not typed yet: adult
     return { priceCategory: category, price: new D(priceOfCategory(category, prices)).toFixed(2) };
   });
 }

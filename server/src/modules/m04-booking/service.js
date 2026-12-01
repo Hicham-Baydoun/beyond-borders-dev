@@ -74,7 +74,10 @@ function linesOf(b) {
     amount: new D(e.amount).toFixed(2),
     per: e.per,
   }));
-  return [...priceLines(b.travelers, b.singleSupplement), ...extras];
+  // ENH-05: what the promo code took off the trip, as a negative line.
+  const discount = b.promoDiscount == null ? null : new D(b.promoDiscount);
+  const promo = discount && discount.gt(0) ? [{ category: 'PROMO', label: `Code ${b.promoCode?.code ?? ''}`.trim(), unitPrice: discount.neg().toFixed(2), count: 1, amount: discount.neg().toFixed(2) }] : [];
+  return [...priceLines(b.travelers, b.singleSupplement), ...promo, ...extras];
 }
 
 // For the refund (FR-BKG-06): what the extras cost, split by whether they are refunded.
@@ -167,18 +170,76 @@ function roomsFor(departure, travelers, rooms) {
 }
 
 // Online and agent bookings share every check; only the hold and "created by" differ (BR-02).
-async function placeBooking({ customerId, departureId, travelers, rooms, extras: extraIds, channel, staff = null, branchId = null }) {
+// ---------- ENH-05 (KAN-110): promo codes ----------
+
+const PROMO_USED_UP = 'This code has been used up.';
+const PROMO_MINE_USED = 'You have already used this code as many times as it allows.';
+const promoErr = (m) => badRequest(m, { promoCode: [m] });
+
+// Uses still held by a booking (paid, or a hold still running). `db`: the booking transaction, after the code's row
+// lock, so two customers cannot both take the last use.
+async function assertPromoUsesLeft(promo, customerId, db) {
+  const { total, mine } = await repo.promoUses(promo.id, customerId, clock.now(), db);
+  if (promo.maxUses != null && total >= promo.maxUses) throw promoErr(PROMO_USED_UP);
+  if (promo.maxPerCustomer != null && customerId && mine >= promo.maxPerCustomer) throw promoErr(PROMO_MINE_USED);
+}
+
+// The whole price of a booking before it is made: BR-01 price, ages (ENH-02), rooms (ENH-03), extras (ENH-04) and
+// a promo code (ENH-05). BR-01 keeps one discount: the code replaces the automatic discount only when it saves
+// more; otherwise the automatic one stays and `promoNotice` says why. The code applies to the trip, not to extras,
+// and never below $0. Used by placeBooking() and by the quote on the booking form.
+async function priceBooking({ customerId, departure, travelers, rooms, extraIds, promoCode, today, lenientRooms = false }) {
+  let roomOf;
+  try {
+    roomOf = roomsFor(departure, travelers, rooms);
+  } catch (err) {
+    if (!lenientRooms) throw err;
+    roomOf = roomsFor(departure, travelers, undefined); // a quote with rooms still being chosen: the default ones
+  }
+  const singleSupplement = departure.package.singleSupplement; // ENH-03, frozen with the booking
+  const extras = extraIds?.length ? chosenExtras(await catalog().activeExtras(departure.package.id), extraIds, travelers.length) : []; // ENH-04
+  const pricedWith = (prices) => travelerPrices(prices, departure.departureDate, travelers).map((p, i) => ({ ...p, ...roomOf[i] }));
+  const tripOf = (priced) => new D(linesTotal(priceLines(priced, singleSupplement)));
+
+  let price = await catalog().priceFor(departure.id, today); // BR-01, frozen on the booking
+  let priced = pricedWith(price);
+  let promo = null;
+  let promoNotice = null;
+  if (promoCode) {
+    const code = await catalog().promoCodeFor(promoCode, { packageId: departure.package.id, today });
+    await assertPromoUsesLeft(code, customerId); // early answer; checked again under the lock
+    const base = price.discountPercent > 0 ? await catalog().priceFor(departure.id, today, { ignoreDiscounts: true }) : price;
+    const basePriced = pricedWith(base);
+    const baseTrip = tripOf(basePriced);
+    const saving = code.kind === 'PERCENT' ? baseTrip.times(code.value).div(100).toDecimalPlaces(2, D.ROUND_HALF_UP) : D.min(baseTrip, new D(code.value));
+    if (baseTrip.minus(saving).lt(tripOf(priced))) {
+      price = base;
+      priced = basePriced;
+      promo = { ...code, discount: saving.toFixed(2) };
+    } else {
+      const what = code.kind === 'PERCENT' ? `${Number(code.value)}%` : `$${Number(code.value).toFixed(2)}`;
+      promoNotice = `The ${price.discountPercent}% ${price.promotionName ?? 'discount'} on this trip saves you more than the code ${code.code} (${what}), so we kept it. Only one discount applies.`;
+    }
+  }
+  const promoFields = { promoCode: promo ? { code: promo.code } : null, promoDiscount: promo?.discount ?? null };
+  const lines = linesOf({ travelers: priced, singleSupplement, extras, ...promoFields });
+  return { price, priced, roomOf, singleSupplement, extras, promo, promoNotice, lines, totalPrice: linesTotal(lines) };
+}
+
+async function placeBooking({ customerId, departureId, travelers, rooms, extras: extraIds, promoCode, channel, staff = null, branchId = null }) {
   const today = agencyToday();
   const before = await catalog().getDeparture(departureId);
   bookableOrFail(before, today);
   validateTravelers(before, travelers, today);
-  const roomOf = roomsFor(before, travelers, rooms);
-  const singleSupplement = before.package.singleSupplement; // ENH-03, frozen with the booking
-  const extras = extraIds?.length ? chosenExtras(await catalog().activeExtras(before.package.id), extraIds, travelers.length) : []; // ENH-04
-
-  const price = await catalog().priceFor(departureId, today); // BR-01, frozen on the booking below
-  // ENH-02: by age on the departure date; ENH-03: with the room each traveler sleeps in.
-  const priced = travelerPrices(price, before.departureDate, travelers).map((p, i) => ({ ...p, ...roomOf[i] }));
+  const { price, priced, singleSupplement, extras, promo, promoNotice, totalPrice } = await priceBooking({
+    customerId,
+    departure: before,
+    travelers,
+    rooms,
+    extraIds,
+    promoCode,
+    today,
+  });
   const holdMs = channel === 'AGENT' ? AGENT_HOLD_HOURS * 3_600_000 : HOLD_MINUTES * 60_000;
 
   for (let attempt = 1; ; attempt += 1) {
@@ -194,6 +255,11 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
             { code: 'NOT_ENOUGH_PLACES', placesLeft: left },
           );
         }
+        // ENH-05: the code's row lock, then its uses counted in the same transaction.
+        if (promo) {
+          await catalog().lockPromoCode(tx, promo.id);
+          await assertPromoUsesLeft(promo, customerId, tx);
+        }
         return repo.createBooking(
           tx,
           {
@@ -206,7 +272,9 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
             status: 'PENDING',
             pricePerPerson: price.pricePerPerson, // the adult price
             singleSupplement,
-            totalPrice: linesTotal(linesOf({ travelers: priced, singleSupplement, extras })),
+            promoCodeId: promo?.id ?? null,
+            promoDiscount: promo?.discount ?? null,
+            totalPrice,
             holdUntil: new Date(clock.now().getTime() + holdMs),
           },
           travelers.map((t, i) => travelerRow(t, priced[i])),
@@ -214,7 +282,7 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
         );
       });
       emit(Events.BOOKING_CREATED, { actor: staff, bookingId: booking.id, reference: booking.reference, customerId, channel, branchId });
-      return summaryDto(booking);
+      return { ...summaryDto(booking), promoNotice };
     } catch (err) {
       // FR-BKG-04: a reference clash (extremely rare) rolls the transaction back; try again with a new code.
       const clash = err?.code === 'P2002' && String(err.meta?.target ?? '').includes('reference');
@@ -224,17 +292,28 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
 }
 
 // customer: the logged-in user ({ id, name }). input: validated by bookingCreateSchema.
-const createOnlineBooking = (customer, { departureId, travelers, rooms, extras }) =>
-  placeBooking({ customerId: customer.id, departureId, travelers, rooms, extras, channel: 'ONLINE' });
+const createOnlineBooking = (customer, { departureId, travelers, rooms, extras, promoCode }) =>
+  placeBooking({ customerId: customer.id, departureId, travelers, rooms, extras, promoCode, channel: 'ONLINE' });
+
+// ENH-05: the price the booking form shows before the places are held, with "Have a code?" applied. Travelers may
+// still be half typed: only their dates of birth count. Nothing is reserved.
+async function quote(user, { departureId, travelers, rooms, extras, promoCode, customerId }) {
+  const today = agencyToday();
+  const departure = await catalog().getDeparture(departureId);
+  bookableOrFail(departure, today);
+  const who = user.kind === 'CUSTOMER' ? user.id : customerId ?? null;
+  const r = await priceBooking({ customerId: who, departure, travelers, rooms, extraIds: extras, promoCode, today, lenientRooms: true });
+  return { priceLines: r.lines, totalPrice: r.totalPrice, promo: r.promo ? { code: r.promo.code, discount: r.promo.discount } : null, promoNotice: r.promoNotice };
+}
 
 // FR-BKG-07: an agent books for a customer they chose; hold 24 hours, "Created by" is the agent.
 // BRN-01: an agent's booking belongs to the agent's branch, never one sent in the request; a super admin (head
 // office, no branch) must choose one.
-async function createAgentBooking(staff, { customerId, departureId, travelers, rooms, extras, branchId }) {
+async function createAgentBooking(staff, { customerId, departureId, travelers, rooms, extras, promoCode, branchId }) {
   const bookingBranch = await accounts.branchFor(staff, branchId, 'Choose the branch this booking is for.');
   const customer = await accounts.getCustomer(customerId);
   if (customer.status === 'DEACTIVATED') throw conflict(MSG.customerClosed);
-  return placeBooking({ customerId, departureId, travelers, rooms, extras, channel: 'AGENT', staff, branchId: bookingBranch });
+  return placeBooking({ customerId, departureId, travelers, rooms, extras, promoCode, channel: 'AGENT', staff, branchId: bookingBranch });
 }
 
 // BRN-01: branch staff may change their own branch's bookings and online ones; another branch's booking only by
@@ -258,8 +337,10 @@ const summaryDto = (b) => ({
   status: b.status,
   pricePerPerson: b.pricePerPerson.toFixed(2),
   totalPrice: b.totalPrice.toFixed(2),
-  // ENH-02/03/04: one line per category, then single rooms and extras, for the review step and the invoice.
+  // ENH-02/03/04/05: one line per category, single rooms, the promo code, then extras.
   priceLines: linesOf(b),
+  promoCode: b.promoCode?.code ?? null,
+  promoDiscount: b.promoDiscount == null ? null : new D(b.promoDiscount).toFixed(2),
   currency: b.currency,
   travelers: b.travelers.length,
   holdUntil: b.holdUntil,
@@ -661,6 +742,13 @@ async function roomingList(departureId) {
   };
 }
 
+// ENH-05: for the promo code list (M2): Map(codeId -> { uses, paidBookings, revenue, saved }).
+async function promoStats(ids) {
+  if (!ids.length) return new Map();
+  const rows = await repo.promoStats(ids, clock.now());
+  return new Map(rows.map((r) => [r.id, { uses: r.uses, paidBookings: r.paidBookings, revenue: new D(r.revenue).toFixed(2), saved: new D(r.saved).toFixed(2) }]));
+}
+
 // FR-NOT-04: confirmed bookings leaving on this agency day.
 const confirmedDepartingOn = (date) => repo.listConfirmedDepartingOn(date);
 
@@ -730,6 +818,8 @@ module.exports = {
   confirmedDepartingOn,
   roomingList,
   priceLinesOf: linesOf,
+  quote,
+  promoStats,
   findForReview,
   alertContext,
   bookingIdsForPackage,
