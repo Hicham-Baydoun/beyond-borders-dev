@@ -78,6 +78,13 @@ export default function Reports() {
         {isSuper && <Select label="Branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
       </div>
 
+      {state.report && (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" href={`/api/v1${current.path}?${params}&format=pdf`} download>Export PDF</Button>
+          <Button size="sm" variant="secondary" href={`/api/v1${current.path}?${params}&format=csv`} download>Export CSV</Button>
+        </div>
+      )}
+
       {state.error ? (
         <Alert tone="danger" title="We could not build this report">{state.error}</Alert>
       ) : state.report ? (
