@@ -30,7 +30,7 @@ export default function Profile() {
       <p>Closing your account permanently removes your sign-in and personal profile. The agency keeps past booking and payment records.</p>
       {!open ? <Button variant="danger" onClick={() => setOpen(true)}>Close my account</Button> :
         <form onSubmit={close} className="space-y-3">
-          <Input label="Confirm your password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />
+                    <Input label="Confirm your password" type="password" autoComplete="current-password" revealable required value={password} onChange={e => setPassword(e.target.value)} />
           {error && <Alert tone="danger" title={error.message}>{error.details?.code === 'UPCOMING_TRIP' && <Link to="/my-bookings">View my bookings</Link>}</Alert>}
           <Button variant="danger" type="submit" disabled={busy}>Permanently close account</Button>{' '}
           <Button variant="secondary" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setError(null); }}>Keep account</Button>
