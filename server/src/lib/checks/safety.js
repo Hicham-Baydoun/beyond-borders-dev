@@ -93,6 +93,7 @@ function runSafetyChecks(vars = process.env) {
   );
 
   if (prod) {
+    add('turnstile', 'warning', Boolean(vars.TURNSTILE_SECRET_KEY && vars.VITE_TURNSTILE_SITE_KEY), 'Account forms have bot protection', 'Set the Turnstile site key during the build and the secret on the server.');
     add('clock-control', 'error', !env.ALLOW_CLOCK_CONTROL, 'The staging clock is locked in production', 'Set ALLOW_CLOCK_CONTROL=false.');
     add(
       'session-secret',
