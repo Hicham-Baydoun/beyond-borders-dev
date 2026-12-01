@@ -97,3 +97,23 @@ describe('FR-CUS-02 search customers', () => {
     expect((await asNour.get(`/api/v1/customers/${rana.id}`).expect(200)).body.customer).toMatchObject({ id: rana.id, bookings: 1 });
   });
 });
+
+test('staff notes and tags are private, searchable and editable only by the author or an admin', async () => {
+  const other = await f.loggedIn(app, await f.staff('AGENT', { fullName: 'Other Agent' }));
+  const root = '/api/v1/customers/' + rana.id;
+  const { body } = await asNour.post(root + '/notes').send({ text: 'Prefers a window seat' }).expect(201);
+  const notes = await other.get(root + '/notes').expect(200);
+  expect(notes.body.notes[0]).toMatchObject({ text: 'Prefers a window seat', author: { id: nour.id } });
+  await other.patch(root + '/notes/' + body.note.id).send({ text: 'Updated preference' }).expect(403);
+  const vip = await prisma.customerTag.findUnique({ where: { name: 'VIP' } });
+  await asNour.put(root + '/tags/' + vip.id).expect(204);
+  const result = await other.get('/api/v1/customers?tagId=' + vip.id).expect(200);
+  expect(result.body.customers.some(c => c.id === rana.id)).toBe(true);
+  expect(result.body.customers.every(c => c.tags.some(t => t.id === vip.id))).toBe(true);
+  const customer = await f.loggedIn(app, rana);
+  await customer.get(root + '/notes').expect(403);
+  for (const endpoint of ['/api/v1/auth/me', '/api/v1/bookings']) {
+    const response = await customer.get(endpoint).expect(200);
+    expect(JSON.stringify(response.body)).not.toMatch(/Prefers a window seat|"tags"|"notes"|"staffTags"|"staffNotes"/);
+  }
+});

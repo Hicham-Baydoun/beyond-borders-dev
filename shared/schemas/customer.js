@@ -12,6 +12,7 @@ const customerUpdate = customerCreate
 
 // FR-CUS-02: name, email or phone, as typed.
 const customerSearch = z.object({
+  tagId: z.coerce.number().int().positive().optional(),
   search: z.string().trim().max(120).optional().default(''),
 });
 

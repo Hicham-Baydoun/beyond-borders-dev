@@ -36,9 +36,10 @@ const updateCustomer = (id, data) => prisma.customer.update({ where: { id }, dat
 const literal = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // Name or email: case-insensitive partial match. digits: the term's digits when there are at least 6 (phone).
-const searchCustomers = ({ term, digits, take = 20 }) =>
+const searchCustomers = ({ term, digits, take = 20, tagId }) =>
   prisma.customer.findMany({
     where: {
+      ...(tagId && { staffTags: { some: { tagId } } }),
       OR: [
         { fullName: { contains: literal(term), mode: 'insensitive' } },
         { email: { contains: literal(term), mode: 'insensitive' } },
@@ -50,7 +51,7 @@ const searchCustomers = ({ term, digits, take = 20 }) =>
     take,
   });
 
-const recentCustomers = (take = 20) => prisma.customer.findMany({ select: customerFields, orderBy: { createdAt: 'desc' }, take });
+const recentCustomers = (take = 20, tagId) => prisma.customer.findMany({ where: tagId ? { staffTags: { some: { tagId } } } : {}, select: customerFields, orderBy: { createdAt: 'desc' }, take });
 
 // kind: 'CUSTOMER' | 'STAFF'
 function updateAccount(kind, id, data) {

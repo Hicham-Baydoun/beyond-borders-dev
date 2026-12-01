@@ -13,4 +13,6 @@ router.post('/customers', staff, validate({ body: customerCreateSchema }), contr
 router.get('/customers/:id', staff, validate.id, controller.get);
 router.patch('/customers/:id', staff, validate.id, validate({ body: customerUpdateSchema }), controller.update);
 
+require('./staffNotes')(router, staff, requireRole(Roles.ADMINISTRATOR));
+
 module.exports = router;
