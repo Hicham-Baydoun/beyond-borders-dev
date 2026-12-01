@@ -128,8 +128,8 @@ function SetPasswordDialog({ member, onClose, onDone }) {
           password privately and ask them to change it with &quot;Forgot password?&quot;.
         </p>
         <FormError form={form} />
-        <FormInput form={form} name="newPassword" label="New password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} required />
-        <FormInput form={form} name="repeat" label="Type it again" type="password" autoComplete="new-password" required />
+        <FormInput form={form} name="newPassword" label="New password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
+        <FormInput form={form} name="repeat" label="Type it again" type="password" autoComplete="new-password" revealable required />
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>Cancel</Button>
           <Button type="submit" loading={form.formState.isSubmitting}>Set password</Button>
