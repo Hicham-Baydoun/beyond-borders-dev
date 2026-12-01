@@ -115,9 +115,10 @@ const handlers = {
   [Events.PAYMENT_RECEIVED]: ({ bookingId, paymentId }) =>
     toCustomer(bookingId, `receipt:${paymentId}`, (b) => templates.receipt(b, b.payments.find((p) => p.id === paymentId) ?? {})),
 
-  [Events.BOOKING_CANCELLED]: ({ bookingId, refundAmount = '0' }) =>
+  // FR-NOT-02 and FR-CAT-05 (byAgency: the agency cancelled the departure, 100% refund).
+  [Events.BOOKING_CANCELLED]: ({ bookingId, refundAmount = '0', byAgency = false }) =>
     toCustomer(bookingId, `cancelled:${bookingId}`, (b) =>
-      templates.cancelled(b, { refundAmount, method: [...b.payments].reverse().find((p) => p.type === 'PAYMENT')?.method }),
+      templates.cancelled(b, { refundAmount, byAgency, method: [...b.payments].reverse().find((p) => p.type === 'PAYMENT')?.method }),
     ),
 
   [Events.REFUND_COMPLETED]: ({ bookingId, paymentId }) =>

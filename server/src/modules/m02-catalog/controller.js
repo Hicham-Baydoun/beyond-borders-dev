@@ -59,6 +59,14 @@ module.exports = {
   createDeparture: handle(async (req, res) => {
     res.status(201).json({ departure: await service.createDeparture(id(req), req.body, actor(req)) });
   }),
+  departureCancelPreview: handle(async (req, res) => {
+    res.json(await service.departureCancelPreview(id(req)));
+  }),
+  cancelDeparture: handle(async (req, res) => {
+    const result = await service.cancelDeparture(id(req), req.body.reason, actor(req));
+    const n = result.bookings.length;
+    res.json({ ...result, message: n ? `Departure cancelled. ${n} ${n === 1 ? 'booking was' : 'bookings were'} cancelled with a full refund, and the customers were emailed.` : 'Departure cancelled. It had no bookings.' });
+  }),
   updateDeparture: handle(async (req, res) => {
     res.json({ departure: await service.updateDeparture(id(req), req.body, actor(req)) });
   }),

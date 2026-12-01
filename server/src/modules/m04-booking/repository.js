@@ -84,6 +84,10 @@ async function updateTravelers(tx, bookingId, rows) {
   for (const { id, ...data } of rows) await tx.traveler.updateMany({ where: { id, bookingId }, data });
 }
 
+// FR-CAT-05: the bookings an agency cancellation affects.
+const listActiveOnDeparture = (departureId) =>
+  prisma.booking.findMany({ where: { departureId, status: { in: ['PENDING', 'CONFIRMED'] } }, include: listInclude, orderBy: { createdAt: 'asc' } });
+
 // FR-SRC-02 popularity: CONFIRMED or COMPLETED bookings confirmed since `since`, per package.
 async function popularityByPackage(packageIds, since) {
   if (!packageIds.length) return new Map();
@@ -132,6 +136,7 @@ module.exports = {
   listForStaff,
   findManyByIds,
   popularityByPackage,
+  listActiveOnDeparture,
   findById,
   listConfirmedDepartingOn,
   countByCustomer,

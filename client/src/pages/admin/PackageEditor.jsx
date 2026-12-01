@@ -2,11 +2,11 @@
 // A price change never touches bookings already made: they keep the price frozen when they were created.
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { PROMOTION_TYPES, departureSchema, departureUpdateSchema, packageUpdateSchema, promotionSchema } from '@bb/shared';
+import { PROMOTION_TYPES, bookingCancelSchema, departureSchema, departureUpdateSchema, packageUpdateSchema, promotionSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Badge, Button, ConfirmDialog, Modal, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
+import { Alert, Badge, Button, ConfirmDialog, Modal, Select, Spinner, Table, Textarea, formatPrice, useToast } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 import { DialogButtons, FormTextarea, StatusBadge } from './Catalog.jsx';
 
@@ -104,6 +104,52 @@ function PromotionDialog({ pkgId, onClose, onSaved }) {
   );
 }
 
+// FR-CAT-05: who is affected and what each gets back (100% of what they paid) is shown before anything changes.
+function CancelDepartureDialog({ departure, onClose, onDone }) {
+  const [preview, setPreview] = useState({ loading: true, error: null, bookings: [] });
+  const form = useApiForm(bookingCancelSchema, { reason: '' });
+  useEffect(() => {
+    api(`/departures/${departure.id}/cancel-preview`)
+      .then((r) => setPreview({ loading: false, error: null, bookings: r.bookings }))
+      .catch((err) => setPreview({ loading: false, error: err.message, bookings: [] }));
+  }, [departure.id]);
+  const onSubmit = form.submit(async ({ reason }) => onDone(await api(`/departures/${departure.id}/cancel`, { method: 'POST', body: { reason } })));
+  const busy = form.formState.isSubmitting;
+  return (
+    <Modal open onClose={onClose} title={`Cancel the departure of ${formatRange(departure.departureDate, departure.returnDate)}?`} dismissible={!busy}>
+      {preview.loading && <div className="flex justify-center py-6"><Spinner label="Finding the bookings" /></div>}
+      {preview.error && <Alert tone="danger" title={preview.error} />}
+      {!preview.loading && !preview.error && (
+        <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
+          {preview.bookings.length === 0 ? (
+            <p>This departure has no bookings. It disappears from search and from the trip page.</p>
+          ) : (
+            <>
+              <p>
+                {preview.bookings.length} {preview.bookings.length === 1 ? 'booking is' : 'bookings are'} cancelled with a full refund, paid back the way they paid, and every customer is emailed. This cannot be undone.
+              </p>
+              <ul className="max-h-48 divide-y divide-primary-900/10 overflow-y-auto border border-primary-900/10 text-sm">
+                {preview.bookings.map((b) => (
+                  <li key={b.reference} className="flex justify-between gap-3 px-3 py-2">
+                    <span><span className="font-mono font-semibold">{b.reference}</span> · {b.customer} · {b.travelers} {b.travelers === 1 ? 'traveler' : 'travelers'}</span>
+                    <span className="tabular-nums">{Number(b.refundAmount) > 0 ? `refund ${formatPrice(b.refundAmount)}` : 'unpaid'}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <FormError form={form} />
+          <Textarea label="Reason (sent to the customers)" rows={2} required placeholder="For example: the hotel closed" error={fieldError(form, 'reason')} {...form.register('reason')} />
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" onClick={onClose} disabled={busy}>Keep the departure</Button>
+            <Button type="submit" variant="danger" loading={busy}>Cancel departure</Button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
 export default function PackageEditor() {
   const { id } = useParams();
   const toast = useToast();
@@ -142,7 +188,13 @@ export default function PackageEditor() {
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (d) => (d.status === 'OPEN' ? <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'departure', item: d })}>Edit</Button> : null),
+      render: (d) =>
+        d.status === 'OPEN' ? (
+          <span className="flex justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'departure', item: d })}>Edit</Button>
+            <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: 'cancel', item: d })}>Cancel</Button>
+          </span>
+        ) : null,
     },
   ];
 
@@ -212,6 +264,17 @@ export default function PackageEditor() {
           onClose={() => setDialog(null)}
           onSaved={() => {
             toast.success(dialog.item ? 'Departure saved' : 'Departure added');
+            setDialog(null);
+            load();
+          }}
+        />
+      )}
+      {dialog?.kind === 'cancel' && (
+        <CancelDepartureDialog
+          departure={dialog.item}
+          onClose={() => setDialog(null)}
+          onDone={(r) => {
+            toast.success('Departure cancelled', r.message);
             setDialog(null);
             load();
           }}

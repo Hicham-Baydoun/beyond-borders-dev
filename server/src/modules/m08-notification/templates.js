@@ -41,12 +41,16 @@ module.exports = {
       `${p.method === 'CARD' ? 'Transaction' : 'Receipt'} number: ${p.transactionId ?? p.receiptNo ?? '-'}.`,
     ]),
 
-  cancelled: (b, { refundAmount, method }) =>
+  cancelled: (b, { refundAmount, method, byAgency = false }) =>
     layout(b, `Your booking ${b.reference} has been cancelled.`, [
-      `Your booking ${b.reference} (${trip(b)}) has been cancelled.${b.cancelReason ? ` Reason: ${b.cancelReason}.` : ''}`,
+      byAgency
+        ? `We are sorry: we had to cancel this departure of ${trip(b)}${b.cancelReason ? ` (${b.cancelReason})` : ''}, so your booking ${b.reference} is cancelled. You get back everything you paid.`
+        : `Your booking ${b.reference} (${trip(b)}) has been cancelled.${b.cancelReason ? ` Reason: ${b.cancelReason}.` : ''}`,
       Number(refundAmount) > 0
         ? `You will get a refund of ${usd(refundAmount)}, paid ${METHOD[method] ?? 'the way you paid'}. We will email you again when it has been processed.`
-        : 'Under the cancellation policy no refund is due for this booking.',
+        : byAgency
+          ? 'Nothing had been paid yet, so there is nothing to refund.'
+          : 'Under the cancellation policy no refund is due for this booking.',
     ]),
 
   refunded: (b, refund) =>
