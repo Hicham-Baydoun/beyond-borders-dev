@@ -1,7 +1,11 @@
-// The SMTP adapter. Only the M8 outbox calls it: every email (booking and account) is queued there and retried.
+// The mail connection. Only the M8 outbox calls it: every email (booking and account) is queued there and retried.
 // Development: Mailpit on SMTP_HOST:SMTP_PORT, no login (inbox at http://localhost:8025).
-// Live site: a real mail provider, which always asks for SMTP_USER and SMTP_PASS (docs/operations/email.md).
+// Live site: the Gmail relay when MAIL_RELAY_URL is set (Render's free plan blocks the mail ports, so the site posts
+// each email over HTTPS to a Google Apps Script that sends it from the agency's Gmail), otherwise a mail provider
+// over SMTP with SMTP_USER and SMTP_PASS (docs/operations/email.md).
 // Tests: messages are kept in memory (mailer.sent) instead of being sent.
+const fs = require('fs/promises');
+const path = require('path');
 const nodemailer = require('nodemailer');
 const env = require('../config/env');
 
@@ -27,24 +31,74 @@ function transportOptions(e = env) {
   };
 }
 
-const transport = env.NODE_ENV === 'test' ? null : nodemailer.createTransport(transportOptions());
+const CONTENT_TYPES = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+
+// "Beyond Borders <bookings@x.com>" gives "Beyond Borders". Gmail always sends from its own address, so through the
+// relay only the name of MAIL_FROM is used.
+const senderName = (from) => from.match(/^\s*"?([^"<]*?)"?\s*</)?.[1]?.trim() || 'Beyond Borders';
+
+// One email through the Gmail relay (docs/operations/gmail-relay.gs). Throws with the relay's reason when the email
+// is not sent; the reason never holds the secret.
+async function sendThroughRelay(message, relay = { url: env.MAIL_RELAY_URL, secret: env.MAIL_RELAY_SECRET }, fetchImpl = fetch) {
+  const attachments = await Promise.all(
+    (message.attachments ?? []).map(async (a) => ({
+      filename: a.filename,
+      contentType: CONTENT_TYPES[path.extname(a.filename).toLowerCase()] ?? 'application/octet-stream',
+      base64: (await fs.readFile(a.path)).toString('base64'),
+    })),
+  );
+  const res = await fetchImpl(relay.url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      secret: relay.secret,
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+      name: senderName(message.from),
+      attachments,
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const body = await res.text();
+  let reply = null;
+  try {
+    reply = JSON.parse(body);
+  } catch {
+    // An error page instead of the relay's answer: wrong link, or the deployment is not open to "Anyone".
+  }
+  if (!res.ok || reply?.ok !== true) {
+    throw Object.assign(new Error(reply?.error ?? `HTTP ${res.status}: ${body.slice(0, 200)}`), { code: 'ERELAY' });
+  }
+}
+
+// Chosen once at startup: the Gmail relay when its link and secret are both set, SMTP otherwise, nothing in tests.
+// A link without its secret would fail every email, so SMTP stays in use (the safety check reports it).
+function makeDeliver() {
+  if (env.NODE_ENV === 'test') return null;
+  if (env.MAIL_RELAY_URL && env.MAIL_RELAY_SECRET) return (message) => sendThroughRelay(message);
+  const transport = nodemailer.createTransport(transportOptions());
+  return (message) => transport.sendMail(message);
+}
+const deliver = makeDeliver();
 
 // Never throws: a mail failure must not undo a registration. The caller can offer "send a new link".
 // attachments: [{ filename, path }] with absolute paths (the outbox resolves them through the storage adapter).
 async function send({ to, subject, text, html, attachments }) {
   const message = { from: env.MAIL_FROM, to, subject, text, html, ...(attachments?.length && { attachments }) };
-  if (!transport) {
+  if (!deliver) {
     sent.push(message);
     return true;
   }
   try {
-    await transport.sendMail(message);
+    await deliver(message);
     return true;
   } catch (err) {
-    // The reason ("connect ECONNREFUSED", "Invalid login", "sender not verified") never holds the password.
-    console.error('Email could not be sent', { to, subject, code: err?.code, reason: err?.message });
+    // The reason ("connect ECONNREFUSED", "Invalid login", "Wrong secret", "fetch failed") never holds a password.
+    console.error('Email could not be sent', { to, subject, code: err?.code ?? err?.cause?.code, reason: err?.message });
     return false;
   }
 }
 
-module.exports = { send, sent, transportOptions };
+module.exports = { send, sent, transportOptions, sendThroughRelay };
