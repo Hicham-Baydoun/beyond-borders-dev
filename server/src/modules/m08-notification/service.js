@@ -10,6 +10,7 @@
 //   wiped from the table once the email is sent or given up, so the database never keeps a working link.
 const clock = require('../../lib/clock');
 const mailer = require('../../lib/mailer');
+const { isReservedTestAddress } = require('../../lib/testAddress');
 const storage = require('../../adapters/storage');
 const { agencyToday, agencyDayStart, addDays } = require('../../lib/agencyTime');
 const { Events, on } = require('../../lib/eventBus');
@@ -37,11 +38,8 @@ const MSG = {
   notFailed: 'Only failed emails can be sent again; this one is still being tried or was sent.',
   smtp: 'The mail server did not accept the message.',
   oneTimeLink: 'This email held a one-time link and cannot be sent again. Ask the person to request a new link.',
-  testAddress: 'Not sent: a test address (.test), which can never receive mail.',
+  testAddress: 'not sent: test address',
 };
-
-// Reserved test domains (RFC 2606, RFC 6761): no mail can ever arrive there. The testers' accounts use bbtravel.test.
-const isTestAddress = (address) => /@[^@\s]+\.(test|example|invalid|localhost)$/i.test(String(address).trim());
 
 const WIPED = '<p>[Removed: this email held a one-time link.]</p>';
 const wipe = (row) => (row.linkExpiresAt ? { bodyHtml: WIPED, bodyText: null } : {});
@@ -55,13 +53,14 @@ async function trySend(row) {
   if (row.linkExpiresAt && row.linkExpiresAt <= now) {
     return repo.update(row.id, { status: 'FAILED', lastError: MSG.oneTimeLink, ...wipe(row) });
   }
-  // On the live site an email to a test account is recorded, never sent: it would bounce into the agency's inbox and
-  // use the day's limit. Development still sends it, to Mailpit.
-  if (require('../../config/env').NODE_ENV === 'production' && isTestAddress(row.recipient)) {
-    return repo.update(row.id, { status: 'SENT', sentAt: now, attempts: row.attempts + 1, lastError: MSG.testAddress, ...wipe(row) });
+  const env = require('../../config/env');
+  // OPS-02: on the live site, an email to a reserved test domain (.test, .example, .invalid, .localhost) can never
+  // arrive. It is recorded as handled, never given to the mailer, and never counted against MAIL_DAILY_LIMIT.
+  if (env.NODE_ENV === 'production' && isReservedTestAddress(row.recipient)) {
+    return repo.update(row.id, { status: 'SENT', lastError: MSG.testAddress, ...wipe(row) });
   }
   const day = agencyToday();
-  const limit = require('../../config/env').MAIL_DAILY_LIMIT;
+  const limit = env.MAIL_DAILY_LIMIT;
   const reserved = await repo.reserve(day, limit);
   if (reserved === null) {
     const tomorrow = agencyDayStart(addDays(day, 1));
