@@ -2,6 +2,7 @@
 // See every component live at /dev/ui while running `npm run dev:client`.
 export { default as Button } from './Button.jsx';
 export { Input, Select, Textarea, DatePicker, Field, Checkbox } from './Field.jsx';
+export { default as Checkbox } from './Checkbox.jsx';
 export { default as Card } from './Card.jsx';
 export { default as Badge, BookingStatusBadge } from './Badge.jsx';
 export { default as Modal, ConfirmDialog } from './Modal.jsx';
