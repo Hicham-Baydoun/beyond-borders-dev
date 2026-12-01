@@ -12,10 +12,16 @@ describe('M12 scheduler', () => {
     expect(scheduler.jobs.map((j) => j.name)).toEqual(['expire-holds', 'retry-emails', 'complete-bookings', 'send-reminders']);
   });
 
-  test('a job whose service is not built yet is skipped and names its ticket', async () => {
-    const res = await request(app).post('/api/v1/test/jobs/retry-emails/run').expect(200);
-    expect(res.body).toMatchObject({ name: 'retry-emails', status: 'skipped' });
-    expect(res.body.result.skipped).toMatch(/KAN-56/);
+  test('a job whose service is not built yet is skipped, not failed', async () => {
+    const res = await scheduler.runJob({ name: 'future', run: async () => ({ skipped: 'futureJob() arrives with KAN-999' }) });
+    expect(res).toMatchObject({ name: 'future', status: 'skipped', result: { skipped: expect.stringMatching(/KAN-999/) } });
+  });
+
+  test('the email jobs run (KAN-56, KAN-59)', async () => {
+    const retry = await request(app).post('/api/v1/test/jobs/retry-emails/run').expect(200);
+    expect(retry.body).toMatchObject({ status: 'done', result: { sent: expect.any(Number) } });
+    const reminders = await request(app).post('/api/v1/test/jobs/send-reminders/run').expect(200);
+    expect(reminders.body).toMatchObject({ status: 'done', result: { queued: expect.any(Number) } });
   });
 
   test('built jobs run and report what they changed (KAN-42, KAN-43)', async () => {

@@ -388,12 +388,18 @@ model EmailMessage {
   recipient   String
   subject     String
   bodyHtml    String
+  // The plain-text part, written by the template next to the HTML (never derived from it).
+  bodyText    String?
   attachments Json? // [{ filename, path }]
   status      EmailStatus @default(WAITING)
   attempts    Int         @default(0)
   lastError   String?
   nextTryAt   DateTime    @default(now())
+  // Retries stop at this time (24 hours after queuing, or after an admin's "Resend"), then the email is FAILED.
+  retryUntil  DateTime    @default(now())
   sentAt      DateTime?
+  // One email per event: "receipt:<paymentId>", "reminder:<bookingId>"... A repeated event finds the key taken.
+  dedupeKey   String?     @unique
   createdAt   DateTime    @default(now())
 
   @@index([status, nextTryAt])
