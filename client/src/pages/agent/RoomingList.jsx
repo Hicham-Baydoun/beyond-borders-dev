@@ -6,15 +6,23 @@ import { PRICE_CATEGORY_LABEL } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { Alert, Button, Spinner, Table } from '../../components/ui';
+import { DepartureWaitlist } from '../booking/Waitlist.jsx';
 
 export default function RoomingList() {
   const { id } = useParams();
   const [state, setState] = useState({ loading: true, error: null, list: null });
 
+  // A new departure shows "loading" at once, and an older request that finishes late is ignored, so the list on
+  // screen and its CSV export are always the same departure.
   useEffect(() => {
+    let live = true;
+    setState({ loading: true, error: null, list: null });
     api(`/departures/${id}/rooming-list`)
-      .then((list) => setState({ loading: false, error: null, list }))
-      .catch((err) => setState({ loading: false, error: err.message, list: null }));
+      .then((list) => live && setState({ loading: false, error: null, list }))
+      .catch((err) => live && setState({ loading: false, error: err.message, list: null }));
+    return () => {
+      live = false;
+    };
   }, [id]);
 
   if (state.loading)
@@ -85,6 +93,8 @@ export default function RoomingList() {
         caption="Rooms"
         empty="No confirmed bookings on this departure yet."
       />
+
+      <DepartureWaitlist departureId={id} />
     </div>
   );
 }

@@ -4,6 +4,12 @@ const service = require('./service');
 const alerts = require('./alerts');
 
 module.exports = {
+  getSettings: handle(async (req, res) => {
+    res.json({ settings: await service.getSettings() });
+  }),
+  updateSettings: handle(async (req, res) => {
+    res.json({ settings: await service.updateSettings(req.body, actor(req)), message: 'Settings saved.' });
+  }),
   // ---------- Alerts (ALERT-01, KAN-101) ----------
   listAlerts: handle(async (req, res) => {
     res.json({ alerts: await alerts.listAlerts(actor(req), req.query) });

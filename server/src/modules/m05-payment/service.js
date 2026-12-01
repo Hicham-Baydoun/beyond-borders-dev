@@ -91,21 +91,27 @@ function notInFuture(field, iso) {
 
 async function startCheckout(customer, reference) {
   const b = await bookings.getBookingForPayment(reference, customer.id);
+  const back = (page) => `${env.CLIENT_URL}/payment/${page}?ref=${b.reference}`;
+  return checkoutFor(b, { customerEmail: customer.email, successUrl: back('success'), cancelUrl: back('cancelled') });
+}
+
+// The Stripe Checkout of one PENDING booking whose hold is running: the customer's own (startCheckout) or a payment
+// link's (ENH-06). Confirmation still comes only from the signed webhook (FR-PAY-03).
+async function checkoutFor(b, { customerEmail, successUrl, cancelUrl }) {
   if (b.status !== 'PENDING') throw conflict(NOT_PAYABLE[b.status] ?? 'This booking cannot be paid.');
   if (b.holdUntil <= clock.now()) throw conflict('The time to pay for this booking has ended. Create a new booking.', { code: 'HOLD_ENDED' });
   if (!gateway.isConfigured()) {
     throw new AppError(503, 'Card payments are not set up yet. Contact the agency to pay by cash or bank transfer.', { code: 'GATEWAY_OFF' });
   }
-  const back = (page) => `${env.CLIENT_URL}/payment/${page}?ref=${b.reference}`;
   const session = await gateway.createCheckout({
     reference: b.reference,
     amountCents: cents(b.totalPrice), // FR-PAY-02: the full total, never a deposit
     // ENH-05: a promo code line is negative, which Stripe does not accept; the total is then shown as one line.
     lines: bookings.priceLinesOf(b).some((l) => Number(l.amount) < 0) ? [] : bookings.priceLinesOf(b).map((l) => ({ name: l.label, unitAmountCents: cents(l.unitPrice), quantity: l.count })), // ENH-02
     currency: b.currency.toLowerCase(),
-    successUrl: back('success'),
-    cancelUrl: back('cancelled'),
-    customerEmail: customer.email,
+    successUrl,
+    cancelUrl,
+    customerEmail,
   });
   await bookings.setCheckoutSession(b.id, session.id);
   return { url: session.url };
@@ -345,6 +351,7 @@ async function listRefunds(user, { status, branchId } = {}) {
 }
 
 module.exports = {
+  checkoutFor,
   retryCardRefund,
   retryableRefunds,
   startCheckout,

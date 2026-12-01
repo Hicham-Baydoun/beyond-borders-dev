@@ -95,7 +95,8 @@ const daysBefore = (departure, today = agencyToday()) => daysBetween(today, day(
 // ---------- Places left (FR-SRC-04) ----------
 
 // Map(departureId -> places left), counted now. `db` lets the booking lock use its own transaction.
-const placesLeft = (departureIds, db) => repo.placesLeft(departureIds, clock.now(), db);
+// opts.exceptCustomerId (ENH-01): that customer's own waiting-list offer is free for them to book.
+const placesLeft = (departureIds, db, opts) => repo.placesLeft(departureIds, clock.now(), db, opts);
 
 // ---------- FR-BKG-02 and the checks the shared schema can't do ----------
 
@@ -174,8 +175,8 @@ function roomsFor(departure, travelers, rooms) {
 // Online and agent bookings share every check; only the hold and "created by" differ (BR-02).
 // ---------- ENH-05 (KAN-110): promo codes ----------
 
-const PROMO_USED_UP = 'This code has been used up.';
-const PROMO_MINE_USED = 'You have already used this code as many times as it allows.';
+const PROMO_USED_UP = 'This code has been used up. Remove it or use another code.';
+const PROMO_MINE_USED = 'You have already used this code as many times as it allows. Remove it or use another code.';
 const promoErr = (m) => badRequest(m, { promoCode: [m] });
 
 // Uses still held by a booking (paid, or a hold still running). `db`: the booking transaction, after the code's row
@@ -250,7 +251,7 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
         // FR-BKG-03: lock the departure, re-check it, count places with the same transaction, then insert.
         if (!(await repo.lockDeparture(tx, departureId))) throw notFound(MSG.departureNotFound);
         bookableOrFail(await catalog().getDeparture(departureId, tx), today);
-        const left = (await placesLeft([departureId], tx)).get(departureId) ?? 0;
+        const left = (await placesLeft([departureId], tx, { exceptCustomerId: customerId })).get(departureId) ?? 0;
         if (left < travelers.length) {
           throw conflict(
             left === 0 ? 'This departure is full. Choose another date.' : `Only ${left} ${left === 1 ? 'place is' : 'places are'} left on this departure.`,
@@ -281,9 +282,21 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
           },
           travelers.map((t, i) => travelerRow(t, priced[i])),
           extras,
-        );
+        ).then(async (created) => {
+          // ENH-01: a booking made through a waiting-list offer uses its held places; the entry is BOOKED.
+          const used = await repo.markWaitlistBooked(tx, departureId, customerId, created.id, clock.now());
+          return Object.assign(created, { usedWaitlistOffer: used.count > 0 });
+        });
       });
-      emit(Events.BOOKING_CREATED, { actor: staff, bookingId: booking.id, reference: booking.reference, customerId, channel, branchId });
+      emit(Events.BOOKING_CREATED, {
+        actor: staff,
+        bookingId: booking.id,
+        reference: booking.reference,
+        customerId,
+        channel,
+        branchId,
+        ...(booking.usedWaitlistOffer && { usedWaitlistOffer: true }), // ENH-01: unused offered places go to the next entry
+      });
       return { ...summaryDto(booking), promoNotice };
     } catch (err) {
       // FR-BKG-04: a reference clash (extremely rare) rolls the transaction back; try again with a new code.
@@ -403,6 +416,8 @@ async function getBooking(reference, user) {
     cancelReason: b.cancelReason,
     createdBy: b.createdByStaff?.fullName ?? null,
     ...(staffView && { branch: b.branch ?? null }),
+    // ENH-06: pay-by-link tracking for the agent (paid = CONFIRMED).
+    ...(staffView && { paymentLink: { sentAt: b.paymentLinkSentAt, openedAt: b.paymentLinkOpenedAt } }),
     ...allowedActions(b, departure),
     extras: (b.extras ?? []).map(extraDto), // ENH-04
     amountPaid: payments().amountPaidFrom(paymentRows),
@@ -522,6 +537,8 @@ function repriceTravelers(b, departure, travelers, user) {
   let changed = false;
   const priced = travelers.map((t, i) => {
     const before = current.get(t.id);
+    // The category and price frozen at booking stay unless the date of birth changed (rates may have changed since).
+    if (day(before.dateOfBirth) === t.dateOfBirth) return { priceCategory: before.priceCategory, price: before.price.toFixed(2) };
     if (fresh[i].priceCategory === before.priceCategory) return { priceCategory: before.priceCategory, price: before.price.toFixed(2) };
     if (user.kind === 'CUSTOMER') {
       throw conflict(MSG.categoryChange(t.fullName, PRICE_CATEGORY_LABEL[fresh[i].priceCategory]), { code: 'PRICE_CATEGORY_CHANGE' });
@@ -779,6 +796,68 @@ async function promoStats(ids) {
   return new Map(rows.map((r) => [r.id, { uses: r.uses, paidBookings: r.paidBookings, revenue: new D(r.revenue).toFixed(2), saved: new D(r.saved).toFixed(2) }]));
 }
 
+// ---------- ENH-06 (KAN-111): pay-by-link ----------
+
+// The booking an agent sends a payment link for (their branch's, or online, BRN-01).
+async function paymentLinkTarget(reference, staff) {
+  const b = await findAccessible(reference, staff);
+  assertMayChange(b, staff);
+  const customer = await accounts.getCustomer(b.customerId);
+  return { id: b.id, reference: b.reference, status: b.status, holdUntil: b.holdUntil, holdActive: holdActive(b), totalPrice: b.totalPrice.toFixed(2), customer };
+}
+
+// A phone booking's hold extended up to the agency's maximum (M11 setting), from now. Unused payment links last as
+// long (M1).
+async function extendHold(reference, staff) {
+  const b = await findAccessible(reference, staff);
+  assertMayChange(b, staff);
+  if (!holdActive(b)) throw conflict(b.status === 'PENDING' ? 'The hold has already ended. Create a new booking.' : `This booking is ${b.status.toLowerCase()}, so its hold cannot change.`);
+  const hours = (await policy().getSettings()).paymentLinkHoldHours;
+  // Under the departure's lock, like placeBooking (FR-BKG-03): a hold that ended meanwhile has given its places away,
+  // so it is never revived.
+  const outcome = await prisma.$transaction(async (tx) => {
+    await repo.lockDeparture(tx, b.departureId);
+    const now = clock.now();
+    const until = new Date(now.getTime() + hours * 3_600_000);
+    const result = await repo.extendHoldIfActive(tx, b.id, now, until);
+    if (!result) throw conflict('The hold has already ended. Create a new booking.');
+    return { until, extended: result === 'extended' };
+  });
+  if (!outcome.extended) return { holdUntil: b.holdUntil, hours, extended: false };
+  const until = outcome.until;
+  await accounts.extendPaymentLinkTokens(b.id, until);
+  emit(Events.BOOKING_HOLD_EXTENDED, { actor: actorOf(staff), bookingId: b.id, reference: b.reference, holdUntil: until, hours });
+  return { holdUntil: until, hours, extended: true };
+}
+
+const notePaymentLink = (bookingId, what) => repo.updateBooking(bookingId, what === 'sent' ? { paymentLinkSentAt: clock.now() } : { paymentLinkOpenedAt: clock.now() });
+
+// What the payment page shows: the trip, the travelers' names, the price lines and the hold. No passports.
+async function paymentLinkView(bookingId) {
+  const data = await documentData(bookingId);
+  if (!data) return null;
+  const b = await repo.findById(bookingId);
+  const holdMs = b.status === 'PENDING' ? b.holdUntil.getTime() - clock.now().getTime() : 0;
+  return {
+    id: b.id,
+    reference: data.reference,
+    status: data.status,
+    holdActive: holdMs > 0,
+    holdSecondsLeft: Math.max(0, Math.floor(holdMs / 1000)),
+    firstOpen: !b.paymentLinkOpenedAt,
+    customerName: data.customer.fullName,
+    customerEmail: data.customer.email,
+    trip: { title: data.departure.package.title, destination: data.departure.package.destination, departureDate: data.departure.departureDate, returnDate: data.departure.returnDate },
+    travelers: data.travelers.map((t) => t.fullName),
+    priceLines: data.priceLines,
+    totalPrice: data.totalPrice,
+    currency: data.currency,
+  };
+}
+
+// M5 checks the token, then pays this booking (raw row, like getBookingForPayment).
+const getBookingForPaymentById = (id) => repo.findById(id);
+
 // FR-NOT-04: confirmed bookings leaving on this agency day.
 const confirmedDepartingOn = (date) => repo.listConfirmedDepartingOn(date);
 
@@ -847,6 +926,13 @@ module.exports = {
   documentData,
   confirmedDepartingOn,
   roomingList,
+  paymentLinkTarget,
+  extendHold,
+  notePaymentLink,
+  paymentLinkView,
+  getBookingForPaymentById,
+  // ENH-01 (KAN-106): the waiting list (waitlist.js), for M12 and the routes.
+  expireWaitlistOffers: (...a) => require('./waitlist').expireOffers(...a),
   priceLinesOf: linesOf,
   quote,
   promoStats,

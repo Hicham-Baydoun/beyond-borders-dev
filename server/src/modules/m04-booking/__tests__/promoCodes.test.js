@@ -7,6 +7,8 @@ const { fixtures } = require('../../../../tests/fixtures');
 
 const app = createApp();
 const f = fixtures('m04promo');
+// A fixed day before every 2027 departure of this file, so the tests do not depend on today's date.
+const BASE = new Date('2027-03-01T09:00:00Z');
 
 const traveler = (fullName) => ({
   fullName,
@@ -29,6 +31,7 @@ let asSami;
 let asAdmin;
 let asHeadOffice;
 beforeAll(async () => {
+  clock.setNow(BASE);
   await f.cleanup();
   await prisma.promoCode.deleteMany({ where: { code: { in: CODES } } });
   trip = await f.trip({ price: 650, places: 40 });
@@ -57,23 +60,22 @@ beforeAll(async () => {
   await code({ code: 'FIFTY-T', kind: 'AMOUNT', value: '50', maxPerCustomer: 1, packageIds: [trip.pkg.id] });
   await code({ code: 'OLD-T', kind: 'PERCENT', value: '20', validFrom: '2026-01-01', validTo: '2026-01-31' });
 });
-afterEach(() => clock.reset());
+afterEach(() => clock.setNow(BASE));
 afterAll(async () => {
+  clock.reset();
   await f.cleanup();
   await prisma.promoCode.deleteMany({ where: { code: { in: CODES } } });
   await prisma.$disconnect();
 });
 
 const book = (as, departure, promoCode, n = 1) =>
-  as
-    .post('/api/v1/bookings')
-    .send({
-      departureId: departure.id,
-      travelers: Array.from({ length: n }, (_, i) => traveler(`Traveler ${i + 1}`)),
-      promoCode,
-    });
+  as.post('/api/v1/bookings').send({
+    departureId: departure.id,
+    travelers: Array.from({ length: n }, (_, i) => traveler(`Traveler ${i + 1}`)),
+    promoCode,
+  });
 const pay = (reference) =>
-  prisma.booking.update({ where: { reference }, data: { status: 'CONFIRMED', confirmedAt: new Date() } });
+  prisma.booking.update({ where: { reference }, data: { status: 'CONFIRMED', confirmedAt: clock.now() } });
 const quote = (departure, travelers, promoCode) =>
   asRana.post('/api/v1/bookings/quote').send({ departureId: departure.id, travelers, promoCode }).expect(200);
 
@@ -102,7 +104,7 @@ describe('ENH-05 promo codes', () => {
     const second = (await book(asSami, trip.departure, 'SUMMER10-T').expect(201)).body.booking;
     await pay(second.reference);
     const third = await book(asRana, trip.departure, 'SUMMER10-T').expect(400);
-    expect(third.body.details.promoCode).toEqual(['This code has been used up.']);
+    expect(third.body.details.promoCode).toEqual(['This code has been used up. Remove it or use another code.']);
   });
 
   test('TC-ENH-05-02: a 5% code on a trip with a 15% discount keeps the 15%, and the customer sees why', async () => {
@@ -127,13 +129,13 @@ describe('ENH-05 promo codes', () => {
     const held = (await book(asSami, trip.departure, 'FIFTY-T').expect(201)).body.booking;
     // One per customer: not again while the hold runs.
     expect((await book(asSami, trip.departure, 'FIFTY-T').expect(400)).body.details.promoCode).toEqual([
-      'You have already used this code as many times as it allows.',
+      'You have already used this code as many times as it allows. Remove it or use another code.',
     ]);
-    clock.setNow(new Date(Date.now() + 20 * 60_000)); // 20 minutes later: the 15-minute hold has run out
+    clock.setNow(new Date(clock.now().getTime() + 20 * 60_000)); // 20 minutes later: the 15-minute hold has run out
     const again = (await book(asSami, trip.departure, 'FIFTY-T').expect(201)).body.booking;
     expect(again.totalPrice).toBe('600.00');
     expect(again.reference).not.toBe(held.reference);
-    clock.reset();
+    clock.setNow(BASE);
     await pay(again.reference);
     const pdf = (await binary(asSami.get(`/api/v1/documents/invoice/${again.reference}`)).expect(200)).body.toString(
       'latin1',
@@ -143,16 +145,18 @@ describe('ENH-05 promo codes', () => {
 
   test('wrong trip, unknown, expired and deactivated codes are refused with a clear message', async () => {
     const msg = async (departure, code) => (await book(asRana, departure, code).expect(400)).body.details.promoCode[0];
-    expect(await msg(discounted.departure, 'FIFTY-T')).toBe('This code is not valid for this trip.');
+    expect(await msg(discounted.departure, 'FIFTY-T')).toBe(
+      'This code is not valid for this trip. Remove it or use another code.',
+    );
     expect(await msg(trip.departure, 'NOPE-T')).toBe(
       "We don't know this code. Check the spelling, or leave the field empty.",
     );
-    expect(await msg(trip.departure, 'OLD-T')).toBe('This code has expired.');
+    expect(await msg(trip.departure, 'OLD-T')).toBe('This code has expired. Remove it or use another code.');
     const save5 = (await asAdmin.get('/api/v1/promo-codes').expect(200)).body.promoCodes.find(
       (c) => c.code === 'SAVE5-T',
     );
     await asAdmin.patch(`/api/v1/promo-codes/${save5.id}`).send({ active: false }).expect(200);
-    expect(await msg(trip.departure, 'SAVE5-T')).toBe('This code is no longer valid.');
+    expect(await msg(trip.departure, 'SAVE5-T')).toBe('This code is no longer valid. Remove it or use another code.');
   });
 
   test('the admin list shows uses and revenue, and the sales report can be filtered by code', async () => {

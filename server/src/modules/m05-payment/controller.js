@@ -1,6 +1,7 @@
 // M5 Payment: turns HTTP requests into service calls.
 const { handle, actor } = require('../../lib/http');
 const service = require('./service');
+const paymentLink = require('./paymentLink');
 
 module.exports = {
   // KAN-101: send a failed card refund again.
@@ -9,6 +10,17 @@ module.exports = {
     const message = refund.refundStatus === 'COMPLETED' ? 'The refund went through.' : refund.transactionId ? 'The refund was sent; the payment provider will confirm it.' : 'The refund failed again. Check the card with the customer.';
     res.json({ refund, message });
   }),
+  sendLink: handle(async (req, res) => {
+    const r = await paymentLink.send(actor(req), req.body.reference);
+    res.status(201).json({ ...r, message: `The payment link was emailed to ${r.sentTo}. It works until the hold ends.` });
+  }),
+  openLink: handle(async (req, res) => {
+    res.json({ booking: await paymentLink.open(req.params.token) });
+  }),
+  linkCheckout: handle(async (req, res) => {
+    res.json(await paymentLink.checkout(req.params.token));
+  }),
+
   checkout: handle(async (req, res) => {
     res.json(await service.startCheckout(req.user, req.body.reference));
   }),

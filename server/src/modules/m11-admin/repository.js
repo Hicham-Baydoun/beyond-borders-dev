@@ -100,4 +100,8 @@ async function listAudit(filter, { page, pageSize }) {
   return { total, rows };
 }
 
-module.exports = { createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt, listAllRules, createRuleSet, createAuditEntry, listAudit, listExpenses, findExpense, createExpense, updateExpense, deleteExpense, expenseTotals, monthDate };
+// ENH-09 (KAN-114): agency settings, one row per key in system_setting.
+const getSettings = (keys) => prisma.systemSetting.findMany({ where: { key: { in: keys } } });
+const putSetting = (key, value) => prisma.systemSetting.upsert({ where: { key }, update: { value }, create: { key, value } });
+
+module.exports = { getSettings, putSetting, createNotice, findNotice, listNotices, listUpcomingNotices, updateNotice, findRulesAt, listAllRules, createRuleSet, createAuditEntry, listAudit, listExpenses, findExpense, createExpense, updateExpense, deleteExpense, expenseTotals, monthDate };

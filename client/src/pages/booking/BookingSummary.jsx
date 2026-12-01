@@ -2,7 +2,7 @@
 // Afterwards: payments and refunds, traveler changes until 7 days before departure (FR-BKG-05) and cancelling
 // with the refund shown first (FR-BKG-06). The status only changes on the server (FR-PAY-03, FR-BKG-10).
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import BookingSteps from './BookingSteps.jsx';
 import { formatDay, formatRange } from '../../lib/format.js';
@@ -90,6 +90,9 @@ function PaySection({ booking }) {
 export default function BookingSummary() {
   const { ref } = useParams();
   const { loading, error, booking, reload } = useBooking(ref);
+  // ENH-09 (KAN-114): the star clicked in the "How was your trip?" email (?rate=1..5#review).
+  const [params] = useSearchParams();
+  const rate = /^[1-5]$/.test(params.get('rate') ?? '') ? params.get('rate') : '';
   const toast = useToast();
   const [dialog, setDialog] = useState(null); // 'cancel' | 'travelers'
 
@@ -163,7 +166,7 @@ export default function BookingSummary() {
 
       {['CONFIRMED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(booking.status) && <DocumentsSection booking={booking} />}
 
-      {booking.status === 'COMPLETED' && <ReviewSection reference={booking.reference} />}
+      {booking.status === 'COMPLETED' && <ReviewSection reference={booking.reference} initialRating={rate} />}
 
       {booking.payments.length > 0 && (
         <section className="space-y-3" aria-labelledby="payments-title">

@@ -7,6 +7,7 @@ import { formatRange, nightsBetween } from '../../lib/format.js';
 import { agePriceNote } from '../../lib/agePrices.js';
 import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../components/ui';
 import { PackageReviews } from '../booking/Review.jsx';
+import { JoinWaitlistButton } from '../booking/Waitlist.jsx';
 
 function Gallery({ photos, title }) {
   const [current, setCurrent] = useState(0);
@@ -95,7 +96,9 @@ export default function PackageDetails() {
           <Button size="sm" variant={d.id === highlight ? 'accent' : 'primary'} to={`/book/${d.id}?travelers=${travelers}`}>
             Book now
           </Button>
-        ) : null,
+        ) : (
+          <JoinWaitlistButton departure={d} travelers={travelers} /> // ENH-01
+        ),
     },
   ];
 

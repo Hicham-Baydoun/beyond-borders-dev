@@ -51,17 +51,35 @@ const Events = Object.freeze({
   REVIEW_ADDED: 'review.added',
   REVIEW_HIDDEN: 'review.hidden',
   REVIEW_SHOWN: 'review.shown',
+  BOOKING_HOLD_EXTENDED: 'booking.hold_extended', // ENH-06 (KAN-111)
+  PAYMENT_LINK_REQUESTED: 'payment.link_requested', // M8 creates the token and emails it; never carries the token
+  PAYMENT_LINK_SENT: 'payment.link_sent', // never carries the token
+  PAYMENT_LINK_OPENED: 'payment.link_opened',
+  WAITLIST_JOINED: 'waitlist.joined', // ENH-01 (KAN-106)
+  WAITLIST_OFFERED: 'waitlist.offered', // places held for 12 hours; the customer is emailed
+  WAITLIST_EXPIRED: 'waitlist.expired',
+  WAITLIST_LEFT: 'waitlist.left',
+  SETTINGS_CHANGED: 'settings.changed', // ENH-09: an administrator changed an agency setting
+  REVIEW_REPLIED: 'review.replied', // ENH-10: the first reply; the customer is emailed once
+  REVIEW_REPLY_EDITED: 'review.reply_edited', // audit only, no second email
   DEPARTURE_CANCELLED: 'departure.cancelled',
 });
 
+// Listeners still running, so tests can wait for them (idle()) instead of sleeping.
+const pending = new Set();
+
 // Listener errors must never break the request that emitted the event.
 function on(event, handler) {
-  bus.on(event, async (payload) => {
-    try {
-      await handler(payload);
-    } catch (err) {
-      console.error(`Listener for ${event} failed:`, err);
-    }
+  bus.on(event, (payload) => {
+    const run = (async () => {
+      try {
+        await handler(payload);
+      } catch (err) {
+        console.error(`Listener for ${event} failed:`, err);
+      }
+    })();
+    pending.add(run);
+    run.finally(() => pending.delete(run));
   });
 }
 
@@ -69,4 +87,9 @@ function emit(event, payload) {
   bus.emit(event, payload);
 }
 
-module.exports = { Events, on, emit };
+// Resolves once every listener started so far has finished, including listeners started by those listeners.
+async function idle() {
+  while (pending.size) await Promise.allSettled([...pending]);
+}
+
+module.exports = { Events, on, emit, idle };

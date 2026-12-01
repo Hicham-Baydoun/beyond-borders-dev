@@ -46,6 +46,47 @@ function RecordPayment({ booking, onDone }) {
   );
 }
 
+// ENH-06 (KAN-111): email the customer a link to pay by card without logging in; extend a phone hold to the
+// agency's maximum; see whether the link was sent and opened (paid = the booking turns Confirmed by itself).
+function PaymentLink({ booking, onDone }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(null);
+  const run = (what, path, body) => async () => {
+    setBusy(what);
+    try {
+      const r = await api(path, { method: 'POST', body });
+      toast.success(what === 'send' ? 'Payment link sent' : 'Hold extended', r.message);
+      onDone();
+    } catch (err) {
+      toast.error(what === 'send' ? 'Not sent' : 'Not extended', err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const link = booking.paymentLink ?? {};
+  return (
+    <section className="space-y-3 border border-primary-900/10 bg-surface p-6" aria-labelledby="link-title">
+      <h2 id="link-title" className="text-2xl">Pay by card with a link</h2>
+      <p className="text-sm text-primary-600">
+        The customer gets an email with a secure link to pay {formatPrice(booking.totalPrice)} by card, without an account. It works until the hold ends
+        ({when(booking.holdUntil)}).
+      </p>
+      <p className="text-sm">
+        {link.sentAt ? `Link sent ${when(link.sentAt)}` : 'No link sent yet'}
+        {link.sentAt && (link.openedAt ? ` · opened ${when(link.openedAt)}` : ' · not opened yet')}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={run('send', '/payments/links', { reference: booking.reference })} loading={busy === 'send'} disabled={busy !== null}>
+          {link.sentAt ? 'Send the link again' : 'Send payment link'}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={run('extend', `/bookings/${booking.reference}/extend-hold`)} loading={busy === 'extend'} disabled={busy !== null}>
+          Extend the hold
+        </Button>
+      </div>
+    </section>
+  );
+}
+
 export default function StaffBooking() {
   const { ref } = useParams();
   const toast = useToast();
@@ -100,6 +141,7 @@ export default function StaffBooking() {
       {b.status === 'CANCELLED' && <Alert tone="warning" title={`Cancelled${b.cancelReason ? `: ${b.cancelReason}` : ''}`}>Any refund is listed under Payments.</Alert>}
       {b.status === 'PENDING' && !b.holdActive && <Alert tone="warning" title="The hold has ended">The places were released. Create a new booking if the customer still wants to travel.</Alert>}
 
+      {b.status === 'PENDING' && b.holdActive && <PaymentLink booking={b} onDone={reload} />}
       {b.status === 'PENDING' && b.holdActive && <RecordPayment booking={b} onDone={done('Payment recorded')} />}
 
       {(b.canEditTravelers || b.canCancel) && (

@@ -2,6 +2,7 @@
 // Each card opens the booking page, where the customer pays, changes travelers or cancels.
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { MyWaitlist } from './Waitlist.jsx';
 import { api } from '../../lib/api.js';
 import { formatRange } from '../../lib/format.js';
 import { Alert, BookingStatusBadge, Button, EmptyState, Spinner, formatPrice } from '../../components/ui';
@@ -64,6 +65,7 @@ export default function MyBookings() {
         <h1 className="mt-2 text-4xl">My bookings</h1>
       </header>
 
+      <MyWaitlist />
       {state.loading && <div className="flex justify-center py-16"><Spinner label="Loading your bookings" /></div>}
       {state.error && <Alert tone="danger" title="We could not load your bookings">{state.error}</Alert>}
 

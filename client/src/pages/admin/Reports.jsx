@@ -89,12 +89,17 @@ export default function Reports() {
           <Select key={o.name} label={o.label} value={extra[o.name] ?? o.values[0].value} onChange={(e) => setExtra((x) => ({ ...x, [o.name]: e.target.value }))} options={o.values} />
         ))}
         {isSuper && <Select label="Branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
-        {tab === 'sales' && promoCodes.length > 0 && (
+        {/* Shown whenever a code filter is active, even if the code list could not load, so it can always be cleared. */}
+        {tab === 'sales' && (promoCodes.length > 0 || promoCodeId) && (
           <Select
             label="Promo code"
             value={promoCodeId}
             onChange={(e) => setPromoCodeId(e.target.value)}
-            options={[{ value: '', label: 'All bookings' }, ...promoCodes.map((c) => ({ value: String(c.id), label: c.code }))]}
+            options={[
+              { value: '', label: 'All bookings' },
+              ...promoCodes.map((c) => ({ value: String(c.id), label: c.code })),
+              ...(promoCodeId && !promoCodes.some((c) => String(c.id) === promoCodeId) ? [{ value: promoCodeId, label: `Code #${promoCodeId}` }] : []),
+            ]}
           />
         )}
       </div>

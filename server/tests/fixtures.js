@@ -110,6 +110,7 @@ function fixtures(tag) {
     const pkgs = { package: { title: { endsWith: label } } };
     await prisma.payment.deleteMany({ where: { booking: { departure: pkgs } } });
     await prisma.booking.deleteMany({ where: { departure: pkgs } });
+    await prisma.waitlistEntry.deleteMany({ where: { OR: [{ departure: pkgs }, { customer: { email: { endsWith: domain } } }] } }); // ENH-01
     await prisma.departure.deleteMany({ where: pkgs });
     await prisma.promotion.deleteMany({ where: pkgs });
     await prisma.packageExtra.deleteMany({ where: pkgs }); // ENH-04

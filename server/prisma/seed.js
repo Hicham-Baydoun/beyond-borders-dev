@@ -50,6 +50,7 @@ async function main() {
       // ENH-02: children 2-11 pay 75%, infants 10% (the KAN-107 example).
       // ENH-04: optional extras (the KAN-109 example).
       { dest: ['Istanbul', 'Turkey'], title: 'Istanbul City Break', days: 5, price: 650, childPercent: 75, infantPercent: 10, singleSupplement: 180,
+        includedServices: 'Return flights, hotel',
         extras: [{ name: 'Travel insurance', price: 25, per: 'PERSON', refundable: false }, { name: 'Airport transfer', price: 40, per: 'BOOKING', refundable: true }],
         dep: ['2027-06-12', '2027-06-16', 20] },
       { dest: ['Antalya', 'Turkey'], title: 'Antalya Beach Holiday', days: 7, price: 890, dep: ['2027-07-03', '2027-07-09', 30] },
@@ -65,7 +66,8 @@ async function main() {
               title: p.title, description: `${p.title} package.`, durationDays: p.days,
               pricePerPerson: p.price, childPercent: p.childPercent ?? null, infantPercent: p.infantPercent ?? null,
               singleSupplement: p.singleSupplement ?? null, extras: { create: p.extras ?? [] },
-              includedServices: 'Return flights, hotel, airport transfers',
+              // Istanbul sells its airport transfer as an extra (ENH-04), so it is not listed as included there.
+              includedServices: p.includedServices ?? 'Return flights, hotel, airport transfers',
               departures: { create: { departureDate: d(p.dep[0]), returnDate: d(p.dep[1]), totalPlaces: p.dep[2] } },
             },
           },

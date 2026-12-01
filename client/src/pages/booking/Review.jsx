@@ -9,6 +9,17 @@ import { Button, Spinner, Textarea, useToast } from '../../components/ui';
 
 const LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
 
+// ENH-10 (KAN-115): the agency's reply, under the review it answers.
+export function AgencyReply({ reply }) {
+  if (!reply) return null;
+  return (
+    <div className="mt-3 border-l-2 border-accent-600/60 pl-4">
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-700">Reply from Beyond Borders</p>
+      <p className="mt-1 whitespace-pre-line text-sm text-primary-700 [overflow-wrap:anywhere]">{reply}</p>
+    </div>
+  );
+}
+
 export function Stars({ rating, size = 'text-lg' }) {
   return (
     <span className={`${size} tracking-wider text-accent-700`} role="img" aria-label={`${rating} out of 5 stars`}>
@@ -43,9 +54,10 @@ function StarPicker({ form }) {
   );
 }
 
-function ReviewForm({ reference, onDone }) {
+// initialRating (ENH-09): the star clicked in the "How was your trip?" email.
+function ReviewForm({ reference, onDone, initialRating = '' }) {
   const toast = useToast();
-  const form = useApiForm(reviewCreateSchema, { reference, rating: '', comment: '' });
+  const form = useApiForm(reviewCreateSchema, { reference, rating: initialRating, comment: '' });
   const length = (form.watch('comment') ?? '').length;
   const onSubmit = form.submit(async (values) => {
     const r = await api('/reviews', { method: 'POST', body: values });
@@ -70,24 +82,29 @@ function ReviewForm({ reference, onDone }) {
 }
 
 // On the customer's booking page: their review, or the form once the trip is completed.
-export function ReviewSection({ reference }) {
+export function ReviewSection({ reference, initialRating }) {
   const [state, setState] = useState({ loading: true, review: null, canReview: false });
   useEffect(() => {
     api(`/bookings/${reference}/review`)
       .then((r) => setState({ loading: false, ...r }))
       .catch(() => setState({ loading: false, review: null, canReview: false }));
   }, [reference]);
+  // ENH-09: the link in the review email ends in #review; the section only exists once loaded.
+  useEffect(() => {
+    if (!state.loading && window.location.hash === '#review') document.getElementById('review')?.scrollIntoView({ block: 'start' });
+  }, [state.loading]);
   if (state.loading || (!state.review && !state.canReview)) return null;
   return (
-    <section className="space-y-3" aria-labelledby="review-title">
+    <section id="review" className="scroll-mt-24 space-y-3" aria-labelledby="review-title">
       <h2 id="review-title" className="text-2xl">{state.review ? 'Your review' : 'How was your trip?'}</h2>
       {state.review ? (
         <div className="border border-primary-900/10 bg-surface p-5">
           <Stars rating={state.review.rating} />
           {state.review.comment && <p className="mt-2 whitespace-pre-line text-primary-700">{state.review.comment}</p>}
+          <AgencyReply reply={state.review.reply} />
         </div>
       ) : (
-        <ReviewForm reference={reference} onDone={(review) => setState({ loading: false, review, canReview: false })} />
+        <ReviewForm reference={reference} initialRating={initialRating} onDone={(review) => setState({ loading: false, review, canReview: false })} />
       )}
     </section>
   );
@@ -120,6 +137,7 @@ export function PackageReviews({ packageId }) {
                 <span className="text-sm text-primary-600">{reviewDate.format(new Date(r.createdAt))}</span>
               </div>
               {r.comment && <p className="mt-2 whitespace-pre-line text-primary-700">{r.comment}</p>}
+              <AgencyReply reply={r.reply} />
             </li>
           ))}
         </ul>

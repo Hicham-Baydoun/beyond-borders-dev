@@ -2,12 +2,15 @@
 // and the sales report.
 const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
+const clock = require('../../../lib/clock');
 const gateway = require('../../../adapters/paymentGateway');
 const { calculateRefund } = require('../refund');
 const { fixtures } = require('../../../../tests/fixtures');
 
 const app = createApp();
 const f = fixtures('m04extras');
+// A fixed day before every 2027 departure of this file, so the tests do not depend on today's date.
+const BASE = new Date('2027-03-01T09:00:00Z');
 
 const traveler = (fullName) => ({
   fullName,
@@ -30,6 +33,7 @@ let asRana;
 let asAdmin;
 let asHeadOffice;
 beforeAll(async () => {
+  clock.setNow(BASE);
   await f.cleanup();
   trip = await f.trip({ price: 650, places: 30 });
   asRana = await f.loggedIn(app, await f.customer());
@@ -50,6 +54,7 @@ beforeAll(async () => {
 });
 afterEach(() => jest.restoreAllMocks());
 afterAll(async () => {
+  clock.reset();
   await f.cleanup();
   await prisma.$disconnect();
 });
@@ -96,7 +101,7 @@ describe('ENH-04 extras', () => {
 
     await prisma.booking.update({
       where: { reference: r.reference },
-      data: { status: 'CONFIRMED', confirmedAt: new Date() },
+      data: { status: 'CONFIRMED', confirmedAt: clock.now() },
     });
     const pdf = (await binary(asRana.get(`/api/v1/documents/invoice/${r.reference}`)).expect(200)).body.toString(
       'latin1',
@@ -126,7 +131,7 @@ describe('ENH-04 extras', () => {
     const r = (await book([insurance.id, transfer.id]).expect(201)).body.booking;
     const b = await prisma.booking.update({
       where: { reference: r.reference },
-      data: { status: 'CONFIRMED', confirmedAt: new Date() },
+      data: { status: 'CONFIRMED', confirmedAt: clock.now() },
     });
     await prisma.payment.create({
       data: { bookingId: b.id, type: 'PAYMENT', method: 'CASH', amount: 2065, receiptNo: 'R-EXTRA' },
@@ -172,7 +177,7 @@ describe('ENH-04 extras', () => {
     const r = (await book([insurance.id, transfer.id]).expect(201)).body.booking;
     const b = await prisma.booking.update({
       where: { reference: r.reference },
-      data: { status: 'CONFIRMED', confirmedAt: new Date() },
+      data: { status: 'CONFIRMED', confirmedAt: clock.now() },
     });
     await prisma.payment.create({
       data: {

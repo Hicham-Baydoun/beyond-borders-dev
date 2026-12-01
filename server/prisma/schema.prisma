@@ -67,6 +67,15 @@ enum PromoKind {
   AMOUNT
 }
 
+// ENH-01 (KAN-106): a place on the waiting list of a full departure.
+enum WaitlistStatus {
+  WAITING // in the queue
+  OFFERED // places held for this customer until offerExpiresAt
+  BOOKED // the customer booked through the offer
+  EXPIRED // the offer was not used in time
+  LEFT // the customer left the list
+}
+
 enum BookingStatus {
   PENDING
   CONFIRMED
@@ -108,6 +117,7 @@ enum TokenPurpose {
   CONFIRM_EMAIL // 24 h, FR-ACC-02
   RESET_PASSWORD // 30 min, FR-ACC-05
   SET_PASSWORD // new staff / agent-created customers
+  PAYMENT_LINK // ENH-06: pay one booking by card without logging in; ends with the booking's hold
 }
 
 enum EmailStatus {
@@ -140,6 +150,7 @@ model Customer {
 
   bookings Booking[]
   tokens   AuthToken[]
+  waitlist WaitlistEntry[]
 
   @@index([phoneDigits])
   @@map("customer")
@@ -170,6 +181,7 @@ model StaffUser {
   documents          TravelDocument[]
   tokens             AuthToken[]
   expensesEntered    BranchExpense[]
+  reviewReplies      Review[]
 
   @@index([branchId])
   @@map("staff_user")
@@ -202,8 +214,12 @@ model AuthToken {
   customer   Customer?    @relation(fields: [customerId], references: [id])
   staffId    Int?
   staff      StaffUser?   @relation(fields: [staffId], references: [id])
+  // ENH-06 (KAN-111): the one booking a PAYMENT_LINK token can pay.
+  bookingId  Int?
+  booking    Booking?     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   createdAt  DateTime     @default(now())
 
+  @@index([bookingId])
   @@map("auth_token")
 }
 
@@ -335,6 +351,7 @@ model Departure {
   cancelReason  String?
 
   bookings Booking[]
+  waitlist WaitlistEntry[]
 
   @@index([departureDate])
   @@index([packageId])
@@ -372,11 +389,15 @@ model Booking {
   confirmedAt       DateTime? // set by the state machine; used for popularity (FR-SRC-02)
   // Stripe Checkout Session of the latest card payment attempt (FR-PAY-01). Card data never reaches BBTMS.
   checkoutSessionId String?
+  // ENH-06 (KAN-111): pay-by-link tracking for the agent (paid = the booking is CONFIRMED).
+  paymentLinkSentAt   DateTime?
+  paymentLinkOpenedAt DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
   travelers Traveler[]
   extras    BookingExtra[]
+  tokens    AuthToken[]
   payments  Payment[]
   documents TravelDocument[]
   review    Review?
@@ -426,6 +447,27 @@ model BookingExtra {
 
   @@index([bookingId])
   @@map("booking_extra")
+}
+
+// ENH-01 (KAN-106): the waiting list of a departure (M4). One active entry (WAITING or OFFERED) per customer and
+// departure, enforced by a partial unique index (migration 20261201170000).
+model WaitlistEntry {
+  id             Int            @id @default(autoincrement())
+  departureId    Int
+  departure      Departure      @relation(fields: [departureId], references: [id])
+  customerId     Int
+  customer       Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  travelers      Int
+  status         WaitlistStatus @default(WAITING)
+  offeredAt      DateTime?
+  offerExpiresAt DateTime?
+  bookingId      Int? // the booking made through the offer
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([departureId, status, createdAt])
+  @@index([customerId])
+  @@map("waitlist_entry")
 }
 
 // ---------- Payment (M5) - rows are never deleted (Appendix B.2) ----------
@@ -478,6 +520,11 @@ model Review {
   comment   String?  @db.VarChar(1000)
   hidden    Boolean  @default(false)
   createdAt DateTime @default(now())
+  // ENH-10 (KAN-115): the agency's public reply, shown under the review as "Reply from Beyond Borders".
+  reply            String?    @db.VarChar(1000)
+  repliedAt        DateTime?
+  repliedByStaffId Int?
+  repliedByStaff   StaffUser? @relation(fields: [repliedByStaffId], references: [id])
 
   @@map("review")
 }

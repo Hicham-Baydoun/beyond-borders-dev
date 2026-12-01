@@ -8,7 +8,12 @@ const f = fixtures('m04chg');
 const CODE = 'CAP180-T';
 
 // The departure of f.trip() is 2027-06-12.
-const traveler = (fullName, dateOfBirth = '1988-04-02') => ({ fullName, dateOfBirth, passportNo: 'LR 1048372', passportExpiry: '2030-01-01' });
+const traveler = (fullName, dateOfBirth = '1988-04-02') => ({
+  fullName,
+  dateOfBirth,
+  passportNo: 'LR 1048372',
+  passportExpiry: '2030-01-01',
+});
 
 let withSingles;
 let withChildRate;
@@ -21,7 +26,15 @@ beforeAll(async () => {
   await prisma.package.update({ where: { id: withSingles.pkg.id }, data: { singleSupplement: 180 } });
   withChildRate = await f.trip({ price: 100, places: 30, name: 'Antalya' });
   await prisma.package.update({ where: { id: withChildRate.pkg.id }, data: { childPercent: 50 } });
-  await prisma.promoCode.create({ data: { code: CODE, kind: 'AMOUNT', value: 180, validFrom: new Date('2026-01-01'), validTo: new Date('2030-12-31') } });
+  await prisma.promoCode.create({
+    data: {
+      code: CODE,
+      kind: 'AMOUNT',
+      value: 180,
+      validFrom: new Date('2026-01-01'),
+      validTo: new Date('2030-12-31'),
+    },
+  });
   asRana = await f.loggedIn(app, await f.customer());
   asAgent = await f.loggedIn(app, await f.staff('AGENT'));
 });
@@ -48,7 +61,11 @@ test('a new date of birth that needs a bed the room does not have is refused; on
   const booking = (
     await asRana
       .post('/api/v1/bookings')
-      .send({ departureId: withSingles.departure.id, travelers: [traveler('Adult One'), traveler('Baby One', '2026-08-01')], rooms: [{ type: 'SINGLE', travelers: [0, 1] }] })
+      .send({
+        departureId: withSingles.departure.id,
+        travelers: [traveler('Adult One'), traveler('Baby One', '2026-08-01')],
+        rooms: [{ type: 'SINGLE', travelers: [0, 1] }],
+      })
       .expect(201)
   ).body.booking;
 
@@ -69,7 +86,11 @@ test('a fixed promo discount is capped at the new trip amount, so the total neve
   const booking = (
     await asRana
       .post('/api/v1/bookings')
-      .send({ departureId: withChildRate.departure.id, travelers: [traveler('Adult One'), traveler('Adult Two')], promoCode: CODE })
+      .send({
+        departureId: withChildRate.departure.id,
+        travelers: [traveler('Adult One'), traveler('Adult Two')],
+        promoCode: CODE,
+      })
       .expect(201)
   ).body.booking;
   expect(booking.totalPrice).toBe('20.00');
