@@ -23,7 +23,7 @@ Automated tests: `server/tests/security.test.js` (redirect, HSTS, CSP) and `serv
 2. Install Nginx and certbot: `sudo apt install nginx certbot python3-certbot-nginx`.
 3. Copy `deploy/nginx.conf`, replace `beyondborders.example`, enable it, then run
    `sudo certbot --nginx -d <domain>`. Certbot renews the certificate automatically (`systemctl list-timers`).
-4. Start Node with PM2 on `127.0.0.1:4000` (see NFR-REL-01) with `NODE_ENV=production`.
+4. Start Node with PM2 on `127.0.0.1:4000`: `pm2 start deploy/ecosystem.config.js` (NFR-REL-01, `docs/recovery.md`).
 
 ## Acceptance checks (record the results in `docs/test-results/`)
 
