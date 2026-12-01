@@ -3,6 +3,15 @@ const { createApp } = require('./app');
 const prisma = require('./lib/prisma');
 const modules = require('./modules');
 
+if (process.env.SENTRY_DSN) {
+  // Observe fatal rejections without overriding Node's existing exception and exit behavior.
+  process.on('uncaughtExceptionMonitor', (error, origin) => {
+    if (origin === 'unhandledRejection') {
+      require('./lib/fatalSentry')(error);
+    }
+  });
+}
+
 const app = createApp();
 
 // Each module may export register() to subscribe to events or start jobs (M8, M11, M12).

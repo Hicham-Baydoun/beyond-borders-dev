@@ -83,6 +83,7 @@ function runSafetyChecks(vars = process.env) {
   );
 
   if (prod) {
+    add('sentry', 'warning', Boolean(vars.SENTRY_DSN), 'Production error tracking is configured', 'Set SENTRY_DSN to enable private error reporting.');
     add('clock-control', 'error', !env.ALLOW_CLOCK_CONTROL, 'The staging clock is locked in production', 'Set ALLOW_CLOCK_CONTROL=false.');
     add(
       'session-secret',

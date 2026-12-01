@@ -52,6 +52,14 @@ function createApp() {
   app.use('/api', sessionGuard);
 
   const api = express.Router();
+  if (process.env.SENTRY_DSN) {
+    api.post('/client-error', rateLimit({ windowMs: 60000, limit: 10 }), validate({
+      body: z.object({ name: z.string().max(32), stack: z.string().max(4000) }).strict(),
+    }), (req, res) => {
+      void require('./lib/sentry').capture('browser', req.body);
+      res.sendStatus(202);
+    });
+  }
 
   // Full health including the database. Monitored by Uptime Kuma (NFR-AVA-01); used by the site footer.
   api.get('/health', async (_req, res) => {
@@ -106,6 +114,7 @@ function createApp() {
   if (env.NODE_ENV === 'production' && fs.existsSync(CLIENT_DIST)) {
     // NFR-PER-01: Vite names the files in /assets after their content, so a changed file gets a new name and
     // browsers may keep these for a year. A missing asset is a 404, never the React page.
+    app.get(/\.map$/i, (_req, res) => res.sendStatus(404));
     app.use('/assets', express.static(path.join(CLIENT_DIST, 'assets'), { immutable: true, maxAge: '1y' }), notFoundHandler);
     app.use(express.static(CLIENT_DIST, { index: false, maxAge: '1h' }));
     // Any other GET is a React route (/api was handled above): send index.html, React Router takes over. It is
