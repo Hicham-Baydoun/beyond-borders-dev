@@ -27,6 +27,7 @@ const jobs = [
     run: fromService('../m04-booking/service', 'completeFinishedTrips', 'FR-BKG-09 (KAN-43)'),
   },
   { name: 'send-reminders', schedule: '0 8 * * *', run: fromService('../m08-notification/service', 'sendDepartureReminders', 'FR-NOT-04 (KAN-59)') },
+  { name: 'review-reminders', schedule: '30 8 * * *', run: fromService('../m08-notification/service', 'sendReviewReminders', 'ENH-09 (KAN-114)') },
   // FR-ADM-03 (KAN-68): backups to BACKUP_DIR (skipped when it is not set). Not business rules, so not a module.
   { name: 'backup-full', schedule: '0 2 * * *', run: () => require('../../ops/backup').fullBackup() },
   { name: 'backup-hourly', schedule: '0 * * * *', run: () => require('../../ops/backup').hourlyBackup() },

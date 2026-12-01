@@ -54,9 +54,10 @@ function StarPicker({ form }) {
   );
 }
 
-function ReviewForm({ reference, onDone }) {
+// initialRating (ENH-09): the star clicked in the "How was your trip?" email.
+function ReviewForm({ reference, onDone, initialRating = '' }) {
   const toast = useToast();
-  const form = useApiForm(reviewCreateSchema, { reference, rating: '', comment: '' });
+  const form = useApiForm(reviewCreateSchema, { reference, rating: initialRating, comment: '' });
   const length = (form.watch('comment') ?? '').length;
   const onSubmit = form.submit(async (values) => {
     const r = await api('/reviews', { method: 'POST', body: values });
@@ -81,16 +82,20 @@ function ReviewForm({ reference, onDone }) {
 }
 
 // On the customer's booking page: their review, or the form once the trip is completed.
-export function ReviewSection({ reference }) {
+export function ReviewSection({ reference, initialRating }) {
   const [state, setState] = useState({ loading: true, review: null, canReview: false });
   useEffect(() => {
     api(`/bookings/${reference}/review`)
       .then((r) => setState({ loading: false, ...r }))
       .catch(() => setState({ loading: false, review: null, canReview: false }));
   }, [reference]);
+  // ENH-09: the link in the review email ends in #review; the section only exists once loaded.
+  useEffect(() => {
+    if (!state.loading && window.location.hash === '#review') document.getElementById('review')?.scrollIntoView({ block: 'start' });
+  }, [state.loading]);
   if (state.loading || (!state.review && !state.canReview)) return null;
   return (
-    <section className="space-y-3" aria-labelledby="review-title">
+    <section id="review" className="scroll-mt-24 space-y-3" aria-labelledby="review-title">
       <h2 id="review-title" className="text-2xl">{state.review ? 'Your review' : 'How was your trip?'}</h2>
       {state.review ? (
         <div className="border border-primary-900/10 bg-surface p-5">
@@ -99,7 +104,7 @@ export function ReviewSection({ reference }) {
           <AgencyReply reply={state.review.reply} />
         </div>
       ) : (
-        <ReviewForm reference={reference} onDone={(review) => setState({ loading: false, review, canReview: false })} />
+        <ReviewForm reference={reference} initialRating={initialRating} onDone={(review) => setState({ loading: false, review, canReview: false })} />
       )}
     </section>
   );

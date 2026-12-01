@@ -19,3 +19,12 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   document.attached (link only, never the file). `sendDepartureReminders()` runs daily at 08:00 for departures
   3 days ahead.
 - Account emails (confirmation, password links) still go straight through `lib/mailer.js` from M1.
+
+## Review request after the trip (ENH-09, KAN-114)
+
+- On `booking.completed` (FR-BKG-09, the day after the return): "How was your trip to <destination>?" with five
+  star links to `/bookings/<ref>?rate=N#review` (the customer logs in; the clicked star is pre-selected). Dedupe key
+  `review-request:<bookingId>`, so a second completion run sends nothing. None when the booking already has a review.
+- M12 `review-reminders` (daily 08:30): one reminder 7 days after the request if there is still no review
+  (`review-reminder:<bookingId>`), never more; requests older than 30 days are left alone.
+- Setting `reviewEmails` (M11, `/admin/settings`): an administrator can turn both emails off.

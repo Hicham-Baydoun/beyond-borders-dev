@@ -116,4 +116,7 @@ const replyOf = async (id) => {
   return r ? { reply: r.reply } : null;
 };
 
-module.exports = { replyOf, reply, create, forBooking, summaryFor, listForPackage, listForModeration, setHidden, publicName, MSG };
+// For M8 (ENH-09): no review request or reminder once the booking has a review.
+const hasReview = async (bookingId) => Boolean(await repo.findByBooking(bookingId));
+
+module.exports = { hasReview, replyOf, reply, create, forBooking, summaryFor, listForPackage, listForModeration, setHidden, publicName, MSG };

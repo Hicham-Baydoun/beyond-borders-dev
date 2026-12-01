@@ -207,7 +207,28 @@ async function listAudit({ page = 1, from, to, ...filter } = {}) {
   };
 }
 
+// ---------- Settings (ENH-09, KAN-114) ----------
+// Booleans stored as 'true' / 'false' in system_setting. Unknown or missing keys use their default.
+const SETTINGS = {
+  reviewEmails: { key: 'review_emails', default: true }, // the review request after a trip, and its reminder
+};
+
+async function getSettings() {
+  const rows = new Map((await repo.getSettings(Object.values(SETTINGS).map((x) => x.key))).map((r) => [r.key, r.value]));
+  return Object.fromEntries(Object.entries(SETTINGS).map(([name, x]) => [name, rows.has(x.key) ? rows.get(x.key) === 'true' : x.default]));
+}
+
+async function updateSettings(changes, staff) {
+  for (const [name, value] of Object.entries(changes)) {
+    if (SETTINGS[name]) await repo.putSetting(SETTINGS[name].key, String(Boolean(value)));
+  }
+  emit(Events.SETTINGS_CHANGED, { actor: staff, entity: 'settings', changes });
+  return getSettings();
+}
+
 module.exports = {
+  getSettings,
+  updateSettings,
   listExpenses,
   addExpense,
   updateExpense,

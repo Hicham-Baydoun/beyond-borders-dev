@@ -35,4 +35,10 @@ const list = ({ status, take = 100 }) =>
 
 const countFailed = () => prisma.emailMessage.count({ where: { status: 'FAILED' } });
 
-module.exports = { countFailed, create, findById, update, findDue, claim, list };
+// ENH-09 (KAN-114): review requests queued between `from` and `to`, without a reminder yet (one reminder, never more).
+const reviewRequestsWithoutReminder = (from, to) => prisma.$queryRaw`
+  SELECT r."dedupeKey" AS key FROM email_message r
+  WHERE r."dedupeKey" LIKE 'review-request:%' AND r."createdAt" >= (${from}::timestamptz AT TIME ZONE 'UTC') AND r."createdAt" <= (${to}::timestamptz AT TIME ZONE 'UTC')
+    AND NOT EXISTS (SELECT 1 FROM email_message m WHERE m."dedupeKey" = 'review-reminder:' || substr(r."dedupeKey", 16))`;
+
+module.exports = { reviewRequestsWithoutReminder, countFailed, create, findById, update, findDue, claim, list };

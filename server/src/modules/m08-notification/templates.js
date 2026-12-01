@@ -26,7 +26,30 @@ function layout(b, subject, lines, { link = true } = {}) {
 // ENH-10: the review page of the trip, where the reply is shown.
 const tripUrl = (b) => `${env.CLIENT_URL}/packages/${b.departure.package.id}`;
 
+// ENH-09 (KAN-114): five star links to the review form on the booking page, the clicked star pre-selected.
+// The booking page needs the customer to log in; it comes back to the same link after login.
+const starLinks = (b) => [1, 2, 3, 4, 5].map((n) => ({ n, url: `${bookingUrl(b)}?rate=${n}#review`, label: `${'★'.repeat(n)}${'☆'.repeat(5 - n)}` }));
+function reviewRequest(b, { reminder = false } = {}) {
+  const where = b.departure.package.destination.name;
+  const subject = reminder ? `A quick reminder: how was your trip to ${where}?` : `How was your trip to ${where}?`;
+  const intro = reminder
+    ? `A week ago we asked how your trip to ${where} went. If you have a minute, your review helps other travelers choose.`
+    : `Welcome back! We hope you enjoyed ${b.departure.package.title}. How was it? Click a star to rate your trip.`;
+  const stars = starLinks(b);
+  const html = [
+    `<p>Hello ${esc(b.customer.fullName)},</p>`,
+    `<p>${esc(intro)}</p>`,
+    `<p style="font-size:22px;letter-spacing:2px">${stars.map((s) => `<a href="${s.url}" style="text-decoration:none;color:#b8860b" title="${s.n} of 5">★</a>`).join(' ')}</p>`,
+    `<p>${stars.map((s) => `<a href="${s.url}">${s.n} ${s.n === 1 ? 'star' : 'stars'}</a>`).join(' · ')}</p>`,
+    `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+  ].join('');
+  const text = [`Hello ${b.customer.fullName},`, intro, ...stars.map((s) => `${s.label}  ${s.url}`), `${agency.name}, ${agency.phone}, ${agency.email}`].join('\n\n');
+  return { subject, html, text };
+}
+
 module.exports = {
+  reviewRequest,
+
   // ENH-10 (KAN-115): the agency answered the customer's review.
   reviewReplied: (b, { reply }) => {
     const subject = `Beyond Borders replied to your review of ${b.departure.package.title}`;

@@ -2,6 +2,7 @@
 // Resources: /admin/audit (FR-ADM-02, read only), /admin/maintenance and /maintenance (NFR-AVA-01).
 // /admin/cancellation-policy (FR-ADM-04).
 const express = require('express');
+const { z } = require('zod');
 const { cancellationPolicySchema, expenseQuerySchema, expenseSchema, expenseUpdateSchema } = require('@bb/shared');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
@@ -29,6 +30,15 @@ router.get('/admin/alerts/summary', admin, controller.alertSummary);
 router.post('/admin/alerts/:id/handled', admin, idParam, controller.handleAlert);
 
 // FR-ADM-02: administrators search the audit log. No route changes it; writes answer 405.
+// ENH-09 (KAN-114): agency settings (for now: the review emails on or off).
+router.get('/admin/settings', admin, controller.getSettings);
+router.patch(
+  '/admin/settings',
+  admin,
+  validate({ body: z.object({ reviewEmails: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, 'Change a setting, then save.') }),
+  controller.updateSettings,
+);
+
 router.get('/admin/audit', admin, validate({ query: schemas.auditQuery }), controller.listAudit);
 router.all(['/admin/audit', '/admin/audit/:id'], admin, controller.auditReadOnly);
 

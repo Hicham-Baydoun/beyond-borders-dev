@@ -42,6 +42,7 @@ import Reviews from './pages/admin/Reviews.jsx';
 import Alerts from './pages/admin/Alerts.jsx';
 import RoomingList from './pages/agent/RoomingList.jsx';
 import PromoCodes from './pages/admin/PromoCodes.jsx';
+import Settings from './pages/admin/Settings.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
@@ -52,6 +53,7 @@ const builtPages = {
   '/admin/reports': <Reports />,
   '/admin/reviews': <Reviews />,
   '/admin/promo-codes': <PromoCodes />,
+  '/admin/settings': <Settings />,
   '/admin/alerts': <Alerts />,
   '/agent/customers': <Customers />,
   '/agent/bookings': <Bookings />,

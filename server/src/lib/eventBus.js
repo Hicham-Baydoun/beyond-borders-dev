@@ -50,6 +50,7 @@ const Events = Object.freeze({
   REVIEW_ADDED: 'review.added',
   REVIEW_HIDDEN: 'review.hidden',
   REVIEW_SHOWN: 'review.shown',
+  SETTINGS_CHANGED: 'settings.changed', // ENH-09: an administrator changed an agency setting
   REVIEW_REPLIED: 'review.replied', // ENH-10: the first reply; the customer is emailed once
   REVIEW_REPLY_EDITED: 'review.reply_edited', // audit only, no second email
   DEPARTURE_CANCELLED: 'departure.cancelled',
