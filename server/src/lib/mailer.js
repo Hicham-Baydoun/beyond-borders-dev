@@ -1,15 +1,30 @@
 // The SMTP adapter. Only the M8 outbox calls it: every email (booking and account) is queued there and retried.
-// Development: Mailpit on SMTP_HOST:SMTP_PORT (inbox at http://localhost:8025).
+// Development: Mailpit on SMTP_HOST:SMTP_PORT, no login (inbox at http://localhost:8025).
+// Live site: a real mail provider, which always asks for SMTP_USER and SMTP_PASS (docs/operations/email.md).
 // Tests: messages are kept in memory (mailer.sent) instead of being sent.
 const nodemailer = require('nodemailer');
 const env = require('../config/env');
 
 const sent = [];
 
-const transport =
-  env.NODE_ENV === 'test'
-    ? null
-    : nodemailer.createTransport({ host: env.SMTP_HOST, port: env.SMTP_PORT, secure: false, ignoreTLS: env.SMTP_HOST === 'localhost' });
+// Port 465 speaks TLS from the first byte; the other ports (587, 2525, Mailpit's 1025) switch to TLS with
+// STARTTLS when the server offers it.
+// Short time limits: sign-up waits for the first try, and a blocked port (Render's free plan blocks 25, 465 and
+// 587) would otherwise hold the request for two minutes. The outbox tries again every 10 minutes anyway.
+function transportOptions(e = env) {
+  return {
+    host: e.SMTP_HOST,
+    port: e.SMTP_PORT,
+    secure: e.SMTP_PORT === 465,
+    ignoreTLS: e.SMTP_HOST === 'localhost',
+    ...(e.SMTP_USER && { auth: { user: e.SMTP_USER, pass: e.SMTP_PASS } }),
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  };
+}
+
+const transport = env.NODE_ENV === 'test' ? null : nodemailer.createTransport(transportOptions());
 
 // Never throws: a mail failure must not undo a registration. The caller can offer "send a new link".
 // attachments: [{ filename, path }] with absolute paths (the outbox resolves them through the storage adapter).
@@ -23,9 +38,10 @@ async function send({ to, subject, text, html, attachments }) {
     await transport.sendMail(message);
     return true;
   } catch (err) {
-    console.error('Email could not be sent', { to, subject, code: err?.code });
+    // The reason ("connect ECONNREFUSED", "Invalid login", "sender not verified") never holds the password.
+    console.error('Email could not be sent', { to, subject, code: err?.code, reason: err?.message });
     return false;
   }
 }
 
-module.exports = { send, sent };
+module.exports = { send, sent, transportOptions };
