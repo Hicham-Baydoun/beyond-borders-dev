@@ -121,6 +121,14 @@ test('production: the Gmail relay counts as an email account, and its sender add
   expect(failed(vars)).toEqual([]);
 });
 
+test("production without CLIENT_URL uses Render's own address for links; with neither it is an error", () => {
+  const vars = goodProd();
+  delete vars.CLIENT_URL;
+  expect(failed({ ...vars, RENDER_EXTERNAL_URL: 'https://beyond-borders.onrender.com' })).toEqual([]);
+  expect(failed(vars)).toEqual(['error:client-https']); // the development address would be emailed
+  expect(failed({ ...goodProd(), RENDER_EXTERNAL_URL: 'http://ignored.example' })).toEqual([]); // CLIENT_URL wins
+});
+
 test('an unknown time zone is an error', () => {
   expect(failed({ ...goodProd(), TIME_ZONE: 'Asia/Atlantis' })).toEqual(['error:time-zone']);
   expect(failed({ ...goodProd(), TIME_ZONE: 'Europe/Paris' })).toEqual([]);
