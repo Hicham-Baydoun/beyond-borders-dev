@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
+import BookingSteps from './BookingSteps.jsx';
 import { Alert, Button, Spinner } from '../../components/ui';
 import { useBooking } from './BookingSummary.jsx';
 import { PayButton, holdEndsAt } from './payment.jsx';
@@ -97,6 +98,7 @@ export default function PaymentResult({ outcome }) {
         <p className="eyebrow text-accent-700">Booking {reference}</p>
         <h1 className="mt-2 text-4xl">{outcome === 'success' ? 'Thank you' : 'Payment not completed'}</h1>
       </header>
+      <BookingSteps current={2} />
       {!/^[A-Z0-9]{6}$/.test(reference) ? (
         <Alert tone="danger" title="This link is missing the booking reference">Open the booking from your account instead.</Alert>
       ) : outcome === 'success' ? (
