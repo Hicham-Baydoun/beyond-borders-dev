@@ -168,9 +168,7 @@ const createOnlineBooking = (customer, { departureId, travelers }) => placeBooki
 // BRN-01: an agent's booking belongs to the agent's branch, never one sent in the request; a super admin (head
 // office, no branch) must choose one.
 async function createAgentBooking(staff, { customerId, departureId, travelers, branchId }) {
-  const scope = accounts.branchScope(staff);
-  if (scope === null && !branchId) throw fieldError('branchId', 'Choose the branch this booking is for.');
-  const bookingBranch = scope ?? (await accounts.getOpenBranch(branchId)).id;
+  const bookingBranch = await accounts.branchFor(staff, branchId, 'Choose the branch this booking is for.');
   const customer = await accounts.getCustomer(customerId);
   if (customer.status === 'DEACTIVATED') throw conflict(MSG.customerClosed);
   return placeBooking({ customerId, departureId, travelers, channel: 'AGENT', staff, branchId: bookingBranch });
@@ -185,10 +183,7 @@ function assertMayChange(b, user) {
   throw forbidden(`This booking belongs to ${b.branch?.name ?? 'another branch'}. Ask that branch or head office to change it.`, { code: 'OTHER_BRANCH' });
 }
 
-// For M5 (office payments, refunds) and M6 (attaching documents): the same branch rule.
-async function assertStaffMayChange(reference, user) {
-  assertMayChange(await findAccessible(reference, user), user);
-}
+// For M5 refunds: the same branch rule, by booking id.
 async function assertStaffMayChangeById(bookingId, user) {
   const b = await repo.findById(bookingId);
   if (!b) throw notFound(MSG.bookingNotFound);
@@ -209,10 +204,10 @@ const summaryDto = (b) => ({
 
 // Customers reach only their own bookings (anything else looks like it does not exist, TC-ACC-04-03);
 // staff reach any booking.
+const canSee = (b, user) => Boolean(b) && ((user.kind === 'CUSTOMER' && b.customerId === user.id) || isStaffRole(user.role));
 async function findAccessible(reference, user) {
   const b = await repo.findByReference(reference);
-  const own = b && user.kind === 'CUSTOMER' && b.customerId === user.id;
-  if (!b || !(own || isStaffRole(user.role))) throw notFound(MSG.bookingNotFound);
+  if (!canSee(b, user)) throw notFound(MSG.bookingNotFound);
   return b;
 }
 
@@ -253,7 +248,7 @@ async function getBooking(reference, user) {
     cancelledAt: b.cancelledAt,
     cancelReason: b.cancelReason,
     createdBy: b.createdByStaff?.fullName ?? null,
-    ...(staffView && { branch: b.branch ? { id: b.branch.id, name: b.branch.name } : null }),
+    ...(staffView && { branch: b.branch ?? null }),
     ...allowedActions(b, departure),
     amountPaid: await payments().amountPaid(b.id),
     departure: departureDto(departure),
@@ -280,7 +275,7 @@ const listItem = (b, departures, customers) => {
     createdAt: b.createdAt,
     holdUntil: b.holdUntil,
     createdBy: b.createdByStaff?.fullName ?? null,
-    ...(customers && { branch: b.branch ? { id: b.branch.id, name: b.branch.name } : null }),
+    ...(customers && { branch: b.branch ?? null }),
     departure: d ? departureDto(d) : null,
     ...(customers && { customer: c ? { id: c.id, fullName: c.fullName, email: c.email, phone: c.phone } : null }),
   };
@@ -298,9 +293,7 @@ async function listMine(customer) {
 // branchId (a number, or 'online').
 async function listForStaff(user, { q, status, customerId, branchId } = {}) {
   const term = (q ?? '').trim();
-  const scope = accounts.branchScope(user);
-  const branch = scope !== null ? scope : branchId === 'online' ? { only: null } : branchId ? { only: Number(branchId) } : undefined;
-  const filter = { status, customerId, branch };
+  const filter = { status, customerId, branch: accounts.branchFilter(user, branchId) };
   if (term) {
     filter.customerIds = (await accounts.searchCustomers(term)).map((c) => c.id);
     if (/^[A-Za-z0-9]{6}$/.test(term)) filter.reference = term.toUpperCase();
@@ -477,15 +470,13 @@ async function completeFinishedTrips() {
 // ---------- For M6 (documents) and M8 (emails) ----------
 
 // Who may open a booking's documents: its customer, or staff. Others get 404, as for the booking itself.
-async function findForDocuments(reference, user) {
-  const b = await findAccessible(reference, user);
-  return { id: b.id, reference: b.reference, status: b.status, confirmedAt: b.confirmedAt };
-}
+// The branch comes along for the change rule (assertMayChange) when staff attach a document.
+const docRef = (b) => ({ id: b.id, reference: b.reference, status: b.status, confirmedAt: b.confirmedAt, branchId: b.branchId, branch: b.branch ?? null });
+const findForDocuments = async (reference, user) => docRef(await findAccessible(reference, user));
 async function findForDocumentsById(bookingId, user) {
   const b = await repo.findById(bookingId);
-  const own = b && user.kind === 'CUSTOMER' && b.customerId === user.id;
-  if (!b || !(own || isStaffRole(user.role))) throw notFound(MSG.bookingNotFound);
-  return { id: b.id, reference: b.reference, status: b.status, confirmedAt: b.confirmedAt };
+  if (!canSee(b, user)) throw notFound(MSG.bookingNotFound);
+  return docRef(b);
 }
 
 // Everything an invoice, an itinerary or an email shows about a booking. Traveler names only: passports never
@@ -560,7 +551,7 @@ module.exports = {
   setCheckoutSession,
   withLockedBooking,
   withLockedBookingById,
-  assertStaffMayChange,
+  assertMayChange,
   assertStaffMayChangeById,
   findForDocuments,
   findForDocumentsById,

@@ -154,9 +154,7 @@ async function listExpenses(actor, { branchId, from, to } = {}) {
 }
 
 async function addExpense(actor, { branchId, month, category, amount, note }) {
-  const scope = accounts().branchScope(actor);
-  if (scope === null && !branchId) throw badRequest(MSG.expenseBranch, { branchId: [MSG.expenseBranch] });
-  const branch = scope ?? (await accounts().getOpenBranch(branchId)).id;
+  const branch = await accounts().branchFor(actor, branchId, MSG.expenseBranch);
   const e = await repo.createExpense({ branchId: branch, month: repo.monthDate(month), category, amount, note: note ?? null, createdById: actor.id });
   emit(Events.EXPENSE_ADDED, { actor, entity: 'expense', entityId: e.id, branchId: branch, month, category, amount: e.amount.toFixed(2) });
   return expenseDto(e);

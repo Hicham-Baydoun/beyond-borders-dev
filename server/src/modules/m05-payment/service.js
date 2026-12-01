@@ -98,9 +98,9 @@ async function startCheckout(customer, reference) {
 
 async function recordOfficePayment(staff, { reference, amount, method, paidOn, receiptNo }) {
   notInFuture('paidOn', paidOn);
-  await bookings.assertStaffMayChange(reference, staff); // BRN-02: another branch's booking is head office's
   const outcome = await bookings.withLockedBooking(reference, async (tx, booking) => {
     if (!booking) throw notFound(bookings.MSG.bookingNotFound);
+    bookings.assertMayChange(booking, staff); // BRN-02: another branch's booking is head office's
     if (booking.status !== 'PENDING') throw conflict(NOT_PAYABLE[booking.status] ?? 'This booking cannot be paid.');
     // Checked even if the expiry job has not run yet (FR-BKG-08).
     if (booking.holdUntil <= clock.now()) throw conflict(MSG.holdEnded, { code: 'HOLD_ENDED' });
@@ -279,12 +279,9 @@ async function completeOfficeRefund(id, { paidOn, receiptNo, amount }, staff) {
 // The agents' to-do list: refunds with their booking reference, customer, trip and branch.
 // BRN-02: branch staff see their branch's and online bookings' refunds; a super admin sees all and may filter.
 async function listRefunds(user, { status, branchId } = {}) {
-  const rows = await repo.listRefunds({ status });
+  const rows = await repo.listRefunds({ status, branch: accounts.branchFilter(user, branchId) });
   const summaries = await bookings.summariesByIds([...new Set(rows.map((r) => r.bookingId))]);
-  const scope = accounts.branchScope(user);
-  const visible = (s) =>
-    scope !== null ? s.branchId === null || s.branchId === scope : branchId === 'online' ? s.branchId === null : branchId ? s.branchId === Number(branchId) : true;
-  return rows.map((r) => ({ ...paymentDto(r), booking: summaries.get(r.bookingId) ?? null })).filter((r) => r.booking && visible(r.booking));
+  return rows.map((r) => ({ ...paymentDto(r), booking: summaries.get(r.bookingId) ?? null }));
 }
 
 module.exports = {

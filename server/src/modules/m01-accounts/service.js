@@ -535,6 +535,27 @@ async function customersByIds(ids) {
   return new Map((await repo.findCustomersByIds(ids)).map((c) => [c.id, customerDto(c)]));
 }
 
+// BRN-01/02: which branches' bookings, payments and refunds a staff member sees, as one value every module's
+// repository turns into its own where-clause:
+//   undefined          every branch (a super admin without a filter)
+//   a number           that branch plus online bookings (branch staff; their request can't widen it)
+//   { only: id|null }  exactly one branch, or only online bookings (a super admin's filter: an id or 'online')
+function branchFilter(user, requested) {
+  const scope = branchScope(user);
+  if (scope !== null) return scope;
+  if (requested === 'online') return { only: null };
+  return requested ? { only: Number(requested) } : undefined;
+}
+
+// The branch a new booking or expense belongs to: always the actor's own branch; head office (no branch) must
+// name an open one. message: what to say when head office didn't choose.
+async function branchFor(actor, requestedBranchId, message) {
+  const scope = branchScope(actor);
+  if (scope !== null) return scope;
+  if (!requestedBranchId) throw fieldError('branchId', message);
+  return (await getOpenBranch(requestedBranchId)).id;
+}
+
 // BRN-01: the branch a super admin books for must exist and be open.
 async function getOpenBranch(id) {
   const branch = await repo.findBranch(id);
@@ -549,6 +570,8 @@ async function accountName(kind, id) {
 }
 
 module.exports = {
+  branchFilter,
+  branchFor,
   getOpenBranch,
   accountName,
   createCustomerByStaff,

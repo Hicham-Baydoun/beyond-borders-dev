@@ -42,13 +42,15 @@ const listConfirmedDepartingOn = (date) =>
   prisma.booking.findMany({ where: { status: 'CONFIRMED', departure: { departureDate: new Date(`${date}T00:00:00Z`) } }, select: { id: true, reference: true } });
 
 // Locks one booking for a status change made together with another write (M5 payment, a cancellation).
+// The branch comes along so the branch rule (BRN-01) can be checked on the locked row itself.
+const lockInclude = { travelers: { orderBy: { id: 'asc' } }, branch: { select: { id: true, name: true } } };
 async function lockByReference(tx, reference) {
   const [row] = await tx.$queryRaw`SELECT id FROM booking WHERE reference = ${reference} FOR UPDATE`;
-  return row ? tx.booking.findUnique({ where: { id: row.id }, include: { travelers: { orderBy: { id: 'asc' } } } }) : null;
+  return row ? tx.booking.findUnique({ where: { id: row.id }, include: lockInclude }) : null;
 }
 async function lockById(tx, id) {
   const [row] = await tx.$queryRaw`SELECT id FROM booking WHERE id = ${id} FOR UPDATE`;
-  return row ? tx.booking.findUnique({ where: { id }, include: { travelers: { orderBy: { id: 'asc' } } } }) : null;
+  return row ? tx.booking.findUnique({ where: { id }, include: lockInclude }) : null;
 }
 
 // ---------- Lists ----------

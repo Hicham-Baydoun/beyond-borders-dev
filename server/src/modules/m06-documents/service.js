@@ -166,7 +166,7 @@ async function attach(staff, { reference, docType }, file) {
   const kind = fileKind(file.buffer);
   if (!kind) throw badRequest(MSG.fileType, { file: [MSG.fileType] });
   const b = await bookings.findForDocuments(reference, staff);
-  await bookings.assertStaffMayChange(reference, staff); // BRN-01
+  bookings.assertMayChange(b, staff); // BRN-01
   if (!['PENDING', 'CONFIRMED', 'COMPLETED'].includes(b.status)) throw conflict(MSG.closed);
   const filePath = await storage.save(`documents/${b.reference}`, file.buffer, kind.ext); // random file name
   const originalName = String(file.originalname ?? `document${kind.ext}`).replace(/[\\/\r\n"]/g, '_').slice(0, 200);
