@@ -1,5 +1,7 @@
+// KAN-122: two-step sign-in for staff (TOTP, RFC 6238) with an authenticator app and one-time recovery codes.
 const crypto = require('node:crypto');
 const qr = require('qrcode-generator');
+const env = require('../../config/env');
 const prisma = require('../../lib/prisma');
 const clock = require('../../lib/clock');
 const { encrypt, decrypt, hashToken } = require('../../lib/crypto');
@@ -7,7 +9,14 @@ const { Events, emit } = require('../../lib/eventBus');
 const { unauthorized, locked, conflict } = require('../../lib/errors');
 const { base32, matchStep } = require('./totp');
 
-const required = staff => staff && (staff.role === 'SUPER_ADMIN' || staff.role === 'ADMINISTRATOR' || staff.mfaRequired || Boolean(staff.mfaSecret));
+// Who must give a code after the password:
+// - super admins and administrators, once REQUIRE_TWO_STEP_FOR_ADMINS=true (switched on when every administrator can
+//   enrol a phone; until then they sign in as before, so shared test accounts keep working);
+// - any staff member an administrator required it for (mfaRequired);
+// - anyone already enrolled (mfaSecret), whatever the setting.
+const adminRole = (role) => role === 'SUPER_ADMIN' || role === 'ADMINISTRATOR';
+const required = (staff) =>
+  Boolean(staff) && ((env.REQUIRE_TWO_STEP_FOR_ADMINS && adminRole(staff.role)) || staff.mfaRequired || Boolean(staff.mfaSecret));
 const expired = () => unauthorized('This sign-in expired. Enter your password again.');
 
 async function begin(id) {
@@ -65,7 +74,8 @@ async function verify(pending, input) {
 async function change(id, actor, reset, enabled) {
   const accounts = require('./service');
   const staff = await accounts.findManageableStaff(id, actor);
-  if (!reset && staff.role !== 'AGENT') throw conflict('Administrators always require two-step sign-in.');
+  // With REQUIRE_TWO_STEP_FOR_ADMINS on, administrators always need it; until then it can be required one by one.
+  if (!reset && adminRole(staff.role) && env.REQUIRE_TWO_STEP_FOR_ADMINS) throw conflict('Administrators always require two-step sign-in.');
   await prisma.staffUser.update({ where: { id }, data: { sessionsRevokedAt: clock.now(), mfaVersion: { increment: 1 },
     ...(reset ? { mfaSecret: null, mfaRecovery: [], mfaFailures: 0, mfaLastStep: null, lockedUntil: null, mfaRequired: true } : { mfaRequired: enabled }) } });
   emit(Events.STAFF_UPDATED, { actor, staffId: id, action: reset ? 'two_step_reset' : 'two_step_policy_changed' });

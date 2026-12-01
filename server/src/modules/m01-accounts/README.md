@@ -34,3 +34,20 @@ After deploy, the project owner runs `npm run make-super-admin -w server -- <ema
 (it creates the account if needed; set the password with "Forgot password?").
 
 See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
+
+## Two-step sign-in for staff (KAN-122)
+
+After the password, staff may have to give a 6-digit code from an authenticator app (TOTP, RFC 6238). The first
+time, the login page shows a QR code and then 10 one-time recovery codes; the secret is stored encrypted
+(`lib/crypto.js`), the recovery codes hashed. 5 wrong codes lock the account for 15 minutes, like passwords.
+
+Who is asked for a code:
+
+- super admins and administrators, once `REQUIRE_TWO_STEP_FOR_ADMINS=true`. Leave it `false` while administrators
+  cannot all enrol a phone (shared test accounts); turning it on ends their sessions, and each one sets up the
+  authenticator at the next sign-in;
+- an agent an administrator required it for ("Require two-step" on the Staff page);
+- anyone already enrolled, whatever the setting.
+
+A super admin can reset a lost authenticator ("Reset two-step"): the person sets it up again at the next sign-in.
+Customers are never asked.
