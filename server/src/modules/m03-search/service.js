@@ -7,6 +7,8 @@ const catalog = require('../m02-catalog/service');
 const bookings = require('../m04-booking/service');
 const { day } = require('../m02-catalog/pricing');
 const repo = require('./repository');
+// M9 loads M4, which loads this module's neighbours; loaded on first use.
+const reviews = () => require('../m09-reviews/service');
 
 const photoUrl = (id) => (id ? `/api/v1/photos/${id}` : null);
 const priceView = (p) => ({
@@ -69,7 +71,7 @@ async function packageDetails(id, { seeStaffView = false } = {}) {
   const today = agencyToday();
   const upcoming = pkg.departures.filter((d) => d.status === 'OPEN' && d.departureDate > today);
   const ids = upcoming.map((d) => d.id);
-  const [left, prices] = await Promise.all([bookings.placesLeft(ids), catalog.pricesFor(ids, today)]);
+  const [left, prices, reviewSummary] = await Promise.all([bookings.placesLeft(ids), catalog.pricesFor(ids, today), reviews().summaryFor(pkg.id)]);
   const departures = upcoming.map((d) => ({ ...d, placesLeft: left.get(d.id) ?? 0, ...priceView(prices.get(d.id)) }));
   const cheapest = departures.reduce((min, d) => (!min || Number(d.pricePerPerson) < Number(min.pricePerPerson) ? d : min), null);
 
@@ -78,9 +80,8 @@ async function packageDetails(id, { seeStaffView = false } = {}) {
     departures,
     // "From $X": the lowest price among the upcoming departures, or the package price when there are none.
     fromPrice: cheapest ? priceView(cheapest) : { pricePerPerson: pkg.pricePerPerson, oldPrice: null, discountPercent: 0 },
-    // Ratings arrive with M9 (FR-REV-01/02, KAN-60/61): only visible reviews will count.
-    averageRating: null,
-    reviewCount: 0,
+    // FR-SRC-03: average and count of visible reviews only (M9).
+    ...reviewSummary,
   };
 }
 

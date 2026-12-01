@@ -7,6 +7,7 @@ import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { Alert, BookingStatusBadge, Button, Spinner, Table, formatPrice, useToast } from '../../components/ui';
 import { CancelBookingDialog, DocumentsSection, EditTravelersDialog, PaymentsTable } from './BookingActions.jsx';
+import { ReviewSection } from './Review.jsx';
 import { PayButton, mmss, useCountdown } from './payment.jsx';
 
 export function useBooking(reference) {
@@ -123,6 +124,8 @@ export default function BookingSummary() {
       <Table columns={travelerColumns} rows={booking.travelers} caption="Travelers" />
 
       {['CONFIRMED', 'COMPLETED', 'CANCELLED', 'REFUNDED'].includes(booking.status) && <DocumentsSection booking={booking} />}
+
+      {booking.status === 'COMPLETED' && <ReviewSection reference={booking.reference} />}
 
       {booking.payments.length > 0 && (
         <section className="space-y-3" aria-labelledby="payments-title">

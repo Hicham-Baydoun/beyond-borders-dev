@@ -102,6 +102,7 @@ function fixtures(tag) {
     await prisma.travelDocument.deleteMany({
       where: { OR: [{ booking: where }, { uploadedBy: { email: { endsWith: domain } } }, { booking: { departure: { package: { title: { endsWith: label } } } } }] },
     });
+    await prisma.review.deleteMany({ where: { OR: [{ booking: where }, { booking: { departure: { package: { title: { endsWith: label } } } } }] } });
     await prisma.payment.deleteMany({ where: { booking: where } });
     await prisma.booking.deleteMany({ where });
     const pkgs = { package: { title: { endsWith: label } } };

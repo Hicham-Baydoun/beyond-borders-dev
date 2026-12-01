@@ -10,4 +10,5 @@ module.exports = {
   ...require('./schemas/document'),
   ...require('./schemas/policy'),
   ...require('./schemas/expense'),
+  ...require('./schemas/review'),
 };
