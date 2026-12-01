@@ -5,13 +5,16 @@ const clock = require('../../lib/clock');
 const { agencyToday } = require('../../lib/agencyTime');
 const { toTravelerDto } = require('../../lib/passport');
 const { createPdf } = require('../../adapters/pdf');
-const { unauthorized, conflict, notFound } = require('../../lib/errors');
+const { badRequest, unauthorized, conflict, notFound } = require('../../lib/errors');
 const { Events, emit } = require('../../lib/eventBus');
 
 // This address is an internal tombstone; it never receives mail or represents the former address.
 async function remove(id, password) {
   const customer = await prisma.customer.findUnique({ where: { id }, select: { passwordHash: true } });
-  if (!customer?.passwordHash || !await bcrypt.compare(password, customer.passwordHash)) throw unauthorized('Enter your current password and try again.');
+  if (!customer?.passwordHash || !await bcrypt.compare(password, customer.passwordHash)) {
+    // 400, not 401: the site treats a 401 as an ended session and would log the customer out over a typo.
+    throw badRequest('This password is not right. Enter your current password and try again.', { password: ['This password is not right.'] });
+  }
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM customer WHERE id = ${id} FOR UPDATE`;
     const active = await tx.booking.findFirst({ where: { customerId: id, status: { in: ['PENDING', 'CONFIRMED'] },
