@@ -21,20 +21,26 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 - `GET /documents/:id/download`: the booking's customer (after payment) or staff; others 404, no session 401.
 - Agency details on documents: `src/config/agency.js` (AGENCY_NAME, AGENCY_ADDRESS, AGENCY_PHONE, AGENCY_EMAIL).
 
-## Invoice layout (head office designs the invoice)
+## Invoice forms (head office designs them and assigns one to each branch)
 
-- Page `/admin/invoice-layout` (super admins; the invoice is the same for every branch). Fields are listed by entity,
-  each entity with its fields under it: Booking, Customer, Branch, Agent who booked, Trip, Destination, Departure,
-  Promo code, and lists printed as tables (Travelers, Extras, Payments, Price lines), plus Agency (src/config/agency.js)
-  and Invoice (computed: number, date, total paid, balance...).
+- Pages (super admins only): `/admin/invoice-forms` lists the forms, the default form and the form of each branch;
+  `/admin/invoice-forms/:id` (or `new`) is the designer. Branch staff never see them: their invoices simply print
+  with their branch's form.
+- Which form prints a booking's invoice (`invoiceForms.invoiceWithForm`): the form of the booking's branch; for an
+  online booking, of the customer's branch; otherwise the default form; with no default form, the built-in invoice.
+  No form at all: every invoice prints exactly as before.
+- Fields are listed by entity, each entity with its fields under it: Booking, Customer, Branch, Agent who booked, Trip,
+  Destination, Departure, Promo code, and lists printed as tables (Travelers, Extras, Payments, Price lines), plus Agency
+  (src/config/agency.js) and Invoice (computed: number, date, total paid, balance...).
 - Database entities list their columns from the database schema (Prisma's model), so a new column appears by itself.
   Private and internal columns never do: ids, passwords, passports, sessions, two-step secrets, gateway ids and the
   agency's costs (`HIDDEN` and each entity's `hide` in `invoiceFields.js`). The invoice query selects only the listed
   columns (`invoiceSelect()`, run by `bookings.invoiceRecord()`).
-- The layout (`shared/invoiceLayout.js`): field, text, line and table elements placed in PDF points on an A4 page.
-  Text wraps inside its width; a table has as many rows as the booking; what is below moves down, and long content
-  continues on a new page (tables repeat their header). A field with no value prints nothing, not even its label.
-- Table `invoice_layout`: every save is a new version, the newest prints (`layout` null: the built-in invoice).
-  `GET/PUT /admin/invoice-layout`; `POST` then `GET /admin/invoice-layout/preview` prints the layout being designed
-  with a sample booking or a real one. Saving emits `invoice_layout.changed` for the audit log.
-- Customers' invoices and the confirmation email's attachment use the saved layout at once; the itinerary is unchanged.
+- A layout (`shared/invoiceLayout.js`): field, text, line and table elements placed in PDF points on an A4 page. Text
+  wraps inside its width; a table has as many rows as the booking; what is below moves down, and long content continues
+  on a new page (tables repeat their header). A field with no value prints nothing, not even its label.
+- Tables `invoice_form` (name, layout, `isDefault`: one at most) and `branch_invoice_form` (branch to form; no row: the
+  default). API under `/admin/invoice-forms`: list, `fields`, create, open, change, delete, `PUT default`,
+  `PUT branches/:branchId`, and `POST` then `GET preview` (a sample or a real booking). Every change emits
+  `invoice_form.changed` for the audit log.
+- The confirmation email's invoice uses the form too; the itinerary is unchanged.

@@ -112,8 +112,10 @@ function invoiceSelect() {
     for (const f of BY_KEY.get(e.key).fields) node[f.key] = true;
     if (e.path.length && e.many) Object.assign(getNode(select, e.path), { orderBy: e.orderBy, ...(e.where && { where: e.where }) });
   }
-  // Totals need these whatever the layout shows.
+  // Totals need these whatever the layout shows; the branches choose the form (invoiceForms.js).
   Object.assign(select.payments.select, { type: true, amount: true, refundStatus: true });
+  select.branchId = true;
+  select.customer.select.branchId = true;
   return select;
 }
 function getNode(select, path) {

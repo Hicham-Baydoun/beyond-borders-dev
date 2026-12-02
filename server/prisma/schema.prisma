@@ -226,6 +226,7 @@ model Branch {
 
   staff        StaffUser[]
   customers    Customer[]
+  invoiceForm  BranchInvoiceForm? // M6: the invoice form this branch prints with
   bookings     Booking[]
   expenses     BranchExpense[]
   cashRequests CashRequest[]
@@ -554,17 +555,33 @@ model CashRequest {
 
 // ---------- Documents (M6) ----------
 
-// The invoice layout head office designs. Every save is a new row; the newest one prints. layout null: the
-// built-in invoice. layout: { elements: [...] } (shared/invoiceLayout.js).
-model InvoiceLayout {
+// Invoice forms head office designs. layout: { elements: [...] } (shared/invoiceLayout.js). A branch prints with the
+// form assigned to it (BranchInvoiceForm); everything else with the default form (at most one, partial unique index
+// in the migration), or the built-in invoice when there is none.
+model InvoiceForm {
   id            Int      @id @default(autoincrement())
-  layout        Json?
-  createdById   Int?
-  createdByName String
+  name          String   @unique @db.VarChar(80)
+  layout        Json
+  isDefault     Boolean  @default(false)
   createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  updatedById   Int?
+  updatedByName String
 
-  @@index([createdAt])
-  @@map("invoice_layout")
+  branches BranchInvoiceForm[]
+
+  @@map("invoice_form")
+}
+
+// Which form a branch's invoices print with (no row: the default form). Owned by M6.
+model BranchInvoiceForm {
+  branchId Int         @id
+  branch   Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  formId   Int
+  form     InvoiceForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+  @@map("branch_invoice_form")
 }
 
 model TravelDocument {

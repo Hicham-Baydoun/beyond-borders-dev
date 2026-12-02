@@ -133,14 +133,13 @@ function build(kind, data) {
   }
 }
 
-// The invoice prints with the layout head office saved (/admin/invoice-layout), if any; otherwise the built-in one.
-// data: bookings.documentData(), when the caller already has it.
+// The invoice prints with the form head office gave the booking's branch (/admin/invoice-forms), or the default form;
+// otherwise the built-in invoice. data: bookings.documentData(), when the caller already has it.
 async function make(kind, bookingId, data = null) {
-  const layout = kind === 'invoice' ? await invoiceLayout().current() : null;
-  if (layout) return invoiceLayout().invoiceWithLayout(layout, bookingId);
-  return build(kind, data ?? (await bookings.documentData(bookingId)));
+  const withForm = kind === 'invoice' ? await invoiceForms().invoiceWithForm(bookingId) : null;
+  return withForm ?? build(kind, data ?? (await bookings.documentData(bookingId)));
 }
-const invoiceLayout = () => require('./invoiceLayout');
+const invoiceForms = () => require('./invoiceForms');
 
 // GET /documents/invoice/:ref and /documents/itinerary/:ref: the owner or staff, confirmed bookings only.
 async function generated(kind, reference, user) {

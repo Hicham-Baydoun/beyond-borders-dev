@@ -1,4 +1,4 @@
-// The invoice layout that head office designs (M6, /admin/invoice-layout): elements placed on an A4 page.
+// The layout of an invoice form that head office designs (M6, /admin/invoice-forms): elements placed on an A4 page.
 // One file for the server (validation, the PDF) and the designer page (the same geometry on screen).
 //
 // Positions and sizes are PDF points (1/72 inch) from the top-left corner of the page.

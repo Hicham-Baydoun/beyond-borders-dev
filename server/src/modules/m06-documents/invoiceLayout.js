@@ -1,4 +1,4 @@
-// The invoice layout head office designs (/admin/invoice-layout): saving versions, and printing a booking with it.
+// Printing an invoice with a form head office designed (invoiceForms.js), and the designer's preview.
 //
 // Printing: elements are drawn top to bottom at their positions. Text and fields wrap inside their width, and a
 // table has as many rows as the booking (travelers, payments...). When an element ends lower than the designer
@@ -7,11 +7,9 @@
 // next page holds the following stretch between the top and bottom margins.
 const { INVOICE_PAGE: PAGE, INVOICE_LINE_HEIGHT, INVOICE_ROW_HEIGHT, designedHeight } = require('@bb/shared');
 const { createPdf } = require('../../adapters/pdf');
-const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, conflict } = require('../../lib/errors');
 const bookings = require('../m04-booking/service');
 const fields = require('./invoiceFields');
-const repo = require('./repository');
 
 const BOTTOM = PAGE.height - PAGE.margin;
 const CONTENT = BOTTOM - PAGE.margin;
@@ -105,50 +103,24 @@ function renderLayout(layout, values, { title = 'Invoice' } = {}) {
   return pdf.toBuffer();
 }
 
-// ---------- Versions ----------
-// Every save is a new version; the newest one prints. A version without a layout means the built-in invoice.
+// ---------- Printing a booking, and the designer's preview ----------
 
-const MSG = { generation: 'Could not create the invoice with this layout. Check the layout, or switch back to the standard invoice.' };
+const MSG = { generation: 'Could not create the invoice with its form. Check the form, or set this branch to the standard invoice.' };
 
-const versionDto = (v) => ({ id: v.id, builtIn: v.layout === null, createdAt: v.createdAt, createdBy: v.createdByName });
-
-// The layout in use, or null for the built-in invoice.
-async function current() {
-  return (await repo.latestInvoiceLayout())?.layout ?? null;
-}
-
+// The layout's fields, columns and lists must exist (they come from the database schema, which can change).
 function assertKnownFields(layout) {
   const problem = fields.checkLayout(layout);
   if (problem) throw badRequest(problem, { layout: [problem] });
 }
 
-// layout: the one in use (null: the built-in invoice); lastDesigned: the newest designed one, to go on editing it after
-// going back to the built-in invoice.
-async function designerData() {
-  const [latest, designed, history] = await Promise.all([repo.latestInvoiceLayout(), repo.latestDesignedInvoiceLayout(), repo.invoiceLayoutHistory(20)]);
-  return { layout: latest?.layout ?? null, lastDesigned: designed?.layout ?? null, history: history.map(versionDto), entities: fields.fieldCatalog() };
-}
-
-// layout: a valid layout, or null to go back to the built-in invoice. actor: the super admin.
-async function save(layout, actor) {
-  if (layout) assertKnownFields(layout);
-  const v = await repo.createInvoiceLayout({ layout, createdById: actor.id, createdByName: actor.name });
-  emit(Events.INVOICE_LAYOUT_CHANGED, { actor, entity: 'invoice_layout', entityId: v.id, builtIn: layout === null, elements: layout?.elements.length ?? 0 });
-  return versionDto(v);
-}
-
+// record: bookings.invoiceRecord(id, fields.invoiceSelect()), or fields.SAMPLE_RECORD.
 function print(layout, record) {
   try {
     return renderLayout(layout, fields.invoiceValues(record), { title: `Invoice ${record.reference}` });
   } catch (err) {
-    console.error(`Could not print invoice ${record.reference} with the saved layout:`, err.message); // Table 27
+    console.error(`Could not print invoice ${record.reference} with its form:`, err.message); // Table 27
     throw conflict(MSG.generation);
   }
-}
-
-// The invoice of a booking with this layout.
-async function invoiceWithLayout(layout, bookingId) {
-  return print(layout, await bookings.invoiceRecord(bookingId, fields.invoiceSelect()));
 }
 
 // The designer's preview: a real booking (any status; head office sees every booking) or the sample booking.
@@ -156,7 +128,7 @@ async function preview(layout, reference, user) {
   assertKnownFields(layout);
   if (!reference) return print(layout, fields.SAMPLE_RECORD);
   const b = await bookings.findForDocuments(reference, user);
-  return invoiceWithLayout(layout, b.id);
+  return print(layout, await bookings.invoiceRecord(b.id, fields.invoiceSelect()));
 }
 
-module.exports = { renderLayout, current, designerData, save, invoiceWithLayout, preview, MSG };
+module.exports = { renderLayout, assertKnownFields, print, preview, MSG };

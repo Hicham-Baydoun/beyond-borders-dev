@@ -1,4 +1,4 @@
-// Helpers for the invoice layout designer (/admin/invoice-layout). Positions are PDF points, as in
+// Helpers for the invoice form designer (/admin/invoice-forms/:id). Positions are PDF points, as in
 // shared/invoiceLayout.js; the page is drawn SCALE screen pixels per point.
 import { INVOICE_PAGE, designedHeight } from '@bb/shared';
 

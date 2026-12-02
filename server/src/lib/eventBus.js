@@ -27,7 +27,7 @@ const Events = Object.freeze({
   BRANCH_REACTIVATED: 'branch.reactivated',
   MAINTENANCE_SCHEDULED: 'maintenance.scheduled',
   POLICY_CHANGED: 'policy.changed',
-  INVOICE_LAYOUT_CHANGED: 'invoice_layout.changed',
+  INVOICE_FORM_CHANGED: 'invoice_form.changed',
   EXPENSE_ADDED: 'expense.added',
   EXPENSE_CHANGED: 'expense.changed',
   EXPENSE_DELETED: 'expense.deleted',
