@@ -86,6 +86,26 @@ describe('staff Payments page', () => {
     expect(jouniehRefs).not.toContain(card.reference);
   });
 
+  test('the count and total cover every matching payment, a page at a time', async () => {
+    const first = (await asJounieh.get('/api/v1/payments').expect(200)).body;
+    expect(first).toMatchObject({ count: 2, total: '1000.00', page: 1, pageSize: 50 });
+    expect((await asJounieh.get('/api/v1/payments?method=CASH').expect(200)).body).toMatchObject({ count: 1, total: '500.00' });
+
+    // 55 more on a Jounieh booking: two pages, no payment on both, same count and total on each.
+    await prisma.payment.createMany({
+      data: Array.from({ length: 55 }, (_, i) => ({ bookingId: office.id, type: 'PAYMENT', method: 'BANK_TRANSFER', amount: 10, receiptNo: `PAGE-${i}`, paidOn: new Date(Date.now() - (i + 1) * 60_000) })),
+    });
+    const page1 = (await asJounieh.get('/api/v1/payments').expect(200)).body;
+    const page2 = (await asJounieh.get('/api/v1/payments?page=2').expect(200)).body;
+    expect(page1).toMatchObject({ count: 57, total: '1550.00' });
+    expect(page2).toMatchObject({ count: 57, total: '1550.00', page: 2 });
+    expect(page1.payments).toHaveLength(50);
+    expect(page2.payments).toHaveLength(7);
+    const ids = [...page1.payments, ...page2.payments].map((p) => p.id);
+    expect(new Set(ids).size).toBe(57);
+    await asJounieh.get('/api/v1/payments?page=0').expect(400);
+  });
+
   test('a super admin can pick a branch; customers get 403', async () => {
     const onlyHamra = refs(await list(asSuper, `?branchId=${hamra.id}`));
     expect(onlyHamra).toEqual(expect.arrayContaining([cash.reference]));

@@ -28,10 +28,12 @@ router.post('/payments/cash/confirm', customer, validate({ body: cashConfirmSche
 // The branch's administrators see a waiting customer as a "Cash to collect" alert (M11) and get the code from it.
 router.post('/payments/cash-requests/:id/code', staff, validate.id, controller.issueCashCode);
 
-// The staff Payments page: money received, filtered by card, cash or bank transfer (and branch, for super admins).
+// The staff Payments page: money received, filtered by card, cash or bank transfer (and branch, for super admins),
+// a page at a time.
 const paymentsQuery = z.object({
   method: z.enum(['CARD', 'CASH', 'BANK_TRANSFER']).optional(),
   branchId: z.union([z.literal('online'), z.coerce.number().int().positive()]).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).optional(),
 });
 router.get('/payments', staff, validate({ query: paymentsQuery }), controller.listPayments);
 

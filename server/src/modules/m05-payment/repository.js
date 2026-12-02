@@ -69,13 +69,22 @@ function receivedWhere(branch) {
   return branch.only === null ? branchWhere(branch) : { OR: [branchWhere(branch), counter(branch.only)] };
 }
 
-const listPayments = ({ method, branch }) =>
-  prisma.payment.findMany({
-    where: { type: 'PAYMENT', ...(method && { method }), ...receivedWhere(branch) },
-    include: { ...withStaff, cashRequest: { select: { branch: { select: { name: true } } } } },
-    orderBy: [{ paidOn: 'desc' }, { id: 'desc' }],
-    take: 300,
-  });
+// One page of the matching payments (newest first; id breaks ties so pages never overlap), plus the count and the
+// amount of ALL the matching payments, from the same filter.
+async function listPayments({ method, branch, page, pageSize }) {
+  const where = { type: 'PAYMENT', ...(method && { method }), ...receivedWhere(branch) };
+  const [rows, all] = await Promise.all([
+    prisma.payment.findMany({
+      where,
+      include: { ...withStaff, cashRequest: { select: { branchId: true } } },
+      orderBy: [{ paidOn: 'desc' }, { id: 'desc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.payment.aggregate({ where, _count: { _all: true }, _sum: { amount: true } }),
+  ]);
+  return { rows, count: all._count._all, total: all._sum.amount ?? 0 };
+}
 
 // KAN-101: one retry at a time. A failed card refund has no gateway id; the retry marks it before calling the
 // gateway, so two administrators clicking at once never send two refunds.

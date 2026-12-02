@@ -91,7 +91,8 @@ For a customer who wants to pay cash. Staff recording cash themselves still use 
 
 ## Payments page (`/agent/payments/received`)
 
-`GET /payments?method=CARD|CASH|BANK_TRANSFER&branchId=` (staff): money received, newest first, with the booking,
+`GET /payments?method=CARD|CASH|BANK_TRANSFER&branchId=&page=` (staff): money received, newest first, 50 a page,
+with the count and total of every matching payment (not just the page), each with the booking,
 customer, branch ("Online" for online bookings) and who recorded it. Branch staff see the payments of the bookings
 they can see (as for refunds) plus the cash taken at their counter; a super admin sees all and can pick a branch.
 The page filters All / Card / Cash and shows the total; cards show only "Visa •••• 4242".

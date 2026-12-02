@@ -415,16 +415,24 @@ async function listRefunds(user, { status, branchId } = {}) {
 // The staff Payments page: money received (card, cash, bank transfer), newest first, with the booking it paid.
 // method: 'CARD' | 'CASH' | 'BANK_TRANSFER' or undefined for all. BRN-02: branch staff see the payments of the
 // bookings they can see (as for refunds) plus the cash taken at their counter; a super admin sees all and may
-// pick a branch.
-async function listPayments(user, { method, branchId } = {}) {
-  const rows = await repo.listPayments({ method, branch: accounts.branchFilter(user, branchId) });
-  const summaries = await bookings.summariesByIds([...new Set(rows.map((r) => r.bookingId))]);
-  return rows.map((r) => ({
-    ...paymentDto(r),
-    booking: summaries.get(r.bookingId) ?? null,
-    // Where the money came in: the counter that took the cash, else the booking's branch (null: online).
-    branchName: r.cashRequest?.branch.name ?? summaries.get(r.bookingId)?.branchName ?? null,
-  }));
+// pick a branch. Pages of PAYMENTS_PAGE_SIZE; count and total cover every matching payment, not just this page.
+const PAYMENTS_PAGE_SIZE = 50;
+async function listPayments(user, { method, branchId, page = 1 } = {}) {
+  const { rows, count, total } = await repo.listPayments({ method, branch: accounts.branchFilter(user, branchId), page, pageSize: PAYMENTS_PAGE_SIZE });
+  const counterIds = [...new Set(rows.map((r) => r.cashRequest?.branchId).filter(Boolean))];
+  const [summaries, counters] = await Promise.all([bookings.summariesByIds([...new Set(rows.map((r) => r.bookingId))]), accounts.branchNamesByIds(counterIds)]);
+  return {
+    payments: rows.map((r) => ({
+      ...paymentDto(r),
+      booking: summaries.get(r.bookingId) ?? null,
+      // Where the money came in: the counter that took the cash, else the booking's branch (null: online).
+      branchName: counters.get(r.cashRequest?.branchId) ?? summaries.get(r.bookingId)?.branchName ?? null,
+    })),
+    count,
+    total: new D(total).toFixed(2),
+    page,
+    pageSize: PAYMENTS_PAGE_SIZE,
+  };
 }
 
 module.exports = {
