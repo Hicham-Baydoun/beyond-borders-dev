@@ -181,22 +181,30 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
   });
 
   test('the total never shows a price for older choices while a new one is on its way (UI-06)', async ({ page }) => {
-    // The price API is answered here: the quote for the first date of birth comes late, the next one at once.
-    let slowAsked;
-    const slowSent = new Promise((resolve) => {
-      slowAsked = resolve;
-    });
+    // The price API is answered here. The quote for the first date of birth is held back until the test lets it go,
+    // after the quote for the second date is already on screen; the second one is answered at once.
+    const gate = () => {
+      let open;
+      const shut = new Promise((resolve) => {
+        open = resolve;
+      });
+      return { shut, open };
+    };
+    const slowAsked = gate();
+    const slowRelease = gate();
+    const slowAnswered = gate();
     await page.route('**/api/v1/bookings/quote', async (route) => {
       const slow = route.request().postDataJSON().travelers[0].dateOfBirth === '1990-05-01';
       const total = slow ? '400.00' : '350.00';
       if (slow) {
-        slowAsked();
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+        slowAsked.open();
+        await slowRelease.shut;
       }
       const line = { category: 'ADULT', label: 'Adult', unitPrice: total, count: 1, amount: total };
       await route.fulfill({
         json: { quote: { priceLines: [line], totalPrice: total, promo: { code: 'SMOKE', discount: '80.00' }, promoNotice: null } },
       });
+      if (slow) slowAnswered.open();
     });
 
     await logIn(page, E2E_CUSTOMER);
@@ -208,15 +216,19 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
     await page.getByLabel('Date of birth').fill('1990-05-01');
     await summary.getByLabel('Have a code?').fill('smoke');
     await summary.getByRole('button', { name: 'Apply' }).click();
-    await slowSent;
+    await slowAsked.shut;
 
     // The date of birth changes while the first quote is still on its way.
     await page.getByLabel('Date of birth').fill('1991-05-01');
     await expect(summary.getByText('Updating the price…')).toBeVisible();
     await expect(summary.getByRole('button', { name: 'Continue to payment' })).toBeDisabled();
     await expect(summary.getByText('$350').first()).toBeVisible();
-    // The late answer for the old date arrives now and must not replace the newer total.
-    await page.waitForTimeout(1600);
+    // Only now does the late answer for the old date arrive; it must not replace the newer total.
+    const lateRead = page.waitForEvent('requestfinished', (r) => r.url().includes('/bookings/quote') && r.postDataJSON().travelers[0].dateOfBirth === '1990-05-01');
+    slowRelease.open();
+    await slowAnswered.shut;
+    await lateRead;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))); // let React render
     await expect(summary.getByText('$350').first()).toBeVisible();
     await expect(summary.getByText('$400')).toHaveCount(0);
     await expectNoSidewaysScroll(page);

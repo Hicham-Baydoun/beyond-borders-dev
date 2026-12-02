@@ -107,7 +107,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
 
       <aside className="space-y-4 border border-primary-900/10 bg-surface p-6 lg:sticky lg:top-6" aria-label="Price summary">
         <h2 className="text-2xl">Summary</h2>
-        <dl className="space-y-2 text-sm" aria-busy={updating || undefined}>
+        <dl className="space-y-2 text-sm">
           <div className="flex justify-between gap-4">
             <dt className="text-primary-600">Price per person</dt>
             <dd className="tabular-nums">
@@ -185,8 +185,9 @@ function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId
   return { quote: current ? state.quote : null, error: current ? state.error : null, busy: Boolean(code) && (state.busy || !current) };
 }
 
-// "Have a code?": typed here, applied with the button (or Enter), removed with "Remove". Typing another code over an
-// applied one brings "Apply" back; the message under the field is about the applied code only (UI-06).
+// "Have a code?": typed here (at most 30 characters, like the schema), applied with the button (or Enter), removed with
+// "Remove". Typing another code over an applied one brings "Apply" back; the message under the field is about the
+// applied code only (UI-06).
 function PromoCodeField({ form, quote }) {
   const applied = form.watch('promoCode') ?? '';
   const [text, setText] = useState(applied);
@@ -199,7 +200,7 @@ function PromoCodeField({ form, quote }) {
   const error = quote.error ?? fieldError(form, 'promoCode');
   const used = quote.quote?.promo;
   const help = retyped
-    ? `Press Apply to use ${typed} instead of ${applied}.`
+    ? 'Press Apply to use the new code.'
     : quote.busy
       ? 'Checking the code…'
       : used
@@ -220,6 +221,7 @@ function PromoCodeField({ form, quote }) {
         }}
         autoComplete="off"
         autoCapitalize="characters"
+        maxLength={30}
         error={applied && !retyped ? error : undefined}
         hint={help}
       />
