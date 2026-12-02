@@ -553,9 +553,14 @@ async function getCustomer(id) {
 async function updateCustomer(id, changes, staff) {
   const before = await getCustomer(id);
   if (changes.email && changes.email !== before.email) await assertEmailFree(changes.email, id);
-  const data = { ...changes, ...(changes.phone && { phoneDigits: changes.phone.replace(/\D/g, '') }) };
+  // ENH-12: WhatsApp consent was given for the old number. A new number needs the customer's own new opt-in, so a
+  // mistyped number never gets booking details.
+  const newNumber = changes.phone !== undefined && changes.phone.replace(/\D/g, '') !== before.phone.replace(/\D/g, '');
+  const effective = { ...changes, ...(newNumber && before.whatsappOptIn && { whatsappOptIn: false }) };
+  const data = { ...effective, ...(changes.phone && { phoneDigits: changes.phone.replace(/\D/g, '') }) };
   const updated = await repo.updateCustomer(id, data).catch(onDuplicate(MSG.customerDuplicate));
-  emit(Events.CUSTOMER_CHANGED, { actor: staff, customerId: id, changes: changesFrom(before, changes) });
+  if (effective.whatsappOptIn === false) await notifications().stopWhatsApp(id);
+  emit(Events.CUSTOMER_CHANGED, { actor: staff, customerId: id, changes: changesFrom(before, effective) });
   return customerDto(updated);
 }
 
@@ -619,16 +624,24 @@ async function setWhatsappOptIn(customer, optIn) {
   const before = await repo.findCustomerRecord(customer.id);
   if (!before) throw notFound(MSG.customerNotFound);
   await repo.updateCustomer(customer.id, { whatsappOptIn: optIn });
-  if (!optIn) await notifications().stopWhatsApp(before.phone); // messages still waiting for a retry stop too
+  if (!optIn) await notifications().stopWhatsApp(customer.id); // its messages not sent yet stop too
   if (before.whatsappOptIn !== optIn) {
     emit(Events.CUSTOMER_CHANGED, { actor: { kind: 'CUSTOMER', id: customer.id, name: customer.name }, customerId: customer.id, changes: { whatsappOptIn: { from: before.whatsappOptIn, to: optIn } } });
   }
   return { available: whatsappAvailable(), optIn };
 }
 
+// ENH-12, for M8 just before a WhatsApp message goes out: the customer's consent and phone number as they are now, so
+// an opt-out or a new number counts even for a message queued earlier. A deactivated or deleted account has none.
+async function whatsappContact(customerId) {
+  const c = await repo.findCustomerRecord(customerId);
+  return c ? { optIn: c.status !== 'DEACTIVATED' && c.whatsappOptIn, phone: c.phone } : null;
+}
+
 module.exports = {
   whatsappPreference,
   setWhatsappOptIn,
+  whatsappContact,
   issuePaymentLinkToken,
   findPaymentLinkToken,
   extendPaymentLinkTokens,

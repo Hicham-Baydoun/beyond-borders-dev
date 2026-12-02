@@ -12,13 +12,18 @@ const sent = [];
 const isConfigured = (e = env) => Boolean(e.WHATSAPP_ENABLED && e.WHATSAPP_TOKEN && e.WHATSAPP_PHONE_NUMBER_ID);
 
 // A phone number in international format, digits only, as WhatsApp wants it ("+961 70 123 456" -> "96170123456").
-// "00" in front is the international prefix. A number of 8 digits or fewer (after dropping a leading 0) has no country
-// code: it is taken as Lebanese (961). Returns null when nothing usable is left.
+// Written with "+" or "00" in front, it already has its country code: kept as it is (7 to 15 digits, the E.164 sizes;
+// some countries have short numbers, such as Greenland's +299 55 52 99). Without either, a local number of 8 digits
+// or fewer (after dropping a leading 0) is taken as Lebanese (961). Returns null when nothing usable is left.
 const DEFAULT_COUNTRY_CODE = '961';
 function internationalNumber(phone) {
-  let digits = String(phone ?? '').replace(/\D/g, '');
-  if (digits.startsWith('00')) digits = digits.slice(2);
-  else if (digits.length <= 9 && digits.startsWith('0')) digits = digits.slice(1);
+  const written = String(phone ?? '').trim();
+  let digits = written.replace(/\D/g, '');
+  if (written.startsWith('+') || digits.startsWith('00')) {
+    if (digits.startsWith('00')) digits = digits.slice(2);
+    return digits.length >= 7 && digits.length <= 15 && !digits.startsWith('0') ? digits : null;
+  }
+  if (digits.startsWith('0')) digits = digits.slice(1);
   if (digits.length > 0 && digits.length <= 8) digits = DEFAULT_COUNTRY_CODE + digits;
   return digits.length >= 10 && digits.length <= 15 ? digits : null;
 }

@@ -8,7 +8,13 @@ test('phone numbers become international digits; numbers without a country code 
   expect(internationalNumber('00961 3 123 456')).toBe('9613123456');
   expect(internationalNumber('70 123 456')).toBe('96170123456');
   expect(internationalNumber('03 123 456')).toBe('9613123456');
+  expect(internationalNumber('961 70 123 456')).toBe('96170123456');
   expect(internationalNumber('+44 20 7946 0958')).toBe('442079460958');
+  // With "+" or "00" the country code is there already, even for short numbers (Greenland: 6 digits after 299).
+  expect(internationalNumber('+299 55 52 99')).toBe('299555299');
+  expect(internationalNumber('00299 555299')).toBe('299555299');
+  expect(internationalNumber('+12')).toBeNull();
+  expect(internationalNumber('+0 70 123 456')).toBeNull();
   expect(internationalNumber('12')).toBeNull();
   expect(internationalNumber(null)).toBeNull();
 });

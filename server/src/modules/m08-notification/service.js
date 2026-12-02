@@ -46,7 +46,9 @@ const MSG = {
   whatsapp: 'WhatsApp did not accept the message.',
   whatsappOff: 'Not sent: WhatsApp was switched off on the site.',
   whatsappOptOut: 'Not sent: the customer turned WhatsApp updates off.',
-  optedOut: 'The customer turned WhatsApp updates off, so this message cannot be sent again.',
+  whatsappNumber: 'Not sent: the customer has no phone number WhatsApp can use.',
+  optedOut: 'The customer has WhatsApp updates turned off, so this message cannot be sent again.',
+  whatsappOffResend: 'WhatsApp is switched off on the site. Switch it on before sending this message again.',
 };
 
 const WIPED = '<p>[Removed: this email held a one-time link.]</p>';
@@ -102,12 +104,19 @@ function recordTry(row, now, attempts, ok, failure) {
 }
 
 // ENH-12: a WhatsApp row (template name in subject, parameters in bodyText). Not counted in the email limit.
+// The customer's consent and number are read again here: an opt-out or a new number since queuing counts.
 async function sendWhatsApp(row, now) {
+  const stop = (lastError) => repo.update(row.id, { status: 'FAILED', lastError, ...wipe(row) });
   // Switched off (or its keys removed) while the message waited: nothing more goes to WhatsApp.
-  if (!whatsapp.isConfigured()) return repo.update(row.id, { status: 'FAILED', lastError: MSG.whatsappOff, ...wipe(row) });
+  if (!whatsapp.isConfigured()) return stop(MSG.whatsappOff);
   let ok;
   try {
-    ok = await whatsapp.send({ to: row.recipient, template: row.subject, params: JSON.parse(row.bodyText ?? '[]') });
+    const contact = row.customerId ? await accounts().whatsappContact(row.customerId) : null;
+    if (!contact?.optIn) return stop(MSG.whatsappOptOut);
+    const to = whatsapp.internationalNumber(contact.phone);
+    if (!to) return stop(MSG.whatsappNumber);
+    if (to !== row.recipient) await repo.update(row.id, { recipient: to }); // the number changed after queuing
+    ok = await whatsapp.send({ to, template: row.subject, params: JSON.parse(row.bodyText ?? '[]') });
   } catch (err) {
     console.error(`WhatsApp message ${row.id} could not be prepared:`, err.message);
     ok = false;
@@ -117,11 +126,12 @@ async function sendWhatsApp(row, now) {
 
 // Returns the saved email (with its status after the first try), or null when its dedupe key was already used.
 // linkExpiresAt: for an email holding a one-time link (account emails); never put the token in the dedupe key.
-async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null, linkExpiresAt = null, channel = 'EMAIL' }) {
+async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null, linkExpiresAt = null, channel = 'EMAIL', customerId = null }) {
   const now = clock.now();
   const window = retryWindowEnd(now);
   const row = await repo.create({
     channel,
+    customerId,
     recipient: to,
     subject,
     bodyHtml: html,
@@ -159,6 +169,7 @@ async function whatsappToCustomer(customer, dedupeKey, message, linkExpiresAt = 
   // customer's departure reminder).
   return queue({
     channel: 'WHATSAPP',
+    customerId: customer.id,
     to,
     subject: message.template,
     text: JSON.stringify(message.params),
@@ -175,11 +186,10 @@ async function whatsappToCustomer(customer, dedupeKey, message, linkExpiresAt = 
 const whatsappPaymentLink = ({ customer, reference, amount, until, link, expiresAt }) =>
   whatsappToCustomer(customer, null, templates.whatsapp.paymentLink({ customer, reference, amount, until, link }), expiresAt);
 
-// ENH-12: a customer who turns WhatsApp updates off gets nothing more there, not even a message waiting for a retry.
-async function stopWhatsApp(phone) {
-  const to = whatsapp.internationalNumber(phone);
-  if (!to) return 0;
-  const rows = await repo.waitingWhatsApp(to);
+// ENH-12: a customer who turns WhatsApp updates off (or whose number changes) gets nothing more there. Their messages
+// not sent yet, waiting or failed, show why at once; sending and Resend check the consent again anyway.
+async function stopWhatsApp(customerId) {
+  const rows = await repo.unsentWhatsApp(customerId);
   for (const row of rows) await repo.update(row.id, { status: 'FAILED', lastError: MSG.whatsappOptOut, ...wipe(row) });
   return rows.length;
 }
@@ -190,7 +200,11 @@ async function resend(id) {
   if (!row) throw notFound(MSG.notFound);
   if (row.status !== 'FAILED') throw conflict(MSG.notFailed);
   if (row.linkExpiresAt) throw conflict(MSG.oneTimeLink);
-  if (row.lastError === MSG.whatsappOptOut) throw conflict(MSG.optedOut);
+  if (row.channel === 'WHATSAPP') {
+    if (!whatsapp.isConfigured()) throw conflict(MSG.whatsappOffResend);
+    const contact = row.customerId ? await accounts().whatsappContact(row.customerId) : null;
+    if (!contact?.optIn) throw conflict(MSG.optedOut);
+  }
   const now = clock.now();
   const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) });
   return trySend(waiting);

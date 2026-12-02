@@ -45,9 +45,9 @@ const list = ({ status, channel, take = 100 }) =>
 
 const countFailed = () => prisma.emailMessage.count({ where: { status: 'FAILED' } });
 
-// ENH-12: the WhatsApp messages still waiting to go to a number.
-const waitingWhatsApp = (recipient) =>
-  prisma.emailMessage.findMany({ where: { channel: 'WHATSAPP', recipient, status: 'WAITING' }, select: { id: true, linkExpiresAt: true } });
+// ENH-12: a customer's WhatsApp messages not sent yet (waiting, or failed and so resendable).
+const unsentWhatsApp = (customerId) =>
+  prisma.emailMessage.findMany({ where: { channel: 'WHATSAPP', customerId, status: { in: ['WAITING', 'FAILED'] } }, select: { id: true, linkExpiresAt: true } });
 
 // ENH-09 (KAN-114): review requests SENT between `from` and `to` (by sentAt: a request that never reached the
 // customer gets no reminder), without a reminder yet (one reminder, never more).
@@ -66,4 +66,4 @@ async function reserve(day, limit) {
   return rows[0]?.reserved ?? null;
 }
 const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
-module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, waitingWhatsApp, create, findById, update, findDue, claim, list };
+module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, unsentWhatsApp, create, findById, update, findDue, claim, list };

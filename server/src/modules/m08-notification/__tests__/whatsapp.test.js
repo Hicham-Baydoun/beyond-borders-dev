@@ -14,7 +14,7 @@ const app = createApp();
 const f = fixtures('m08wa');
 const KEYS = ['WHATSAPP_ENABLED', 'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID'];
 const saved = {};
-const NUMBERS = Array.from({ length: 10 }, (_, i) => `961705550${String(i + 1).padStart(2, '0')}`);
+const NUMBERS = Array.from({ length: 14 }, (_, i) => `961705550${String(i + 1).padStart(2, '0')}`);
 const sentTo = (number) => whatsapp.sent.filter((m) => m.to === number);
 
 let trip;
@@ -77,7 +77,7 @@ test('a failure at WhatsApp is retried like an email', async () => {
   jest.spyOn(whatsapp, 'send').mockResolvedValueOnce(false);
   await notification.handlers[Events.BOOKING_CONFIRMED]({ bookingId: booking.id });
   const row = await prisma.emailMessage.findFirst({ where: { channel: 'WHATSAPP', recipient: '96170555004' } });
-  expect(row).toMatchObject({ status: 'WAITING', lastError: 'WhatsApp did not accept the message.' });
+  expect(row).toMatchObject({ status: 'WAITING', lastError: 'WhatsApp did not accept the message.', customerId: booking.customerId });
 
   clock.setNow(new Date(Date.now() + 11 * 60_000)); // the retry job, 10 minutes later
   await notification.sendDue();
@@ -102,22 +102,54 @@ test('switched off on the site, a message still waiting is not sent', async () =
   expect(sentTo('96170555008')).toHaveLength(0);
 });
 
-test('a customer who turns WhatsApp off gets nothing more, not even a message waiting for a retry', async () => {
+test('a customer who turns WhatsApp off gets nothing more: no waiting message, no resend of a failed one', async () => {
   const { customer, booking } = await confirmedBooking({ phone: '+961 70 555 009', whatsappOptIn: true });
-  jest.spyOn(whatsapp, 'send').mockResolvedValueOnce(false);
+  jest.spyOn(whatsapp, 'send').mockResolvedValue(false); // WhatsApp refuses everything for now
   await notification.handlers[Events.BOOKING_CONFIRMED]({ bookingId: booking.id });
+  await notification.handlers[Events.DOCUMENT_ATTACHED]({ bookingId: booking.id, documentId: Date.now(), docType: 'E_TICKET' });
+  const [gaveUp, waiting] = await prisma.emailMessage.findMany({ where: { channel: 'WHATSAPP', customerId: customer.id }, orderBy: { id: 'asc' } });
+  await prisma.emailMessage.update({ where: { id: gaveUp.id }, data: { status: 'FAILED' } }); // its 24 hours of retries ran out
+  expect(waiting.status).toBe('WAITING');
 
   const asCustomer = await f.loggedIn(app, customer);
   await asCustomer.put('/api/v1/profile/whatsapp').send({ optIn: false }).expect(200);
-  const row = await prisma.emailMessage.findFirst({ where: { channel: 'WHATSAPP', recipient: '96170555009' } });
-  expect(row).toMatchObject({ status: 'FAILED', lastError: 'Not sent: the customer turned WhatsApp updates off.' });
+  for (const id of [gaveUp.id, waiting.id]) {
+    expect(await prisma.emailMessage.findUnique({ where: { id } })).toMatchObject({ status: 'FAILED', lastError: 'Not sent: the customer turned WhatsApp updates off.' });
+  }
 
   const asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
-  const refused = await asAdmin.post(`/api/v1/admin/emails/${row.id}/resend`).expect(409);
-  expect(refused.body.error).toMatch(/turned WhatsApp updates off/);
+  const refused = await asAdmin.post(`/api/v1/admin/emails/${gaveUp.id}/resend`).expect(409);
+  expect(refused.body.error).toMatch(/WhatsApp updates turned off/);
+  jest.restoreAllMocks();
   clock.setNow(new Date(Date.now() + 11 * 60_000));
   await notification.sendDue();
   expect(sentTo('96170555009')).toHaveLength(0);
+});
+
+test('consent is read again just before sending: an opt-out the queue did not see still counts', async () => {
+  const { customer, booking } = await confirmedBooking({ phone: '+961 70 555 011', whatsappOptIn: true });
+  jest.spyOn(whatsapp, 'send').mockResolvedValueOnce(false);
+  await notification.handlers[Events.BOOKING_CONFIRMED]({ bookingId: booking.id });
+  // The opt-out lands while the message waits, but outside the profile page (as when it races a handler).
+  await prisma.customer.update({ where: { id: customer.id }, data: { whatsappOptIn: false } });
+
+  clock.setNow(new Date(Date.now() + 11 * 60_000));
+  await notification.sendDue();
+  const row = await prisma.emailMessage.findFirst({ where: { channel: 'WHATSAPP', customerId: customer.id } });
+  expect(row).toMatchObject({ status: 'FAILED', lastError: 'Not sent: the customer turned WhatsApp updates off.' });
+  expect(sentTo('96170555011')).toHaveLength(0);
+});
+
+test('a new phone number needs a new opt-in: staff changing it turns WhatsApp off for that customer', async () => {
+  const customer = await f.customer({ phone: '+961 70 555 012', whatsappOptIn: true });
+  const asAgent = await f.loggedIn(app, await f.staff('AGENT'));
+  await asAgent.patch(`/api/v1/customers/${customer.id}`).send({ phone: '+961 70 555 013' }).expect(200);
+  expect((await prisma.customer.findUnique({ where: { id: customer.id } })).whatsappOptIn).toBe(false);
+
+  // The same number written another way is not a new number.
+  await prisma.customer.update({ where: { id: customer.id }, data: { whatsappOptIn: true } });
+  await asAgent.patch(`/api/v1/customers/${customer.id}`).send({ phone: '+96170555013' }).expect(200);
+  expect((await prisma.customer.findUnique({ where: { id: customer.id } })).whatsappOptIn).toBe(true);
 });
 
 test('a WhatsApp problem never stops the departure reminders of the other customers', async () => {
@@ -165,8 +197,14 @@ test('customers choose WhatsApp at sign-up and on their profile; the outbox can 
   expect((await asCustomer.get('/api/v1/profile/whatsapp').expect(200)).body).toEqual({ available: true, optIn: false });
   expect((await asCustomer.put('/api/v1/profile/whatsapp').send({ optIn: true }).expect(200)).body).toEqual({ available: true, optIn: true });
 
+  // One WhatsApp message and one email made here: the WhatsApp filter keeps the first and leaves out the second.
+  const opted = await f.customer({ phone: '+961 70 555 014', whatsappOptIn: true });
+  const link = { customer: opted, reference: 'FILTER', amount: '10.00', until: 'Fri 11 Jun, 10:00', link: 'https://bbtravel.example/pay/filter' };
+  const message = await notification.whatsappPaymentLink({ ...link, expiresAt: new Date(Date.now() + 3_600_000) });
+  const mail = await notification.queue({ to: opted.email, subject: 'Outbox filter check', html: '<p>Outbox filter check</p>' });
   const asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
   const listed = (await asAdmin.get('/api/v1/admin/emails?status=SENT&channel=WHATSAPP').expect(200)).body.emails;
-  expect(listed.length).toBeGreaterThan(0);
-  expect(listed.every((e) => e.channel === 'WHATSAPP')).toBe(true);
+  expect(listed.map((e) => e.id)).toContain(message.id);
+  expect(listed.map((e) => e.id)).not.toContain(mail.id);
+  expect(listed.every((e) => e.channel === 'WHATSAPP' && e.status === 'SENT')).toBe(true);
 });

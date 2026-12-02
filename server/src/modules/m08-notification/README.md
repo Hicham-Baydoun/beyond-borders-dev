@@ -38,7 +38,9 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   preview in `bodyHtml`. Same retries and dedupe keys (the email's key with `wa:` in front); not counted in
   `MAIL_DAILY_LIMIT`. Admins filter the outbox with `GET /admin/emails?channel=WHATSAPP`.
 - Never a passport number, a date of birth or a file: names, references, trips, dates and links only.
-- Switched off on the site, or the customer opting out, stops the messages still waiting (FAILED, with the reason);
-  an opted-out message cannot be resent.
+- Each WhatsApp row keeps its `customerId`. Just before each try (and on Resend), M8 asks M1 (`whatsappContact`) for
+  the customer's consent and phone number as they are now: an opt-out, a deleted account or a new number since
+  queuing means nothing is sent (FAILED, with the reason). A number changed by staff turns the customer's WhatsApp
+  off until they opt in again. Switched off on the site, waiting messages fail the same way.
 - `GET /channels` (public): `{ whatsapp: true }` when it is on, so the sign-up page shows the checkbox.
 - Meta setup, the four templates and the Render settings: [docs/operations/whatsapp.md](../../../../docs/operations/whatsapp.md).

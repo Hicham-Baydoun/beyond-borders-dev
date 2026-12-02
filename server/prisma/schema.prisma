@@ -577,6 +577,9 @@ model EmailMessage {
   // ENH-12 (KAN-117): WHATSAPP rows hold the template name in subject, its parameters (JSON) in bodyText and a
   // readable copy in bodyHtml; recipient is the phone number in international format.
   channel     MessageChannel @default(EMAIL)
+  // WHATSAPP rows: the customer, whose consent and phone number are read again just before sending (no relation:
+  // M8 asks M1 through its service).
+  customerId  Int?
   attempts    Int         @default(0)
   lastError   String?
   nextTryAt   DateTime    @default(now())
@@ -592,6 +595,7 @@ model EmailMessage {
 
   @@index([status, nextTryAt])
   @@index([channel])
+  @@index([customerId])
   @@map("email_message")
 }
 

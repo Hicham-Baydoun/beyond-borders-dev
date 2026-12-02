@@ -1,6 +1,6 @@
 // /admin/emails: the email outbox (FR-NOT-01, Table 27). Emails that could not be sent are retried every 10 minutes
 // for 24 hours; after that they are Failed and an administrator can send them again.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Alert, Badge, Button, Table, useToast } from '../../components/ui';
 
@@ -24,12 +24,16 @@ export default function EmailOutbox() {
   const [channel, setChannel] = useState('');
   const [state, setState] = useState({ loading: true, error: null, emails: [] });
   const [busy, setBusy] = useState(null);
+  const latest = useRef(0);
 
   const load = useCallback(() => {
+    // Only the answer to the latest request is shown: after a quick switch from All to WhatsApp, a slower answer
+    // for All must not replace the WhatsApp list.
+    const request = ++latest.current;
     setState((s) => ({ ...s, loading: true }));
     api(`/admin/emails?status=${tab}${channel ? `&channel=${channel}` : ''}`)
-      .then((r) => setState({ loading: false, error: null, emails: r.emails }))
-      .catch((err) => setState({ loading: false, error: err.message, emails: [] }));
+      .then((r) => request === latest.current && setState({ loading: false, error: null, emails: r.emails }))
+      .catch((err) => request === latest.current && setState({ loading: false, error: err.message, emails: [] }));
   }, [tab, channel]);
   useEffect(load, [load]);
 
