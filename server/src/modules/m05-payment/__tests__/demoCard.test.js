@@ -43,13 +43,13 @@ describe('demo card payments', () => {
   test('a valid card pays the full total: one CARD payment, the booking confirmed, only the last 4 digits kept', async () => {
     const b = await withBooking();
     const res = await asRana.post('/api/v1/payments/card').send({ reference: b.reference, ...VISA }).expect(201);
-    expect(res.body).toMatchObject({ status: 'CONFIRMED', payment: { method: 'CARD', amount: '1300.00', receiptNo: 'Visa ending 4242' } });
+    expect(res.body).toMatchObject({ status: 'CONFIRMED', payment: { method: 'CARD', amount: '1300.00', card: { brand: 'Visa', last4: '4242' } } });
     expect(res.body.payment.transactionId).toMatch(/^demo_pi_/);
 
     const row = await bookingRow(b.id);
     expect(row.status).toBe('CONFIRMED');
     expect(row.payments).toHaveLength(1);
-    expect(row.payments[0]).toMatchObject({ type: 'PAYMENT', method: 'CARD', receiptNo: 'Visa ending 4242' });
+    expect(row.payments[0]).toMatchObject({ type: 'PAYMENT', method: 'CARD', cardBrand: 'Visa', cardLast4: '4242', receiptNo: null });
     await idle();
     expect(events.filter((e) => e.name === Events.PAYMENT_RECEIVED && e.bookingId === b.id)).toEqual([expect.objectContaining({ method: 'CARD', actor: expect.objectContaining({ kind: 'CUSTOMER', id: rana.id }) })]);
     // The number is in no table: not on the payment, not in the audit log.
@@ -102,7 +102,7 @@ describe('demo card payments', () => {
     const b = await withBooking();
     await asRana.post('/api/v1/payments/card').send({ reference: b.reference, ...VISA }).expect(201);
     const res = await asRana.post(`/api/v1/bookings/${b.reference}/cancel`).send({ reason: 'Change of plans' }).expect(200);
-    expect(res.body.refund).toMatchObject({ type: 'REFUND', method: 'CARD', refundStatus: 'COMPLETED' });
+    expect(res.body.refund).toMatchObject({ type: 'REFUND', method: 'CARD', refundStatus: 'COMPLETED', card: { brand: 'Visa', last4: '4242' } });
     expect(res.body.refund.transactionId).toMatch(/^demo_re_/);
     expect((await bookingRow(b.id)).status).toBe('REFUNDED');
   });

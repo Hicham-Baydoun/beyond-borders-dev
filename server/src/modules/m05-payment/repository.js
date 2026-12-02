@@ -60,6 +60,23 @@ const listRefunds = ({ status, branch }) =>
     take: 200,
   });
 
+// Money received, for the staff Payments page. A branch also sees the cash taken at its counter (cash at a branch),
+// whichever branch the booking belongs to.
+function receivedWhere(branch) {
+  if (branch === undefined) return {};
+  const counter = (branchId) => ({ cashRequest: { is: { branchId } } });
+  if (typeof branch === 'number') return { OR: [branchWhere(branch), counter(branch)] };
+  return branch.only === null ? branchWhere(branch) : { OR: [branchWhere(branch), counter(branch.only)] };
+}
+
+const listPayments = ({ method, branch }) =>
+  prisma.payment.findMany({
+    where: { type: 'PAYMENT', ...(method && { method }), ...receivedWhere(branch) },
+    include: { ...withStaff, cashRequest: { select: { branch: { select: { name: true } } } } },
+    orderBy: [{ paidOn: 'desc' }, { id: 'desc' }],
+    take: 300,
+  });
+
 // KAN-101: one retry at a time. A failed card refund has no gateway id; the retry marks it before calling the
 // gateway, so two administrators clicking at once never send two refunds.
 async function claimRefundRetry(id, marker) {
@@ -81,13 +98,11 @@ const cash = {
     const { count } = await db.cashRequest.updateMany({ where: { bookingId, status: 'WAITING' }, data: { status: 'CANCELLED', codeHash: null, closedAt: now } });
     return count;
   },
-  // Requests waiting at a branch (or all, branchId undefined) whose booking still waits for payment, oldest first.
-  listWaiting: ({ branchId, now }) =>
+  // The waiting requests of these bookings, if the booking still waits for payment.
+  waitingForBookings: (bookingIds, now) =>
     prisma.cashRequest.findMany({
-      where: { status: 'WAITING', ...(branchId !== undefined && { branchId }), booking: { status: 'PENDING', holdUntil: { gt: now } } },
+      where: { status: 'WAITING', bookingId: { in: bookingIds }, booking: { status: 'PENDING', holdUntil: { gt: now } } },
       include: withCashDetails,
-      orderBy: { createdAt: 'asc' },
-      take: 200,
     }),
   // A new code for a waiting request; false when it is no longer waiting.
   async setCode(id, data) {
@@ -108,4 +123,4 @@ const cash = {
   },
 };
 
-module.exports = { claimRefundRetry, findManyByIds, findByGatewayTxn, findById, create, update, listForBooking, totals, totalsByBooking, latestPayment, completePendingRefund, countPendingRefunds, listRefunds, cash };
+module.exports = { claimRefundRetry, findManyByIds, findByGatewayTxn, findById, create, update, listForBooking, totals, totalsByBooking, latestPayment, completePendingRefund, countPendingRefunds, listRefunds, listPayments, cash };

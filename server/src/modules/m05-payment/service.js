@@ -53,6 +53,8 @@ const paymentDto = (p) => ({
   paidOn: p.paidOn,
   receiptNo: p.receiptNo,
   transactionId: p.gatewayTxnId,
+  // Card form payments: only the brand and the last 4 digits were ever kept.
+  card: p.cardLast4 ? { brand: p.cardBrand, last4: p.cardLast4 } : null,
   reason: p.reason,
   refundStatus: p.refundStatus,
   recordedBy: p.recordedByStaff?.fullName ?? null,
@@ -159,7 +161,8 @@ async function chargeDemoCard(b, card, actor) {
         amount: new D(booking.totalPrice).toFixed(2),
         currency: booking.currency,
         gatewayTxnId: charged.id,
-        receiptNo: `${cardBrand(card.cardNumber)} ending ${card.cardNumber.slice(-4)}`,
+        cardBrand: cardBrand(card.cardNumber),
+        cardLast4: card.cardNumber.slice(-4),
         paidOn: clock.now(),
       },
       tx,
@@ -298,6 +301,8 @@ async function startRefund({ booking, amount, reason, actor }) {
     method: original.method,
     amount,
     currency: original.currency,
+    cardBrand: original.cardBrand,
+    cardLast4: original.cardLast4,
     reason,
     refundStatus: 'PENDING',
     recordedByStaffId: actor?.kind === 'STAFF' ? actor.id : null,
@@ -407,7 +412,25 @@ async function listRefunds(user, { status, branchId } = {}) {
   return rows.map((r) => ({ ...paymentDto(r), booking: summaries.get(r.bookingId) ?? null }));
 }
 
+// The staff Payments page: money received (card, cash, bank transfer), newest first, with the booking it paid.
+// method: 'CARD' | 'CASH' | 'BANK_TRANSFER' or undefined for all. BRN-02: branch staff see the payments of the
+// bookings they can see (as for refunds) plus the cash taken at their counter; a super admin sees all and may
+// pick a branch.
+async function listPayments(user, { method, branchId } = {}) {
+  const rows = await repo.listPayments({ method, branch: accounts.branchFilter(user, branchId) });
+  const summaries = await bookings.summariesByIds([...new Set(rows.map((r) => r.bookingId))]);
+  return rows.map((r) => ({
+    ...paymentDto(r),
+    booking: summaries.get(r.bookingId) ?? null,
+    // Where the money came in: the counter that took the cash, else the booking's branch (null: online).
+    branchName: r.cashRequest?.branch.name ?? summaries.get(r.bookingId)?.branchName ?? null,
+  }));
+}
+
 module.exports = {
+  listPayments,
+  // For M11's "Cash to collect" alerts (loaded on first use: cashCode.js requires this file).
+  cashWaitingByBooking: (bookingIds) => require('./cashCode').waitingByBooking(bookingIds),
   // ENH-06: for M8's listener on payment.link_requested (loaded on first use: paymentLink.js requires this file).
   emailPaymentLink: (payload) => require('./paymentLink').emailLink(payload),
   checkoutFor,

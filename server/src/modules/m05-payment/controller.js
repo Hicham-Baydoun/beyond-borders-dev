@@ -44,9 +44,9 @@ module.exports = {
     const r = await cashCode.confirm(req.user, req.body);
     res.status(201).json({ ...r, message: `Cash received at ${r.branch}. Booking ${req.body.reference} is confirmed.` });
   }),
-  // The branch's staff.
-  listCash: handle(async (req, res) => {
-    res.json({ requests: await cashCode.listWaiting(actor(req), req.query) });
+  // The branch's staff (from the "Cash to collect" alert).
+  listPayments: handle(async (req, res) => {
+    res.json({ payments: await service.listPayments(req.user, req.query) });
   }),
   issueCashCode: handle(async (req, res) => {
     const r = await cashCode.issueCode(actor(req), req.params.id);

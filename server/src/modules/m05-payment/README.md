@@ -58,7 +58,8 @@ the card on our own page (the booking page and the pay-by-link page) and:
   `POST /pay/:token/card` (payment link, no login) check the card (`cardDetailsSchema` in `@bb/shared`: Luhn, MM/YY,
   3 or 4 digit code; the server also refuses an expired card), then `src/adapters/demoCardGateway.js` "charges" it
   with the booking row locked. The payment is recorded like a gateway payment: one `PAYMENT` row, method `CARD`,
-  `gatewayTxnId` `demo_pi_...`, receipt "Visa ending 4242". The booking is confirmed in the same transaction.
+  `gatewayTxnId` `demo_pi_...`, `cardBrand` "Visa" and `cardLast4` "4242" (shown as "Visa •••• 4242"; a card
+  refund copies them). The booking is confirmed in the same transaction.
 - Test cards: any valid number works (4242 4242 4242 4242); 4000 0000 0000 0002 is declined and
   4000 0000 0000 9995 has insufficient funds (402, `CARD_DECLINED`, nothing recorded).
 - The card number is never stored or logged; only the brand and the last 4 digits.
@@ -74,8 +75,9 @@ For a customer who wants to pay cash. Staff recording cash themselves still use 
    (an agent's booking: only its own branch) and any waiting request. `POST /payments/cash { reference, branchId }`
    saves a WAITING request (choosing again replaces it; one WAITING per booking, partial unique index).
    `POST /payments/cash/cancel { reference }` goes back to choosing.
-2. Staff of that branch (agents, branch administrators; super admins see every branch) see it on `/agent/cash`
-   (`GET /payments/cash-requests`). After taking the cash they press "Cash received":
+2. That branch's administrators get a **"Cash to collect" alert** on `/admin/alerts` (M11 listens to
+   `payment.cash_requested`; the alert's `branchId` is the counter's branch; super admins see every branch). After
+   taking the cash they press "Cash received" on the alert:
    `POST /payments/cash-requests/:id/code` returns a 6-digit code once. Only an HMAC of it is stored (keyed with
    `ENCRYPTION_KEY`, bound to the request). It works for 10 minutes, never past the hold, and for 5 tries; a new code
    replaces the old one. Another branch's staff get 403 `OTHER_BRANCH`.
@@ -83,6 +85,15 @@ For a customer who wants to pay cash. Staff recording cash themselves still use 
    With the booking row locked: one CASH payment for the full total, receipt `CASH-000123`, recorded by the staff
    member who got the code; the request becomes PAID; the booking CONFIRMED. Wrong code: 400 with the tries left;
    then 409 `CODE_LOCKED`, `CODE_EXPIRED` or `NO_CODE`.
-- A booking that stops waiting for payment (paid by card, cancelled, expired) closes its waiting request.
+- The alert closes itself: handled by the staff member who took the cash when the code is accepted; by the system
+  when the customer chooses another branch (a new alert opens there) or another way to pay, or the booking stops
+  waiting for payment (paid by card, cancelled, expired), which also closes the waiting request.
+
+## Payments page (`/agent/payments/received`)
+
+`GET /payments?method=CARD|CASH|BANK_TRANSFER&branchId=` (staff): money received, newest first, with the booking,
+customer, branch ("Online" for online bookings) and who recorded it. Branch staff see the payments of the bookings
+they can see (as for refunds) plus the cash taken at their counter; a super admin sees all and can pick a branch.
+The page filters All / Card / Cash and shows the total; cards show only "Visa •••• 4242".
 - Audit events `payment.cash_requested`, `payment.cash_code_issued`, `payment.cash_cancelled`, `payment.received`.
   No event, log or API answer other than the staff member's own ever carries the code.
