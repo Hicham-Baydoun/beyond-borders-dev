@@ -30,6 +30,16 @@ const where = branchId === null ? {} : { branchId };
 
 `req.user` carries `branchId` and `branchName` (null for customers and super admins).
 
+**Customers belong to a branch** (`customer.branchId`, null = head office's). Branch staff see their own branch's
+customers only (`accounts.getCustomerFor(user, id)`, `seesCustomer(user, customer)`; others are 404); super admins
+see everyone. A customer chooses an open branch when they register (`GET /branches/open` is public) and can change it
+on the profile (`GET/PUT /profile/branch`); an agent's new customer gets the agent's branch; a super admin moves a
+customer with `PUT /customers/:id/branch` (M7). The migration gave existing customers the branch of the staff member
+who created them, otherwise of their latest booking made at a branch.
+
+Bookings follow the same rule (`branchFilter()`): branch staff see their branch's bookings and the online bookings
+of their branch's customers; an online booking of a customer with no branch is head office's.
+
 **First super admin:** the migration puts existing staff in a "Head office" branch and promotes nobody.
 After deploy, the project owner runs `npm run make-super-admin -w server -- <email> "<Full Name>"` once
 (it creates the account if needed; set the password with "Forgot password?").

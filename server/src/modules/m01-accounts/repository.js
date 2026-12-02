@@ -25,7 +25,7 @@ const createCustomer = (data) => prisma.customer.create({ data });
 
 // ---------- Customer records for staff (FR-CUS-01, FR-CUS-02) ----------
 
-const customerFields = { id: true, fullName: true, email: true, phone: true, whatsappOptIn: true, status: true, passwordHash: true, createdAt: true, createdByStaff: { select: { fullName: true } } };
+const customerFields = { id: true, fullName: true, email: true, phone: true, whatsappOptIn: true, status: true, passwordHash: true, createdAt: true, createdByStaff: { select: { fullName: true } }, branchId: true, branch: { select: { id: true, name: true } } };
 
 const findCustomerRecord = (id) => prisma.customer.findUnique({ where: { id }, select: customerFields });
 const findCustomersByIds = (ids) => prisma.customer.findMany({ where: { id: { in: ids } }, select: customerFields });
@@ -39,10 +39,12 @@ const setWhatsappOptInForPhone = async (id, phone, optIn) =>
 const literal = (s) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 // Name or email: case-insensitive partial match. digits: the term's digits when there are at least 6 (phone).
-const searchCustomers = ({ term, digits, take = 20, customerIds }) =>
+// branchId: only that branch's customers (undefined: every customer).
+const searchCustomers = ({ term, digits, take = 20, customerIds, branchId }) =>
   prisma.customer.findMany({
     where: {
       ...(customerIds && { id: { in: customerIds } }),
+      ...(branchId !== undefined && { branchId }),
       OR: [
         { fullName: { contains: literal(term), mode: 'insensitive' } },
         { email: { contains: literal(term), mode: 'insensitive' } },
@@ -54,7 +56,13 @@ const searchCustomers = ({ term, digits, take = 20, customerIds }) =>
     take,
   });
 
-const recentCustomers = (take = 20, customerIds) => prisma.customer.findMany({ where: customerIds ? { id: { in: customerIds } } : {}, select: customerFields, orderBy: { createdAt: 'desc' }, take });
+const recentCustomers = (take = 20, customerIds, branchId) =>
+  prisma.customer.findMany({
+    where: { ...(customerIds && { id: { in: customerIds } }), ...(branchId !== undefined && { branchId }) },
+    select: customerFields,
+    orderBy: { createdAt: 'desc' },
+    take,
+  });
 
 // kind: 'CUSTOMER' | 'STAFF'
 function updateAccount(kind, id, data) {

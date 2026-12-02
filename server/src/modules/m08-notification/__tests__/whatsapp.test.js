@@ -238,7 +238,7 @@ test('customers choose WhatsApp at sign-up and on their profile; the outbox can 
   const email = `sara${Date.now()}${f.domain}`;
   await request(app)
     .post('/api/v1/auth/register')
-    .send({ fullName: 'Sara Haddad', email, phone: '+961 70 555 006', password: 'Travel2027', whatsappOptIn: true })
+    .send({ fullName: 'Sara Haddad', email, phone: '+961 70 555 006', password: 'Travel2027', whatsappOptIn: true, branchId: (await f.branch()).id })
     .expect(201);
   expect((await prisma.customer.findUnique({ where: { email } })).whatsappOptIn).toBe(true);
 

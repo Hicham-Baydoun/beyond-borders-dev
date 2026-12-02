@@ -87,7 +87,7 @@ module.exports = {
     res.json({ message: 'You left the waiting list.' });
   }),
   departureWaitlist: handle(async (req, res) => {
-    res.json({ entries: await waitlist.forDeparture(Number(req.params.id)) });
+    res.json({ entries: await waitlist.forDeparture(Number(req.params.id), req.user) });
   }),
   offerWaitlist: handle(async (req, res) => {
     const entry = await waitlist.offerByHand(actor(req), Number(req.params.id));
@@ -95,7 +95,7 @@ module.exports = {
   }),
 
   roomingList: handle(async (req, res) => {
-    const list = await service.roomingList(Number(req.params.id));
+    const list = await service.roomingList(Number(req.params.id), req.user);
     if (req.query.format !== 'csv') return res.json(list);
     res.set('Content-Type', 'text/csv; charset=utf-8');
     res.set('Content-Disposition', `attachment; filename="Rooming_list_${list.departure.departureDate}_${req.params.id}.csv"`);

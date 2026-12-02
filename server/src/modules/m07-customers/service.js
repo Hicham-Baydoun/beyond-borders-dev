@@ -18,18 +18,22 @@ async function withBookingCounts(customers) {
   return customers.map(c => ({ ...c, bookings: counts.get(c.id) ?? 0, tags: tags.get(c.id) }));
 }
 
-async function search(term, tagId) {
+// Branch staff search their own branch's customers; a super admin searches every customer.
+async function search(user, term, tagId) {
   const links = tagId && await prisma.customerTagLink.findMany({ where: { tagId }, select: { customerId: true } });
-  return withBookingCounts(await accounts.searchCustomers(term, links?.map(link => link.customerId)));
+  const branchId = accounts.branchScope(user) ?? undefined;
+  return withBookingCounts(await accounts.searchCustomers(term, links?.map(link => link.customerId), branchId));
 }
 
 const create = (data, staff) => accounts.createCustomerByStaff(data, staff);
 
-async function get(id) {
-  const [customer] = await withBookingCounts([await accounts.getCustomer(id)]);
+async function get(user, id) {
+  const [customer] = await withBookingCounts([await accounts.getCustomerFor(user, id)]);
   return customer;
 }
 
 const update = (id, changes, staff) => accounts.updateCustomer(id, changes, staff);
 
-module.exports = { search, create, get, update };
+const setBranch = (id, branchId, actor) => accounts.setCustomerBranch(id, branchId, actor);
+
+module.exports = { search, create, get, update, setBranch };
