@@ -1,4 +1,5 @@
-// /bookings/:ref: the customer's booking. While held: the 15-minute countdown and "Pay by card".
+// /bookings/:ref: the customer's booking. While held: the 15-minute countdown and the card form (or, with
+// CARD_PAYMENTS=stripe, "Pay by card" to Stripe Checkout).
 // Afterwards: payments and refunds, traveler changes until 7 days before departure (FR-BKG-05) and cancelling
 // with the refund shown first (FR-BKG-06). The status only changes on the server (FR-PAY-03, FR-BKG-10).
 import { useCallback, useEffect, useState } from 'react';
@@ -9,7 +10,7 @@ import { formatDay, formatRange } from '../../lib/format.js';
 import { Alert, BookingStatusBadge, Button, Spinner, Table, formatPrice, useToast } from '../../components/ui';
 import { CancelBookingDialog, DocumentsSection, EditTravelersDialog, PaymentsTable } from './BookingActions.jsx';
 import { ReviewSection } from './Review.jsx';
-import { PayButton, mmss, useCountdown } from './payment.jsx';
+import { CardForm, PayButton, mmss, useCountdown, usePaymentOptions } from './payment.jsx';
 
 export function useBooking(reference) {
   const [state, setState] = useState({ loading: true, error: null, booking: null });
@@ -61,8 +62,9 @@ export function PriceLines({ booking }) {
   );
 }
 
-function PaySection({ booking }) {
+function PaySection({ booking, onPaid }) {
   const left = useCountdown(booking.holdSecondsLeft);
+  const options = usePaymentOptions();
   if (booking.status !== 'PENDING') return null;
   if (left === 0) {
     return (
@@ -79,10 +81,21 @@ function PaySection({ booking }) {
           Places held for <strong>{mmss(left)}</strong>
         </p>
       </div>
-      <p className="text-sm text-primary-600">
-        You pay {formatPrice(booking.totalPrice)} by card on our payment provider&apos;s secure page. Your booking is confirmed as soon as they tell us the payment went through.
-      </p>
-      <PayButton reference={booking.reference} />
+      {!options ? (
+        <Spinner label="Loading the payment options" />
+      ) : options.card === 'stripe' ? (
+        <>
+          <p className="text-sm text-primary-600">
+            You pay {formatPrice(booking.totalPrice)} by card on our payment provider&apos;s secure page. Your booking is confirmed as soon as they tell us the payment went through.
+          </p>
+          <PayButton reference={booking.reference} />
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-primary-600">You pay the full {formatPrice(booking.totalPrice)} now. Your booking is confirmed as soon as the card is accepted.</p>
+          <CardForm amount={booking.totalPrice} path="/payments/card" body={{ reference: booking.reference }} onPaid={onPaid} />
+        </>
+      )}
     </section>
   );
 }
@@ -127,7 +140,13 @@ export default function BookingSummary() {
         </Alert>
       )}
 
-      <PaySection booking={booking} />
+      <PaySection
+        booking={booking}
+        onPaid={(r) => {
+          toast.success('Payment received', r.message);
+          reload();
+        }}
+      />
 
       {(booking.canEditTravelers || booking.canCancel) && (
         <div className="flex flex-wrap gap-3">

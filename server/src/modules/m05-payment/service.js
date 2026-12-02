@@ -1,11 +1,14 @@
 // M5 Payment: business rules.
 // FR-PAY-01 card checkout on the gateway's page, FR-PAY-02 full payment only, FR-PAY-03 confirm only on a signed
 // webhook, FR-PAY-04 office payments (cash, bank transfer), FR-PAY-06 refunds.
+// CARD_PAYMENTS=demo: the card form on our own page (payByCard), recorded like a gateway payment, no money taken.
 const { Prisma } = require('@prisma/client');
+const { cardBrand, cardExpired } = require('@bb/shared');
 const env = require('../../config/env');
 const clock = require('../../lib/clock');
 const { agencyToday } = require('../../lib/agencyTime');
 const gateway = require('../../adapters/paymentGateway');
+const demoCards = require('../../adapters/demoCardGateway');
 const { Events, emit } = require('../../lib/eventBus');
 const { AppError, badRequest, conflict, notFound } = require('../../lib/errors');
 const bookings = require('../m04-booking/service');
@@ -36,6 +39,8 @@ const MSG = {
   cardRefund: 'Card refunds are completed by the payment provider. Nothing to record here.',
   notCard: 'Only card refunds are sent again; cash and bank-transfer refunds are recorded by an agent.',
   inProgress: 'The payment provider is still processing this refund. Wait for its answer before trying again.',
+  cardExpired: 'This card has expired. Use another card.',
+  notDemo: "Card payments are made on the payment provider's secure page. Use the Pay by card button.",
 };
 
 const paymentDto = (p) => ({
@@ -115,6 +120,50 @@ async function checkoutFor(b, { customerEmail, successUrl, cancelUrl }) {
   });
   await bookings.setCheckoutSession(b.id, session.id);
   return { url: session.url };
+}
+
+// ---------- Card form on our own page (CARD_PAYMENTS=demo) ----------
+
+// What the pay sections show: the card form ('demo') or the button to Stripe Checkout ('stripe').
+const paymentOptions = () => ({ card: env.CARD_PAYMENTS });
+
+// The customer pays their own booking with the card form.
+async function payByCard(customer, { reference, ...card }) {
+  const b = await bookings.getBookingForPayment(reference, customer.id);
+  return chargeDemoCard(b, card, { kind: 'CUSTOMER', id: customer.id, name: customer.name });
+}
+
+// One PENDING booking whose hold is running, paid in full (FR-PAY-02) by the demo gateway: the card is "charged"
+// with the booking row locked, so a booking is never charged twice or charged after its hold ended. The payment is
+// recorded like a gateway payment (method CARD, the gateway's id), so refunds go back the same way (BR-05).
+// card: { cardholder, cardNumber (digits only), expiry 'MM/YY', cvc }, already checked by cardDetailsSchema.
+async function chargeDemoCard(b, card, actor) {
+  if (env.CARD_PAYMENTS !== 'demo') throw conflict(MSG.notDemo, { code: 'NOT_DEMO' });
+  if (cardExpired(card.expiry, agencyToday())) throw badRequest(MSG.cardExpired, { expiry: [MSG.cardExpired] });
+  const outcome = await bookings.withLockedBookingById(b.id, async (tx, booking) => {
+    if (booking.status !== 'PENDING') throw conflict(NOT_PAYABLE[booking.status] ?? 'This booking cannot be paid.');
+    if (booking.holdUntil <= clock.now()) throw conflict('The time to pay for this booking has ended. Create a new booking.', { code: 'HOLD_ENDED' });
+    const charged = demoCards.charge({ cardNumber: card.cardNumber, amountCents: cents(booking.totalPrice) });
+    if (charged.status !== 'succeeded') throw new AppError(402, charged.message, { code: 'CARD_DECLINED' });
+    const payment = await repo.create(
+      {
+        bookingId: booking.id,
+        type: 'PAYMENT',
+        method: 'CARD',
+        amount: new D(booking.totalPrice).toFixed(2),
+        currency: booking.currency,
+        gatewayTxnId: charged.id,
+        receiptNo: `${cardBrand(card.cardNumber)} ending ${card.cardNumber.slice(-4)}`,
+        paidOn: clock.now(),
+      },
+      tx,
+    );
+    const change = await bookings.changeStatus(tx, booking, 'CONFIRMED');
+    return { booking, payment, change };
+  });
+  bookings.announce(outcome.change, actor);
+  emit(Events.PAYMENT_RECEIVED, { actor, bookingId: outcome.booking.id, reference: outcome.booking.reference, paymentId: outcome.payment.id, method: 'CARD' });
+  return { payment: paymentDto(outcome.payment), status: 'CONFIRMED' };
 }
 
 // ---------- FR-PAY-04: cash and bank-transfer payments recorded by an agent ----------
@@ -260,7 +309,9 @@ async function startRefund({ booking, amount, reason, actor }) {
 async function sendCardRefund(refund, paymentIntentId, reference) {
   let r;
   try {
-    r = await gateway.refund(paymentIntentId, cents(refund.amount));
+    // A demo card payment is refunded by the demo gateway, a Stripe payment by Stripe (BR-05: the way it came in).
+    const cardGateway = demoCards.isDemoPayment(paymentIntentId) ? demoCards : gateway;
+    r = await cardGateway.refund(paymentIntentId, cents(refund.amount));
   } catch (err) {
     console.error(`Card refund failed for booking ${reference}:`, err.message);
     return refundFailed(refund, reference);
@@ -352,6 +403,9 @@ async function listRefunds(user, { status, branchId } = {}) {
 
 module.exports = {
   checkoutFor,
+  paymentOptions,
+  payByCard,
+  chargeDemoCard,
   retryCardRefund,
   retryableRefunds,
   startCheckout,

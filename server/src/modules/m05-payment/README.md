@@ -47,3 +47,21 @@ answer 403 for branch staff.
   unused links follow the hold.
 - Tracking: `booking.paymentLinkSentAt` / `paymentLinkOpenedAt` on the staff booking page; audit events
   `payment.link_sent`, `payment.link_opened`, `booking.hold_extended`.
+
+## Card form, demo mode (`CARD_PAYMENTS=demo`, the default)
+
+BBTMS is a university project, so card payments need no real gateway. With `CARD_PAYMENTS=demo` the customer types
+the card on our own page (the booking page and the pay-by-link page) and:
+
+- `GET /payments/options` (public) tells the pages which card flow to show: `{ card: 'demo' | 'stripe' }`.
+- `POST /payments/card { reference, cardholder, cardNumber, expiry, cvc }` (customer, own booking) and
+  `POST /pay/:token/card` (payment link, no login) check the card (`cardDetailsSchema` in `@bb/shared`: Luhn, MM/YY,
+  3 or 4 digit code; the server also refuses an expired card), then `src/adapters/demoCardGateway.js` "charges" it
+  with the booking row locked. The payment is recorded like a gateway payment: one `PAYMENT` row, method `CARD`,
+  `gatewayTxnId` `demo_pi_...`, receipt "Visa ending 4242". The booking is confirmed in the same transaction.
+- Test cards: any valid number works (4242 4242 4242 4242); 4000 0000 0000 0002 is declined and
+  4000 0000 0000 9995 has insufficient funds (402, `CARD_DECLINED`, nothing recorded).
+- The card number is never stored or logged; only the brand and the last 4 digits.
+- Refunds of a demo payment go back through the demo gateway and complete at once (BR-05).
+- `CARD_PAYMENTS=stripe` switches the pages back to Stripe Checkout (it needs the Stripe keys) and turns the card
+  routes off (409 `NOT_DEMO`).

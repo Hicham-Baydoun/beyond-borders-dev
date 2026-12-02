@@ -20,6 +20,18 @@ module.exports = {
   linkCheckout: handle(async (req, res) => {
     res.json(await paymentLink.checkout(req.params.token));
   }),
+  linkCard: handle(async (req, res) => {
+    const r = await paymentLink.payByCard(req.params.token, req.body);
+    res.status(201).json({ ...r, message: 'Payment received. The booking is confirmed.' });
+  }),
+
+  options: handle(async (_req, res) => {
+    res.json(service.paymentOptions());
+  }),
+  payByCard: handle(async (req, res) => {
+    const r = await service.payByCard(req.user, req.body);
+    res.status(201).json({ ...r, message: `Payment received. Booking ${req.body.reference} is confirmed.` });
+  }),
 
   checkout: handle(async (req, res) => {
     res.json(await service.startCheckout(req.user, req.body.reference));
