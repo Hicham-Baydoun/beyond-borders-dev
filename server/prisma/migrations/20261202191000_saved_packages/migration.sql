@@ -9,6 +9,7 @@ CREATE TABLE "saved_package" (
     "packageId" INTEGER NOT NULL,
     "alerts" BOOLEAN NOT NULL DEFAULT false,
     "lastPrice" DECIMAL(10,2) NOT NULL,
+    "pendingDates" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "saved_package_pkey" PRIMARY KEY ("id")

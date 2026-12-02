@@ -38,6 +38,9 @@ async function claim(id, now, leaseUntil) {
   return count === 1;
 }
 
+// Emails still WAITING whose dedupe key starts with `prefix` (one customer's alerts for one trip) stop.
+const stopWaiting = (prefix, data) => prisma.emailMessage.updateMany({ where: { status: 'WAITING', dedupeKey: { startsWith: prefix } }, data });
+
 const list = ({ status, channel, take = 100 }) =>
   prisma.emailMessage.findMany({
     where: { ...(status && { status }), ...(channel && { channel }) }, // channel: ENH-12
@@ -76,4 +79,4 @@ async function reserve(day, limit) {
   return rows[0]?.reserved ?? null;
 }
 const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
-module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, findDue, claim, list };
+module.exports = { stopWaiting, reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, findDue, claim, list };

@@ -150,6 +150,8 @@ describe('ENH-08 saved trips', () => {
     expect(sent).toHaveLength(2);
     expect(sent[1].dedupeKey).toBe(`saved-trip:${rana.id}:${tripA.pkg.id}:${nextMonday}`);
     expect(sent[1].bodyText).toContain('The price per person dropped from $800.00 to $700.00.');
+    expect(sent[1].bodyText).toContain('Mon, Jul 1, 2041'); // the new date the week's limit held back
+    expect((await savedRow(rana, tripA)).pendingDates).toEqual([]);
     // Run again the same day: nothing new.
     await customers.checkSavedTripPrices();
     expect(await alertsTo(rana, tripA)).toHaveLength(2);
@@ -233,6 +235,69 @@ describe('ENH-08 saved trips', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].subject).toBe(`New dates for ${tripC.pkg.title}`);
     expect(sent[0].bodyText).toContain('New departures were added: Mon, Sep 2, 2041; Mon, Sep 9, 2041; Mon, Sep 16, 2041.');
+  });
+
+  test('TC-ENH-08-11: one customer\x27s alert that can\x27t be queued never stops the others; its new date goes at the next check', async () => {
+    const notifications = require('../../m08-notification/service');
+    const tripD = await f.trip({ name: 'Byblos', price: 400, departures: [['2041-05-10', '2041-05-12']] });
+    for (const as of [asRana, asMona]) {
+      await as.put(`/api/v1/saved-trips/${tripD.pkg.id}`).expect(200);
+      await as.patch(`/api/v1/saved-trips/${tripD.pkg.id}`).send({ alerts: true }).expect(200);
+    }
+    const first = (await prisma.savedPackage.findMany({ where: { packageId: tripD.pkg.id }, orderBy: { id: 'asc' } }))[0];
+    const spy = jest.spyOn(notifications, 'savedTripAlert').mockRejectedValueOnce(new Error('database unavailable'));
+    try {
+      await asAdmin.post(`/api/v1/packages/${tripD.pkg.id}/departures`).send({ departureDate: '2041-10-05', returnDate: '2041-10-08', totalPlaces: 20 }).expect(201);
+      await idle();
+    } finally {
+      spy.mockRestore();
+    }
+    const failed = first.customerId === rana.id ? rana : mona;
+    const other = failed === rana ? mona : rana;
+    expect(await alertsTo(other, tripD)).toHaveLength(1); // the loop went on
+    expect(await alertsTo(failed, tripD)).toHaveLength(0);
+    expect((await savedRow(failed, tripD)).pendingDates).toEqual(['2041-10-05']);
+
+    await customers.checkSavedTripPrices(); // the daily job (or the next catalog change)
+    const sent = await alertsTo(failed, tripD);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].bodyText).toContain('A new departure was added: Sat, Oct 5, 2041.');
+    expect((await savedRow(failed, tripD)).pendingDates).toEqual([]);
+    expect(await alertsTo(other, tripD)).toHaveLength(1); // nothing twice
+  });
+
+  test('TC-ENH-08-12: turning alerts off or unsaving stops the alert emails not sent yet (held by the daily email limit)', async () => {
+    const tripE = await f.trip({ name: 'Baalbek', price: 300, departures: [['2041-05-15', '2041-05-16']] });
+    await asRana.put(`/api/v1/saved-trips/${tripE.pkg.id}`).expect(200);
+    await asRana.patch(`/api/v1/saved-trips/${tripE.pkg.id}`).send({ alerts: true }).expect(200);
+    const waiting = (week) =>
+      prisma.emailMessage.create({
+        data: { recipient: rana.email, subject: 'New date', bodyHtml: '<p>New date</p>', status: 'WAITING', customerId: rana.id, nextTryAt: at('2041-03-05'), retryUntil: at('2041-03-06'), dedupeKey: `saved-trip:${rana.id}:${tripE.pkg.id}:${week}` },
+      });
+    const held = await waiting(MONDAY);
+    const otherTrip = await prisma.emailMessage.create({
+      data: { recipient: rana.email, subject: 'Other', bodyHtml: '<p>x</p>', status: 'WAITING', dedupeKey: `saved-trip:${rana.id}:${tripA.pkg.id}9:${MONDAY}` },
+    });
+    await asRana.patch(`/api/v1/saved-trips/${tripE.pkg.id}`).send({ alerts: false }).expect(200);
+    expect(await prisma.emailMessage.findUnique({ where: { id: held.id } })).toMatchObject({ status: 'FAILED', lastError: 'Not sent: the customer turned the alerts for this trip off.' });
+    expect((await prisma.emailMessage.findUnique({ where: { id: otherTrip.id } })).status).toBe('WAITING'); // another trip's
+    // An administrator can't send it again from the outbox either.
+    expect((await asAdmin.post(`/api/v1/admin/emails/${held.id}/resend`).expect(409)).body.error).toMatch(/turned the trip's alerts off/);
+
+    const later = await waiting(addDaysIso(MONDAY, 7));
+    await asRana.delete(`/api/v1/saved-trips/${tripE.pkg.id}`).expect(204);
+    expect((await prisma.emailMessage.findUnique({ where: { id: later.id } })).status).toBe('FAILED');
+    await prisma.emailMessage.delete({ where: { id: otherTrip.id } });
+  });
+
+  test('TC-ENH-08-13: a discounted trip\x27s "From" price keeps its crossed-out price (package page and Saved trips)', async () => {
+    const { fromPrice } = (await request(app).get(`/api/v1/packages/${tripA.pkg.id}`).expect(200)).body.package ?? (await request(app).get(`/api/v1/packages/${tripA.pkg.id}`).expect(200)).body;
+    expect(fromPrice).toMatchObject({ discountPercent: 30 });
+    expect(Number(fromPrice.oldPrice)).toBe(1000);
+    expect(Number(fromPrice.pricePerPerson)).toBe(700);
+    const trip = (await asRana.get('/api/v1/saved-trips').expect(200)).body.trips.find((t) => t.packageId === tripA.pkg.id);
+    expect(Number(trip.fromPrice.oldPrice)).toBe(1000);
+    expect(Number(trip.nextDeparture.oldPrice)).toBe(1000);
   });
 
   test('weeks start on Monday at the agency', () => {

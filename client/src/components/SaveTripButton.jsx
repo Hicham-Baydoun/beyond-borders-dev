@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { useSavedTrips } from '../lib/savedTrips.jsx';
-import { cx, useToast } from './ui';
+import { Button, cx, useToast } from './ui';
 
 export function HeartIcon({ filled, className }) {
   return (
@@ -43,22 +43,18 @@ export default function SaveTripButton({ packageId, title, tone = 'plain', class
   };
 
   return (
-    <button
-      type="button"
+    <Button
+      size="icon"
+      variant={tone === 'overlay' ? 'overlay' : 'ghost'}
       onClick={onClick}
       disabled={busy}
       aria-pressed={saved}
       aria-label={saved ? `Remove ${title} from saved trips` : `Save ${title}`}
       title={saved ? 'Saved. Click to remove.' : 'Save this trip'}
-      className={cx(
-        'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-60',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-900',
-        tone === 'overlay' ? 'bg-paper/90 shadow-sm backdrop-blur hover:bg-paper' : 'ring-1 ring-inset ring-primary-900/20 hover:bg-primary-900/5',
-        saved ? 'text-danger-600' : 'text-primary-900',
-        className,
-      )}
+      className={cx(tone !== 'overlay' && 'ring-1 ring-inset ring-primary-900/20', className)}
     >
-      <HeartIcon filled={saved} className="h-5 w-5" />
-    </button>
+      {/* The color is on the icon, so it never competes with the button's own text color. */}
+      <HeartIcon filled={saved} className={cx('h-5 w-5', saved && 'text-danger-600')} />
+    </Button>
   );
 }

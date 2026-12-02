@@ -49,6 +49,8 @@ const MSG = {
   whatsappNumber: 'Not sent: the customer has no phone number WhatsApp can use.',
   whatsappNewNumber: "Not sent: the customer's phone number changed after this message was queued.",
   optedOut: 'The customer has WhatsApp updates turned off, so this message cannot be sent again.',
+  savedTripOff: 'Not sent: the customer turned the alerts for this trip off.',
+  savedTripStopped: 'This alert was stopped when the customer turned the trip\x27s alerts off, so it cannot be sent again.',
   stoppedByOptOut: 'This message was stopped when the customer turned WhatsApp updates off, so it cannot be sent again.',
   newNumber: "The customer's phone number changed after this message was queued, so it cannot be sent again.",
   whatsappOffResend: 'WhatsApp is switched off on the site. Switch it on before sending this message again.',
@@ -202,6 +204,11 @@ const savedTripAlert = ({ customer, trip, oldPrice, newPrice, newDates, stopUrl,
     dedupeKey: `saved-trip:${customer.id}:${trip.id}:${week}`,
   });
 
+// ENH-08: the customer turned a saved trip's alerts off (or unsaved it): its alert emails not sent yet stop. A message
+// being sent at that moment keeps SENT (the status is part of the update's condition).
+const stopSavedTripAlerts = (customerId, packageId) =>
+  repo.stopWaiting(`saved-trip:${customerId}:${packageId}:`, { status: 'FAILED', lastError: MSG.savedTripOff });
+
 // ENH-12: a customer who turns WhatsApp updates off (or whose number changes) gets nothing more there. Their messages
 // not sent yet, waiting or failed, show why at once; sending and Resend check the consent again anyway.
 async function stopWhatsApp(customerId) {
@@ -215,6 +222,7 @@ async function resend(id) {
   if (!row) throw notFound(MSG.notFound);
   if (row.status !== 'FAILED') throw conflict(MSG.notFailed);
   if (row.linkExpiresAt) throw conflict(MSG.oneTimeLink);
+  if (row.lastError === MSG.savedTripOff) throw conflict(MSG.savedTripStopped); // ENH-08: the customer said no
   if (row.channel === 'WHATSAPP') {
     if (!whatsapp.isConfigured()) throw conflict(MSG.whatsappOffResend);
     // A message stopped by an opt-out stays stopped, even if the customer opts in again later.
@@ -361,6 +369,7 @@ module.exports = {
   queue,
   whatsappPaymentLink,
   savedTripAlert, // ENH-08
+  stopSavedTripAlerts,
   stopWhatsApp,
   whatsappAvailable: () => whatsapp.isConfigured(),
   sendDue,

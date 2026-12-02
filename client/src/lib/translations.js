@@ -128,6 +128,8 @@ export const en = {
     whatsappOptIn: 'Also send my booking confirmations, payment links, reminders and new travel documents to this number on WhatsApp.',
   },
   loginPage: {
+    saveTitle: 'Log in to save this trip.',
+    saveBody: 'You will come back to the same page. Saved trips can email you about new dates and price drops.',
     qrAlt: 'Authenticator setup QR code',
     title: 'Welcome back',
     subtitle: 'Log in to see your bookings and travelers.',
@@ -286,6 +288,8 @@ export const ar = {
     whatsappOptIn: 'أرسل أيضاً تأكيدات حجوزاتي وروابط الدفع والتذكيرات ووثائق السفر الجديدة إلى هذا الرقم عبر واتساب.',
   },
   loginPage: {
+    saveTitle: 'سجّل الدخول لحفظ هذه الرحلة.',
+    saveBody: 'ستعود إلى الصفحة نفسها. يمكننا مراسلتك بالبريد عن المواعيد الجديدة وانخفاض الأسعار للرحلات المحفوظة.',
     qrAlt: 'رمز QR لإعداد تطبيق المصادقة',
     title: 'مرحباً بعودتك',
     subtitle: 'سجّل الدخول للاطلاع على حجوزاتك والمسافرين.',

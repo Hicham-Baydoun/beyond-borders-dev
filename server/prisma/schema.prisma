@@ -804,6 +804,8 @@ model SavedPackage {
   package    Package  @relation(fields: [packageId], references: [id], onDelete: Cascade)
   alerts     Boolean  @default(false)
   lastPrice  Decimal  @db.Decimal(10, 2)
+  // New dates ('YYYY-MM-DD') not told yet: held back by the week's limit, or the email could not be queued.
+  pendingDates String[] @default([])
   createdAt  DateTime @default(now())
 
   @@unique([customerId, packageId])

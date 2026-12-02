@@ -93,8 +93,8 @@ export default function Login() {
             </Alert>
           )}
           {toSave && !form.serverError && (
-            <Alert tone="info" title="Log in to save this trip.">
-              You will come back to the same page. Saved trips can email you about new dates and price drops.
+            <Alert tone="info" title={t('loginPage.saveTitle')}>
+              {t('loginPage.saveBody')}
             </Alert>
           )}
           {expired && !form.serverError && (

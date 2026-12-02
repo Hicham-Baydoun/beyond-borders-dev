@@ -8,6 +8,11 @@
 // - At most one email per customer, trip and week: M8's dedupe key holds the trip and the week's Monday.
 // - lastPrice is the price a drop is measured from. A drop that this week's limit held back is kept, so the job tells
 //   it next week if the price is still lower; a rise is recorded silently.
+// - New dates held back (this week's limit, or an email that could not be queued) wait in pendingDates, so the next
+//   check (the daily job at the latest) tells them. One customer's failed email never stops the others'.
+// - Checks of one package run one after the other, and lastPrice is only written over the value the check read, so an
+//   older check can't put back an older price.
+// - Turning alerts off, the email's "Stop alerts" link and unsaving also stop the alert emails not sent yet.
 // - Each email has a signed "Stop alerts" link that turns that trip's alerts off without logging in.
 const crypto = require('crypto');
 const { Prisma } = require('@prisma/client');
@@ -91,7 +96,10 @@ async function save(customerId, packageId) {
   return tripDto(row, s);
 }
 
-const unsave = (customerId, packageId) => prisma.savedPackage.deleteMany({ where: { customerId, packageId } });
+async function unsave(customerId, packageId) {
+  await prisma.savedPackage.deleteMany({ where: { customerId, packageId } });
+  await notifications().stopSavedTripAlerts(customerId, packageId);
+}
 
 // Turning alerts on starts from today's price: a drop is one that happens from now on.
 async function setAlerts(customerId, packageId, alerts) {
@@ -99,6 +107,7 @@ async function setAlerts(customerId, packageId, alerts) {
   const data = { alerts, ...(alerts && s?.available && { lastPrice: s.fromPrice.pricePerPerson }) };
   const { count } = await prisma.savedPackage.updateMany({ where: { customerId, packageId }, data });
   if (!count) throw notFound(MSG.notSaved);
+  if (!alerts) await notifications().stopSavedTripAlerts(customerId, packageId);
   const row = await prisma.savedPackage.findUnique({ where: { customerId_packageId: { customerId, packageId } } });
   if (!row) throw notFound(MSG.notSaved);
   return s?.available ? tripDto(row, s) : { packageId, alerts: row.alerts };
@@ -110,44 +119,78 @@ async function stopAlerts({ id, token }) {
   const row = await prisma.savedPackage.findUnique({ where: { id } });
   if (!row) return { title: null, message: 'This trip is no longer in your saved trips, so it sends no alerts.' };
   await prisma.savedPackage.update({ where: { id }, data: { alerts: false } });
+  await notifications().stopSavedTripAlerts(row.customerId, row.packageId);
   const title = (await search().packageSummaries([row.packageId])).get(row.packageId)?.title ?? null;
   return { title, message: `Alerts are off${title ? ` for ${title}` : ''}. The trip stays in your saved trips.` };
 }
 
 // ---------- Alerts ----------
 
+// Checks of one package wait for each other (the catalog listener and the daily job can overlap).
+const running = new Map();
+function oneAtATime(packageId, fn) {
+  const run = (running.get(packageId) ?? Promise.resolve()).catch(() => {}).then(fn);
+  running.set(packageId, run);
+  const done = () => running.get(packageId) === run && running.delete(packageId);
+  run.then(done, done);
+  return run;
+}
+
 // Every saved row of one package: an email for customers with alerts on when the price dropped below their lastPrice
-// or new dates were added (newDates: 'YYYY-MM-DD'[]), and lastPrice kept up to date. A trip taken off the site sends
-// nothing. Returns { sent }.
-async function checkPackage(packageId, { newDates = [] } = {}) {
+// or new dates were added (newDates: 'YYYY-MM-DD'[], plus the row's pendingDates), and lastPrice kept up to date.
+// A trip taken off the site sends nothing. Returns { sent, failed }.
+const checkPackage = (packageId, options) => oneAtATime(packageId, () => checkPackageNow(packageId, options));
+
+async function checkPackageNow(packageId, { newDates = [] } = {}) {
   const rows = await prisma.savedPackage.findMany({ where: { packageId }, orderBy: { id: 'asc' } });
-  if (!rows.length) return { sent: 0 };
+  if (!rows.length) return { sent: 0, failed: 0 };
   const trip = (await search().packageSummaries([packageId])).get(packageId);
-  if (!trip?.available) return { sent: 0 };
+  if (!trip?.available) return { sent: 0, failed: 0 };
+  const today = agencyToday();
   const price = new D(trip.fromPrice.pricePerPerson);
   const customers = await accounts().customersByIds([...new Set(rows.filter((r) => r.alerts).map((r) => r.customerId))]);
   const week = weekOf();
   let sent = 0;
+  let failed = 0;
   for (const row of rows) {
     const dropped = price.lt(row.lastPrice);
     const customer = row.alerts ? customers.get(row.customerId) : null;
+    // This check's new dates and the ones held back before, still to come, each once and in order.
+    const dates = [...new Set([...row.pendingDates, ...newDates])].filter((d) => d > today).sort();
     let keepLastPrice = false;
-    if (customer?.status === 'ACTIVE' && !customer.deletedAt && (dropped || newDates.length)) {
-      const email = await notifications().savedTripAlert({
-        customer,
-        trip,
-        oldPrice: dropped ? row.lastPrice.toFixed(2) : null,
-        newPrice: dropped ? price.toFixed(2) : null,
-        newDates,
-        stopUrl: stopUrl(row.id),
-        week,
-      });
-      if (email) sent += 1;
-      else keepLastPrice = dropped; // this week's alert is already out: the drop waits for next week
+    let pending = [];
+    if (customer?.status === 'ACTIVE' && !customer.deletedAt && (dropped || dates.length)) {
+      try {
+        const email = await notifications().savedTripAlert({
+          customer,
+          trip,
+          oldPrice: dropped ? row.lastPrice.toFixed(2) : null,
+          newPrice: dropped ? price.toFixed(2) : null,
+          newDates: dates,
+          stopUrl: stopUrl(row.id),
+          week,
+        });
+        if (email) sent += 1;
+        else {
+          keepLastPrice = dropped; // this week's alert is already out: the drop and the dates wait for next week
+          pending = dates;
+        }
+      } catch (err) {
+        // Not queued (a database error): this customer's alert waits for the next check, the others still go.
+        console.error(`Saved trip ${row.id}: the alert could not be queued:`, err.message);
+        failed += 1;
+        keepLastPrice = dropped;
+        pending = dates;
+      }
     }
-    if (!keepLastPrice && !price.eq(row.lastPrice)) await prisma.savedPackage.updateMany({ where: { id: row.id }, data: { lastPrice: price } });
+    const data = {
+      ...(!keepLastPrice && !price.eq(row.lastPrice) && { lastPrice: price }),
+      ...((pending.length || row.pendingDates.length) && { pendingDates: pending }),
+    };
+    // Only over what this check read: a newer baseline (alerts turned on again meanwhile) is never replaced.
+    if (Object.keys(data).length) await prisma.savedPackage.updateMany({ where: { id: row.id, lastPrice: row.lastPrice }, data });
   }
-  return { sent };
+  return { sent, failed };
 }
 
 // catalog.changed (M2): which package may have new dates or a new price.
@@ -167,7 +210,13 @@ async function onCatalogChanged(e) {
 async function checkSavedTripPrices() {
   const packages = await prisma.savedPackage.findMany({ where: { alerts: true }, distinct: ['packageId'], select: { packageId: true }, orderBy: { packageId: 'asc' } });
   let sent = 0;
-  for (const { packageId } of packages) sent += (await checkPackage(packageId)).sent;
+  for (const { packageId } of packages) {
+    try {
+      sent += (await checkPackage(packageId)).sent;
+    } catch (err) {
+      console.error(`Saved trips of package ${packageId}: the check failed:`, err.message); // the next packages still go
+    }
+  }
   return { packages: packages.length, sent };
 }
 

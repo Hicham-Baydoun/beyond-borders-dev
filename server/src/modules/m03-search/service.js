@@ -11,6 +11,9 @@ const repo = require('./repository');
 const reviews = () => require('../m09-reviews/service');
 
 const photoUrl = (id) => (id ? `/api/v1/photos/${id}` : null);
+// The price fields priceView() put on a departure, copied as they are (priceView itself needs the raw price).
+const priceFieldsOf = (d) => ({ pricePerPerson: d.pricePerPerson, oldPrice: d.oldPrice, discountPercent: d.discountPercent, childPrice: d.childPrice, infantPrice: d.infantPrice });
+
 const priceView = (p) => ({
   pricePerPerson: p.pricePerPerson,
   // The price before the discount, shown crossed out; null when no discount applies.
@@ -76,7 +79,7 @@ async function upcomingWithPrices(pkg, today) {
   const departures = upcoming.map((d) => ({ ...d, placesLeft: left.get(d.id) ?? 0, ...priceView(prices.get(d.id)) }));
   const cheapest = departures.reduce((min, d) => (!min || Number(d.pricePerPerson) < Number(min.pricePerPerson) ? d : min), null);
   const fromPrice = cheapest
-    ? priceView(cheapest)
+    ? priceFieldsOf(cheapest)
     : priceView(computePrice({ basePrice: pkg.pricePerPerson, departureDate: today, bookingDate: today, childPercent: pkg.childPercent, infantPercent: pkg.infantPercent }));
   return { departures, fromPrice };
 }
@@ -119,7 +122,7 @@ async function packageSummaries(packageIds) {
         destination: { name: pkg.destination.name, country: pkg.destination.country },
         photoUrl: pkg.photos[0]?.url ?? null,
         available: pkg.status === 'ACTIVE' && pkg.destination.status === 'ACTIVE',
-        nextDeparture: next && { id: next.id, departureDate: next.departureDate, returnDate: next.returnDate, placesLeft: next.placesLeft, ...priceView(next) },
+        nextDeparture: next && { id: next.id, departureDate: next.departureDate, returnDate: next.returnDate, placesLeft: next.placesLeft, ...priceFieldsOf(next) },
         fromPrice,
       };
     }),

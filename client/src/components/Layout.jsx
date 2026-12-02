@@ -11,7 +11,7 @@ import MaintenanceBanner from './MaintenanceBanner.jsx';
 import SettingsMenu, { PinIcon } from './SettingsMenu.jsx';
 import { useLocationPref } from '../lib/location.jsx';
 import { useSavedTrips } from '../lib/savedTrips.jsx';
-import { Button, cx, useToast } from './ui';
+import { Badge, Button, cx, useToast } from './ui';
 import { useTranslation } from 'react-i18next';
 import i18n, { persistLanguage } from '../lib/i18n.js';
 
@@ -36,11 +36,11 @@ function NavItem({ to, label, onClick, large = false, count = 0 }) {
     >
       {label}
       {count > 0 && (
-        <span className="ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-accent-700 px-1.5 align-[0.1em] font-sans text-[0.65rem] font-semibold leading-5 tracking-normal text-paper">
+        <Badge tone="accent" className="ms-1.5 align-[0.1em] font-sans tracking-normal">
           <span className="sr-only">(</span>
           {count}
           <span className="sr-only">)</span>
-        </span>
+        </Badge>
       )}
     </NavLink>
   );
