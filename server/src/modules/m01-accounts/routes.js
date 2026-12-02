@@ -22,16 +22,43 @@ const authLimiter = rateLimit({
     res.status(429).json({ error: 'Too many attempts from your network. Wait 15 minutes, then try again.' }),
 });
 
-router.post('/auth/register', publicRoute, authLimiter, challenge, validate({ body: schemas.register }), controller.register);
+router.post(
+  '/auth/register',
+  publicRoute,
+  authLimiter,
+  challenge,
+  validate({ body: schemas.register }),
+  controller.register,
+);
 router.post('/auth/confirm', publicRoute, validate({ body: schemas.token }), controller.confirm);
-router.post('/auth/confirm/resend', publicRoute, authLimiter, challenge, validate({ body: schemas.resend }), controller.resend);
+router.post(
+  '/auth/confirm/resend',
+  publicRoute,
+  authLimiter,
+  challenge,
+  validate({ body: schemas.resend }),
+  controller.resend,
+);
 router.post('/auth/login', publicRoute, authLimiter, validate({ body: schemas.login }), controller.login);
 router.post('/auth/logout', publicRoute, controller.logout);
 router.get('/auth/me', requireRole(Roles.CUSTOMER, Roles.AGENT, Roles.ADMINISTRATOR, Roles.SUPER_ADMIN), controller.me);
 
 // FR-ACC-05 forgotten password (also completes staff invitations)
-router.post('/auth/password/forgot', publicRoute, authLimiter, challenge, validate({ body: schemas.resend }), controller.forgotPassword);
-router.post('/auth/password/reset', publicRoute, authLimiter, validate({ body: schemas.resetPassword }), controller.resetPassword);
+router.post(
+  '/auth/password/forgot',
+  publicRoute,
+  authLimiter,
+  challenge,
+  validate({ body: schemas.resend }),
+  controller.forgotPassword,
+);
+router.post(
+  '/auth/password/reset',
+  publicRoute,
+  authLimiter,
+  validate({ body: schemas.resetPassword }),
+  controller.resetPassword,
+);
 
 // FR-ACC-06 staff accounts. Administrators and super admins; the service limits a branch administrator
 // to the agents of their own branch.
@@ -43,7 +70,13 @@ router.patch('/staff/:id', admin, idParam, validate({ body: schemas.staffUpdate 
 router.post('/staff/:id/deactivate', admin, idParam, controller.deactivateStaff);
 router.post('/staff/:id/invitation', admin, idParam, controller.resendStaffInvitation);
 // Super admin only: set a new password for a staff member. Passwords are never shown, only replaced.
-router.post('/staff/:id/password', requireRole(Roles.SUPER_ADMIN), idParam, validate({ body: schemas.staffSetPassword }), controller.setStaffPassword);
+router.post(
+  '/staff/:id/password',
+  requireRole(Roles.SUPER_ADMIN),
+  idParam,
+  validate({ body: schemas.staffSetPassword }),
+  controller.setStaffPassword,
+);
 
 // Branches: a branch administrator can read their own branch; only a super admin changes them.
 const superAdmin = requireRole(Roles.SUPER_ADMIN);
@@ -58,21 +91,46 @@ const { z } = require('zod');
 const { handle, sessionCall, actor } = require('../../lib/http');
 const twoStep = require('./twoStep');
 const customer = requireRole(Roles.CUSTOMER);
-router.get('/profile/export', customer, validate({ query: z.object({ format: z.enum(['json', 'pdf']).default('json') }) }), handle(async (req, res) => {
-  const data = await privacy.exportData(req.user.id);
-  const format = req.query.format;
-  res.set('Cache-Control', 'private, no-store').attachment('beyond-borders-data.' + format);
-  if (format === 'pdf') return res.type('application/pdf').send(privacy.toPdf(data));
-  res.json(data);
-}));
-router.delete('/profile', customer, authLimiter, validate({ body: z.object({ password: z.string().min(1).max(128) }) }), handle(async (req, res) => {
-  await privacy.remove(req.user.id, req.body.password);
-  await sessionCall(cb => req.session.destroy(cb));
-  res.clearCookie('bbtms.sid').sendStatus(204);
-}));
+router.patch(
+  '/profile/language',
+  customer,
+  validate({ body: z.object({ language: z.enum(['en', 'ar']) }) }),
+  controller.updateLanguage,
+);
+router.get(
+  '/profile/export',
+  customer,
+  validate({ query: z.object({ format: z.enum(['json', 'pdf']).default('json') }) }),
+  handle(async (req, res) => {
+    const data = await privacy.exportData(req.user.id);
+    const format = req.query.format;
+    res.set('Cache-Control', 'private, no-store').attachment('beyond-borders-data.' + format);
+    if (format === 'pdf') return res.type('application/pdf').send(privacy.toPdf(data));
+    res.json(data);
+  }),
+);
+router.delete(
+  '/profile',
+  customer,
+  authLimiter,
+  validate({ body: z.object({ password: z.string().min(1).max(128) }) }),
+  handle(async (req, res) => {
+    await privacy.remove(req.user.id, req.body.password);
+    await sessionCall((cb) => req.session.destroy(cb));
+    res.clearCookie('bbtms.sid').sendStatus(204);
+  }),
+);
 
 // ENH-12 (KAN-117): booking updates on WhatsApp, chosen by the customer.
 const service = require('./service');
+
+// The open branches a visitor can choose when they register (name and city only).
+router.get('/branches/open', publicRoute, handle(async (_req, res) => res.json({ branches: await service.openBranches() })));
+
+// The customer's branch: its staff see the customer and their online bookings. The customer may change it.
+router.get('/profile/branch', customer, handle(async (req, res) => res.json(await service.ownBranch(req.user.id))));
+router.put('/profile/branch', customer, validate({ body: z.object({ branchId: z.coerce.number({ invalid_type_error: 'Choose a branch.' }).int().positive('Choose a branch.') }) }), handle(async (req, res) =>
+  res.json({ ...(await service.setOwnBranch(req.user, req.body.branchId)), message: 'Your branch is saved.' })));
 router.get('/profile/whatsapp', customer, handle(async (req, res) => res.json(await service.whatsappPreference(req.user.id))));
 router.put('/profile/whatsapp', customer, validate({ body: z.object({ optIn: z.boolean({ required_error: 'Say whether you want WhatsApp updates.' }) }) }), handle(async (req, res) =>
   res.json(await service.setWhatsappOptIn(req.user, req.body.optIn))));
@@ -88,3 +146,4 @@ router.put('/staff/:id/two-step', admin, validate.id, validate({ body: z.object(
   res.sendStatus(204);
 }));
 module.exports = router;
+

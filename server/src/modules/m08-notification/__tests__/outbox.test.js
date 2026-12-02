@@ -98,7 +98,7 @@ describe('FR-NOT-01 outbox: retries and Resend (Table 27)', () => {
     expect((await prisma.emailMessage.findUnique({ where: { id: row.id } })).status).toBe('FAILED');
     jest.restoreAllMocks();
 
-    const admin = await f.staff('ADMINISTRATOR', { branchId: null });
+    const admin = await f.staff('SUPER_ADMIN');
     const asAdmin = await f.loggedIn(app, admin);
     const list = await asAdmin.get('/api/v1/admin/emails?status=FAILED').expect(200);
     expect(list.body.emails.map((e) => e.id)).toContain(row.id);
@@ -106,6 +106,10 @@ describe('FR-NOT-01 outbox: retries and Resend (Table 27)', () => {
     expect(res.body.email.status).toBe('SENT');
     await asAdmin.post(`/api/v1/admin/emails/${row.id}/resend`).expect(409);
     await (await f.loggedIn(app, nour)).get('/api/v1/admin/emails').expect(403);
+    // The outbox holds every branch's customers' emails: head office only.
+    const asBranchAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+    await asBranchAdmin.get('/api/v1/admin/emails').expect(403);
+    await asBranchAdmin.post(`/api/v1/admin/emails/${row.id}/resend`).expect(403);
   });
 });
 

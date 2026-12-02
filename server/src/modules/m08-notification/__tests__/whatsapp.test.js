@@ -117,7 +117,7 @@ test('a customer who turns WhatsApp off gets nothing more: no waiting message, n
     expect(await prisma.emailMessage.findUnique({ where: { id } })).toMatchObject({ status: 'FAILED', lastError: 'Not sent: the customer turned WhatsApp updates off.' });
   }
 
-  const asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  const asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   const refused = await asAdmin.post(`/api/v1/admin/emails/${gaveUp.id}/resend`).expect(409);
   expect(refused.body.error).toMatch(/stopped when the customer turned WhatsApp updates off/);
   jest.restoreAllMocks();
@@ -186,7 +186,7 @@ test('a message is never redirected: after a new number, an old message fails an
   await notification.sendDue();
   const row = await prisma.emailMessage.findFirst({ where: { channel: 'WHATSAPP', customerId: customer.id } });
   expect(row).toMatchObject({ status: 'FAILED', recipient: '96170555015', lastError: "Not sent: the customer's phone number changed after this message was queued." });
-  const asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  const asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   const refused = await asAdmin.post(`/api/v1/admin/emails/${row.id}/resend`).expect(409);
   expect(refused.body.error).toMatch(/phone number changed/);
   expect(sentTo('96170555016')).toHaveLength(0);
@@ -238,7 +238,7 @@ test('customers choose WhatsApp at sign-up and on their profile; the outbox can 
   const email = `sara${Date.now()}${f.domain}`;
   await request(app)
     .post('/api/v1/auth/register')
-    .send({ fullName: 'Sara Haddad', email, phone: '+961 70 555 006', password: 'Travel2027', whatsappOptIn: true })
+    .send({ fullName: 'Sara Haddad', email, phone: '+961 70 555 006', password: 'Travel2027', whatsappOptIn: true, branchId: (await f.branch()).id })
     .expect(201);
   expect((await prisma.customer.findUnique({ where: { email } })).whatsappOptIn).toBe(true);
 
@@ -251,7 +251,7 @@ test('customers choose WhatsApp at sign-up and on their profile; the outbox can 
   const link = { customer: opted, reference: 'FILTER', amount: '10.00', until: 'Fri 11 Jun, 10:00', link: 'https://bbtravel.example/pay/filter' };
   const message = await notification.whatsappPaymentLink({ ...link, expiresAt: new Date(Date.now() + 3_600_000) });
   const mail = await notification.queue({ to: opted.email, subject: 'Outbox filter check', html: '<p>Outbox filter check</p>' });
-  const asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  const asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   const listed = (await asAdmin.get('/api/v1/admin/emails?status=SENT&channel=WHATSAPP').expect(200)).body.emails;
   expect(listed.map((e) => e.id)).toContain(message.id);
   expect(listed.map((e) => e.id)).not.toContain(mail.id);

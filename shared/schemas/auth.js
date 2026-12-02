@@ -22,10 +22,23 @@ const register = z.object({
     .string({ required_error: 'Enter your phone number.' })
     .trim()
     .regex(/^\+?[\d\s()-]{7,20}$/, 'Enter a valid phone number, for example +961 70 123 456.')
-    .refine((v) => v.replace(/\D/g, '').length >= 7, 'Enter a phone number with at least 7 digits, for example +961 70 123 456.'),
+    .refine(
+      (v) => v.replace(/\D/g, '').length >= 7,
+      'Enter a phone number with at least 7 digits, for example +961 70 123 456.',
+    ),
+  language: z.enum(['en', 'ar']).default('en'),
   password: newPassword,
   // ENH-12 (KAN-117): also send booking updates on WhatsApp (offered only when the site has WhatsApp on).
   whatsappOptIn: z.boolean().optional(),
+  // The branch nearest to the customer: its staff see the customer and their online bookings. A <select> sends a
+  // string; '' means none chosen.
+  branchId: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
+    z
+      .number({ required_error: 'Choose the branch nearest to you.', invalid_type_error: 'Choose the branch nearest to you.' })
+      .int('Choose the branch nearest to you.')
+      .positive('Choose the branch nearest to you.'),
+  ),
 });
 
 const login = z.object({
@@ -51,7 +64,12 @@ const fullName = z.string({ required_error: 'Enter the full name.' }).trim().min
 // A <select> sends '' for 'no branch'; the API also accepts null or a number.
 const branchId = z.preprocess(
   (v) => (v === '' || v === undefined ? undefined : v === null ? null : Number(v)),
-  z.number({ invalid_type_error: 'Choose a branch.' }).int('Choose a branch.').positive('Choose a branch.').nullable().optional(),
+  z
+    .number({ invalid_type_error: 'Choose a branch.' })
+    .int('Choose a branch.')
+    .positive('Choose a branch.')
+    .nullable()
+    .optional(),
 );
 const NEEDS_BRANCH = 'Choose the branch this person works in.';
 const needsBranch = (v) => v.role === 'SUPER_ADMIN' || v.role === undefined || Boolean(v.branchId);
@@ -63,12 +81,23 @@ const staffCreate = z.object({ fullName, email, role: staffRole, branchId });
 const staffCreateWithBranch = staffCreate.refine(needsBranch, { message: NEEDS_BRANCH, path: ['branchId'] });
 const staffUpdate = z
   .object({ fullName: fullName.optional(), role: staffRole.optional(), branchId })
-  .refine((v) => v.fullName !== undefined || v.role !== undefined || v.branchId !== undefined, 'Change the name, role or branch, then save.');
+  .refine(
+    (v) => v.fullName !== undefined || v.role !== undefined || v.branchId !== undefined,
+    'Change the name, role or branch, then save.',
+  );
 const staffUpdateWithBranch = staffUpdate.refine(needsBranch, { message: NEEDS_BRANCH, path: ['branchId'] });
 
 // Branches (offices) of the agency, managed by the super admin.
-const branchName = z.string({ required_error: 'Enter the branch name.' }).trim().min(2, 'Enter the branch name, for example Beirut - Hamra.').max(80, 'Use at most 80 characters.');
-const city = z.string({ required_error: 'Enter the city.' }).trim().min(2, 'Enter the city.').max(80, 'Use at most 80 characters.');
+const branchName = z
+  .string({ required_error: 'Enter the branch name.' })
+  .trim()
+  .min(2, 'Enter the branch name, for example Beirut - Hamra.')
+  .max(80, 'Use at most 80 characters.');
+const city = z
+  .string({ required_error: 'Enter the city.' })
+  .trim()
+  .min(2, 'Enter the city.')
+  .max(80, 'Use at most 80 characters.');
 const branchCreate = z.object({ name: branchName, city });
 const branchUpdate = z
   .object({ name: branchName.optional(), city: city.optional() })
@@ -92,3 +121,4 @@ module.exports = {
   PASSWORD_RULE,
   PASSWORD_HINT: 'At least 8 characters, with at least one letter and one digit.',
 };
+

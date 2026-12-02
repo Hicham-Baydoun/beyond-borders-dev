@@ -18,7 +18,7 @@ afterAll(async () => {
 test('the copy has the same age rates and single supplement, and starts archived', async () => {
   const { pkg } = await f.trip({ price: 650 });
   await prisma.package.update({ where: { id: pkg.id }, data: { childPercent: 70, infantPercent: 10, singleSupplement: 180 } });
-  const asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  const asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   const copy = (await asAdmin.post(`/api/v1/packages/${pkg.id}/duplicate`).expect(201)).body.package;
   copyId = copy.id;
   const row = await prisma.package.findUnique({ where: { id: copy.id } });

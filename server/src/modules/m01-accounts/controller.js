@@ -32,7 +32,9 @@ module.exports = {
 
   resend: handle(async (req, res) => {
     await service.resendConfirmation(req.body.email);
-    res.json({ message: 'If this email has an account waiting for confirmation, we sent a new link. Check your inbox.' });
+    res.json({
+      message: 'If this email has an account waiting for confirmation, we sent a new link. Check your inbox.',
+    });
   }),
 
   login: handle(async (req, res) => {
@@ -115,7 +117,9 @@ module.exports = {
 
   createBranch: handle(async (req, res) => {
     const branch = await service.createBranch(req.body, actor(req));
-    res.status(201).json({ branch, message: `${branch.name} is ready. Add its administrator and agents on the Staff page.` });
+    res
+      .status(201)
+      .json({ branch, message: `${branch.name} is ready. Add its administrator and agents on the Staff page.` });
   }),
 
   updateBranch: handle(async (req, res) => {
@@ -140,4 +144,9 @@ module.exports = {
 
   // The session guard has already reloaded the account; requireRole made sure there is one.
   me: (req, res) => res.json({ user: req.user }),
+  updateLanguage: handle(async (req, res) => {
+    const preference = await service.updateLanguage(req.user.id, req.body.language);
+    res.json(preference);
+  }),
 };
+

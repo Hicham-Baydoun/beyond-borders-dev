@@ -9,7 +9,8 @@ module.exports = {
   }),
 
   departureDetails: handle(async (req, res) => {
-    res.json({ departure: await service.departureDetails(req.params.id) });
+    const customerId = req.user?.kind === 'CUSTOMER' ? req.user.id : null; // ENH-01: their own offer counts as free
+    res.json({ departure: await service.departureDetails(req.params.id, { customerId }) });
   }),
 
   packageDetails: handle(async (req, res) => {
