@@ -149,11 +149,11 @@ export function MyWaitlist() {
             </div>
             <div className="flex shrink-0 gap-2">
               {e.status === 'OFFERED' && (
-                <Button size="sm" to={`/book/${e.departureId}?travelers=${e.travelers}`}>
+                <Button to={`/book/${e.departureId}?travelers=${e.travelers}`}>
                   Book now
                 </Button>
               )}
-              <Button size="sm" variant="ghost" onClick={() => leave(e)}>
+              <Button variant="ghost" onClick={() => leave(e)}>
                 Leave the list
               </Button>
             </div>
