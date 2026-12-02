@@ -1,16 +1,7 @@
 // Formats money the same way everywhere a total is shown. Accepts numbers or Prisma Decimal strings.
 import { cx } from './cx.js';
-
-export function formatPrice(amount, currency = 'USD') {
-  const value = typeof amount === 'string' ? Number(amount) : amount;
-  if (value == null || Number.isNaN(value)) return '-';
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
-    maximumFractionDigits: 2,
-  }).format(value);
-}
+import { formatPrice } from '../../lib/price.js';
+export { formatPrice, formatNumber } from '../../lib/price.js';
 
 export default function Price({ amount, currency = 'USD', suffix, className }) {
   return (

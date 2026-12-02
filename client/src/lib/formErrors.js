@@ -9,21 +9,42 @@
  *   "travelers.1.passportExpiry" belongs to a form that has "travelers".
  * @returns {{ fields: Record<string, string>, form: string | null, retry: boolean }}
  */
-export function mapServerErrors(err, knownFields = []) {
+const ERROR_KEYS = new Map([
+  ['Enter your email address.', 'formErrors.emailRequired'],
+  ['Enter a valid email address, for example name@example.com.', 'formErrors.invalidEmail'],
+  ['Enter your password.', 'formErrors.passwordRequired'],
+  ['Choose a password.', 'formErrors.passwordRequired'],
+  ['Use a password of at most 128 characters.', 'formErrors.passwordMax'],
+  ['Use at least 8 characters, with at least one letter and one digit.', 'formErrors.passwordRule'],
+  ['Enter your full name.', 'formErrors.fullNameRequired'],
+  ['Enter your phone number.', 'formErrors.phoneRequired'],
+  ['Enter a valid phone number, for example +961 70 123 456.', 'formErrors.phoneInvalid'],
+  ['Enter a phone number with at least 7 digits, for example +961 70 123 456.', 'formErrors.phoneInvalid'],
+  ['Wrong email or password. Check both and try again.', 'formErrors.wrongLogin'],
+  ['Please confirm your email address first. We can send you a new link.', 'formErrors.unconfirmed'],
+  ['This account has been deactivated. Contact your administrator.', 'formErrors.deactivated'],
+  ['An account with this email already exists. Log in with it instead.', 'formErrors.duplicateEmail'],
+]);
+
+export function mapServerErrors(err, knownFields = [], translate = null) {
+  const localize = (message) => {
+    const key = ERROR_KEYS.get(message);
+    return key && translate ? translate(key) : message;
+  };
   const fields = {};
   const leftovers = [];
   if (err?.status === 400 && err.details && typeof err.details === 'object') {
     for (const [name, messages] of Object.entries(err.details)) {
       const first = Array.isArray(messages) ? messages[0] : messages;
       if (typeof first !== 'string') continue;
-      if (knownFields.includes(name) || knownFields.some((k) => name.startsWith(`${k}.`))) fields[name] = first;
-      else leftovers.push(first);
+      if (knownFields.includes(name) || knownFields.some((k) => name.startsWith(`${k}.`))) fields[name] = localize(first);
+      else leftovers.push(localize(first));
     }
   }
   const hasFieldErrors = Object.keys(fields).length > 0;
   let form = null;
   if (leftovers.length) form = leftovers.join(' ');
-  else if (!hasFieldErrors) form = err?.message || 'Something went wrong. Please try again.';
+  else if (!hasFieldErrors) form = err?.message ? localize(err.message) : (translate ? translate('formErrors.generic') : 'Something went wrong. Please try again.');
   // 409: the data changed under us (for example, places no longer available). Offer to try again.
   return { fields, form, retry: err?.status === 409 };
 }

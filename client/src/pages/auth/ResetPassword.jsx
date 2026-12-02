@@ -9,17 +9,16 @@ import { useApiForm } from '../../lib/useApiForm.js';
 import { Alert, Button } from '../../components/ui';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 import AuthShell from './AuthShell.jsx';
+import { useTranslation } from 'react-i18next';
 
 // Same password rule as the server, plus "type it twice" (only the client needs the repeat).
-const schema = z
-  .object({ newPassword, repeat: z.string() })
-  .refine((v) => v.newPassword === v.repeat, { path: ['repeat'], message: 'The two passwords are different. Type the same password twice.' });
-
 export default function ResetPassword() {
+  const { t, i18n } = useTranslation();
   const [params] = useSearchParams();
   const token = params.get('token');
   const welcome = params.get('welcome') === '1';
   const [done, setDone] = useState(false);
+  const schema = z.object({ newPassword, repeat: z.string() }).refine((v) => v.newPassword === v.repeat, { path: ['repeat'], message: t('resetPassword.mismatch') });
   const form = useApiForm(schema, { newPassword: '', repeat: '' });
 
   const onSubmit = form.submit(async ({ newPassword: password }) => {
@@ -27,14 +26,14 @@ export default function ResetPassword() {
     setDone(true);
   });
 
-  const title = welcome ? 'Choose your password' : 'Choose a new password';
+  const title = welcome ? t('resetPassword.welcomeTitle') : t('resetPassword.newTitle');
 
   if (!token) {
     return (
       <AuthShell title={title}>
         <div className="space-y-4">
-          <Alert tone="danger">This link is incomplete. Open the link from your email again, or request a new one.</Alert>
-          <Button to="/forgot-password" variant="secondary" className="w-full">Request a new link</Button>
+          <Alert tone="danger">{t('resetPassword.incomplete')}</Alert>
+          <Button to="/forgot-password" variant="secondary" className="w-full">{t('resetPassword.requestLink')}</Button>
         </div>
       </AuthShell>
     );
@@ -42,12 +41,12 @@ export default function ResetPassword() {
 
   if (done) {
     return (
-      <AuthShell title="Password saved">
+      <AuthShell title={t('resetPassword.saved')}>
         <div className="space-y-4">
           <Alert tone="success">
-            Your password is saved. {welcome ? 'You can log in now.' : 'Any other device where you were logged in has been signed out.'}
+            {welcome ? t('resetPassword.savedWelcome') : t('resetPassword.savedOther')}
           </Alert>
-          <Button to="/login" className="w-full">Log in</Button>
+          <Button to="/login" className="w-full">{t('resetPassword.login')}</Button>
         </div>
       </AuthShell>
     );
@@ -59,19 +58,19 @@ export default function ResetPassword() {
   return (
     <AuthShell
       title={title}
-      subtitle={welcome ? 'Welcome to Beyond Borders. Pick the password you will use to log in.' : PASSWORD_HINT}
-      footer={<Link to="/login" className="font-semibold text-primary-700 hover:text-primary-900">Back to login</Link>}
+      subtitle={welcome ? t('resetPassword.welcomeSubtitle') : (i18n.language === 'ar' ? t('passwordHint') : PASSWORD_HINT)}
+      footer={<Link to="/login" className="font-semibold text-primary-700 hover:text-primary-900">{t('forgotPassword.back')}</Link>}
     >
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <FormError
           form={form}
           action={
-            linkProblem && !welcome ? <Button size="sm" variant="secondary" to="/forgot-password">Get a new link</Button> : null
+            linkProblem && !welcome ? <Button size="sm" variant="secondary" to="/forgot-password">{t('resetPassword.getNewLink')}</Button> : null
           }
         />
-        <FormInput form={form} name="newPassword" label="New password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
-        <FormInput form={form} name="repeat" label="Repeat the password" type="password" autoComplete="new-password" revealable required />
-        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Save password</Button>
+        <FormInput form={form} name="newPassword" label={t('resetPassword.newPassword')} type="password" autoComplete="new-password" hint={i18n.language === 'ar' ? t('passwordHint') : PASSWORD_HINT} revealable required />
+        <FormInput form={form} name="repeat" label={t('resetPassword.repeat')} type="password" autoComplete="new-password" revealable required />
+        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>{t('resetPassword.save')}</Button>
       </form>
     </AuthShell>
   );
