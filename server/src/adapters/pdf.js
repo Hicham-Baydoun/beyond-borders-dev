@@ -2,7 +2,8 @@
 //
 // A small writer for text documents on A4 with the 14 standard PDF fonts (Helvetica, Helvetica-Bold), so no
 // dependency is needed. It covers what our documents use: headings, paragraphs that wrap, table rows with
-// right-aligned amounts, horizontal rules and page breaks. To get images or other alphabets later, swap this file
+// right-aligned amounts, horizontal rules and page breaks. Laid-out documents (the invoice layout head office
+// designs) draw at exact positions instead, with drawText() and drawLine(). To get images or other alphabets later, swap this file
 // for one built on PDFKit; callers only use createPdf().
 //
 // Text is encoded as WinAnsi (Latin-1): letters outside it (for example Arabic names) print as "?".
@@ -34,6 +35,14 @@ function wrap(text, size, bold, maxWidth) {
   return lines;
 }
 
+// Text longer than width is shortened with "..." so it never runs into the next column.
+function shorten(s, size, bold, width) {
+  if (!width || textWidth(s, size, bold) <= width) return s;
+  let out = s;
+  while (out.length > 1 && textWidth(`${out}...`, size, bold) > width) out = out.slice(0, -1);
+  return `${out.trimEnd()}...`;
+}
+
 function createPdf({ title = 'Document' } = {}) {
   const pages = [];
   let ops;
@@ -45,6 +54,11 @@ function createPdf({ title = 'Document' } = {}) {
     y = PAGE.height - MARGIN;
   }
   newPage();
+
+  const pageAt = (index) => {
+    while (pages.length <= index) pages.push([]);
+    return pages[index];
+  };
 
   const ensure = (height) => {
     if (y - height < MARGIN) newPage();
@@ -71,11 +85,7 @@ function createPdf({ title = 'Document' } = {}) {
       y -= size * LINE;
       for (const c of cells) {
         const b = c.bold ?? bold;
-        let s = latin1(c.text ?? '');
-        if (c.width && textWidth(s, size, b) > c.width) {
-          while (s.length > 1 && textWidth(`${s}...`, size, b) > c.width) s = s.slice(0, -1);
-          s = `${s.trimEnd()}...`;
-        }
+        const s = shorten(latin1(c.text ?? ''), size, b, c.width);
         put(c.align === 'right' ? c.x - textWidth(s, size, b) : c.x, s, size, b);
       }
       return doc;
@@ -94,6 +104,30 @@ function createPdf({ title = 'Document' } = {}) {
     },
     right: PAGE.width - MARGIN,
     left: MARGIN,
+
+    // ---------- Laid-out documents ----------
+    // page: 0 for the first page; pages are added as needed. top: points from the top of the page to the top of the
+    // line. One line inside [x, x + width], aligned left, center or right, shortened with "..." when too long.
+    drawText(page, { x, top, text, size = 10, bold = false, align = 'left', width, gray = false }) {
+      const ops = pageAt(page);
+      const s = shorten(latin1(text ?? ''), size, bold, width);
+      const w = textWidth(s, size, bold);
+      const left = align === 'right' ? x + width - w : align === 'center' ? x + (width - w) / 2 : x;
+      if (gray) ops.push('0.35 0.35 0.35 rg');
+      ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${left.toFixed(2)} ${(PAGE.height - top - size).toFixed(2)} Td (${escape(s)}) Tj ET`);
+      if (gray) ops.push('0 0 0 rg');
+      return doc;
+    },
+    drawLine(page, { x, top, width }) {
+      const y0 = (PAGE.height - top).toFixed(2);
+      pageAt(page).push(`0.6 w ${x.toFixed(2)} ${y0} m ${(x + width).toFixed(2)} ${y0} l S`);
+      return doc;
+    },
+    // The lines a text takes inside a width (for laying out before drawing).
+    wrapText: (text, size, bold, width) => wrap(latin1(text ?? ''), size, bold, width),
+    get pageCount() {
+      return pages.length;
+    },
 
     toBuffer() {
       const objects = [];

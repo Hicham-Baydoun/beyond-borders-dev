@@ -802,6 +802,13 @@ async function roomingList(departureId, user) {
   };
 }
 
+// For M6's invoice layout: the booking with the columns M6 asks for (select: built from the database schema, never
+// passports or other private columns) and its price lines. Null when the booking does not exist.
+async function invoiceRecord(bookingId, select) {
+  const [row, b] = await Promise.all([repo.selectById(bookingId, select), repo.findById(bookingId)]);
+  return row && { ...row, priceLines: linesOf(b) };
+}
+
 // For M11's alerts: of these booking ids, the online bookings of customers of this branch.
 const onlineBookingIdsOfBranch = (ids, branchId) => (ids.length ? repo.onlineBookingIdsOfBranch(ids, branchId) : []);
 
@@ -943,6 +950,7 @@ module.exports = {
   confirmedDepartingOn,
   roomingList,
   onlineBookingIdsOfBranch,
+  invoiceRecord,
   paymentLinkTarget,
   extendHold,
   notePaymentLink,

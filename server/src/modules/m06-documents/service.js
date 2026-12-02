@@ -133,12 +133,20 @@ function build(kind, data) {
   }
 }
 
+// The invoice prints with the layout head office saved (/admin/invoice-layout), if any; otherwise the built-in one.
+// data: bookings.documentData(), when the caller already has it.
+async function make(kind, bookingId, data = null) {
+  const layout = kind === 'invoice' ? await invoiceLayout().current() : null;
+  if (layout) return invoiceLayout().invoiceWithLayout(layout, bookingId);
+  return build(kind, data ?? (await bookings.documentData(bookingId)));
+}
+const invoiceLayout = () => require('./invoiceLayout');
+
 // GET /documents/invoice/:ref and /documents/itinerary/:ref: the owner or staff, confirmed bookings only.
 async function generated(kind, reference, user) {
   const b = await bookings.findForDocuments(reference, user);
   if (!b.confirmedAt) throw GENERATED[kind].notYet();
-  const data = await bookings.documentData(b.id);
-  return { filename: GENERATED[kind].file(b.reference), buffer: build(kind, data) };
+  return { filename: GENERATED[kind].file(b.reference), buffer: await make(kind, b.id) };
 }
 
 // For the confirmation email (M8): writes both PDFs and returns them as attachments ([{ filename, path }]).
@@ -150,7 +158,7 @@ async function ensureBookingDocuments(bookingId, data = null) {
   const files = [];
   for (const kind of ['invoice', 'itinerary']) {
     const filename = GENERATED[kind].file(data.reference);
-    files.push({ filename, path: await storage.write(`documents/${data.reference}/${filename}`, build(kind, data)) });
+    files.push({ filename, path: await storage.write(`documents/${data.reference}/${filename}`, await make(kind, bookingId, data)) });
   }
   return files;
 }

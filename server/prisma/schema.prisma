@@ -554,6 +554,19 @@ model CashRequest {
 
 // ---------- Documents (M6) ----------
 
+// The invoice layout head office designs. Every save is a new row; the newest one prints. layout null: the
+// built-in invoice. layout: { elements: [...] } (shared/invoiceLayout.js).
+model InvoiceLayout {
+  id            Int      @id @default(autoincrement())
+  layout        Json?
+  createdById   Int?
+  createdByName String
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("invoice_layout")
+}
+
 model TravelDocument {
   id           Int          @id @default(autoincrement())
   bookingId    Int
