@@ -50,3 +50,11 @@ services:
       # "false" while there is no mail provider (nobody could confirm their account); "true" once emails arrive.
       - key: REQUIRE_EMAIL_CONFIRMATION
         sync: false
+      # WhatsApp copies of the booking messages (docs/operations/whatsapp.md). Leave off until Meta has approved the
+      # four templates. WHATSAPP_TEMPLATE_LANGUAGE is "en" unless the templates were made in another language.
+      - key: WHATSAPP_ENABLED
+        sync: false # "true" once the templates are approved
+      - key: WHATSAPP_TOKEN
+        sync: false # the system user's permanent token
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false # the numeric Phone number ID from WhatsApp > API Setup, not the phone number

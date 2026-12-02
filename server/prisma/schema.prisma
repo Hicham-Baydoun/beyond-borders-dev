@@ -106,6 +106,14 @@ enum RefundStatus {
   COMPLETED
 }
 
+// Cash at a branch: WAITING for the branch's staff, PAID with the code, CANCELLED (another branch or way to pay,
+// or the booking stopped waiting for payment).
+enum CashRequestStatus {
+  WAITING
+  PAID
+  CANCELLED
+}
+
 enum DocumentType {
   E_TICKET
   HOTEL_VOUCHER
@@ -120,6 +128,12 @@ enum TokenPurpose {
   PAYMENT_LINK // ENH-06: pay one booking by card without logging in; ends with the booking's hold
 }
 
+// ENH-12 (KAN-117): how an outbox message is sent.
+enum MessageChannel {
+  EMAIL
+  WHATSAPP
+}
+
 enum EmailStatus {
   WAITING
   SENT
@@ -132,11 +146,13 @@ model Customer {
   staffNotes CustomerNote[]
   staffTags CustomerTagLink[]
   deletedAt         DateTime?
+  whatsappOptIn     Boolean       @default(false) // ENH-12 (KAN-117): ticked at sign-up or on the profile
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
   phone             String
   phoneDigits       String // normalized digits for search (FR-CUS-02)
+  language          String        @default("en") @db.VarChar(2)
   passwordHash      String? // null until an agent-created customer sets a password
   status            AccountStatus @default(UNCONFIRMED)
   failedLoginCount  Int           @default(0)
@@ -145,6 +161,10 @@ model Customer {
   sessionsRevokedAt DateTime?
   createdByStaffId  Int?
   createdByStaff    StaffUser?    @relation("CustomerCreatedBy", fields: [createdByStaffId], references: [id])
+  // The branch whose staff see this customer and their online bookings. Null: head office's (super admins only).
+  // Chosen at registration (or on the profile); an agent's new customer gets the agent's branch.
+  branchId          Int?
+  branch            Branch?       @relation(fields: [branchId], references: [id])
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
@@ -153,6 +173,7 @@ model Customer {
   waitlist WaitlistEntry[]
 
   @@index([phoneDigits])
+  @@index([branchId])
   @@map("customer")
 }
 
@@ -188,13 +209,14 @@ model StaffUser {
   tokens             AuthToken[]
   expensesEntered    BranchExpense[]
   reviewReplies      Review[]
+  cashCodesIssued    CashRequest[]       @relation("CashCodeIssuedBy")
 
   @@index([branchId])
   @@map("staff_user")
 }
 
-// Agency branches (offices). Customers, packages and departures are shared by all branches;
-// staff belong to one branch. Owned by M1.
+// Agency branches (offices). Packages and departures are shared by all branches; staff belong to one branch, and
+// so do customers (a customer with no branch is head office's). Owned by M1.
 model Branch {
   id        Int      @id @default(autoincrement())
   name      String   @unique @db.VarChar(80)
@@ -203,9 +225,12 @@ model Branch {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  staff    StaffUser[]
-  bookings Booking[]
-  expenses BranchExpense[]
+  staff        StaffUser[]
+  customers    Customer[]
+  invoiceForm  BranchInvoiceForm? // M6: the invoice form this branch prints with
+  bookings     Booking[]
+  expenses     BranchExpense[]
+  cashRequests CashRequest[]
 
   @@map("branch")
 }
@@ -407,6 +432,7 @@ model Booking {
   payments  Payment[]
   documents TravelDocument[]
   review    Review?
+  cashRequests CashRequest[]
 
   @@index([departureId, status])
   @@index([customerId])
@@ -493,13 +519,71 @@ model Payment {
   recordedByStaffId Int?
   recordedByStaff   StaffUser?    @relation("PaymentRecordedBy", fields: [recordedByStaffId], references: [id])
   paidOn            DateTime      @default(now())
+  cashRequest       CashRequest?
 
   @@index([bookingId])
   @@index([paidOn])
   @@map("payment")
 }
 
+// Cash at a branch (owned by M5). The customer chose to pay cash at a branch; a staff member there takes the money
+// and gets a one-time code, which they type on the customer's screen. Only an HMAC of the code is kept, and it stops
+// working after codeExpiresAt or 5 wrong tries. At most one WAITING request per booking (partial unique index in
+// the migration).
+model CashRequest {
+  id             Int               @id @default(autoincrement())
+  bookingId      Int
+  booking        Booking           @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  branchId       Int
+  branch         Branch            @relation(fields: [branchId], references: [id])
+  status         CashRequestStatus @default(WAITING)
+  codeHash       String?
+  codeExpiresAt  DateTime?
+  codeIssuedAt   DateTime?
+  codeIssuedById Int?
+  codeIssuedBy   StaffUser?        @relation("CashCodeIssuedBy", fields: [codeIssuedById], references: [id], onDelete: SetNull)
+  wrongCodes     Int               @default(0)
+  // The CASH payment the code confirmed.
+  paymentId      Int?              @unique
+  payment        Payment?          @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  createdAt      DateTime          @default(now())
+  closedAt       DateTime?
+
+  @@index([branchId, status])
+  @@index([bookingId])
+  @@map("cash_request")
+}
+
 // ---------- Documents (M6) ----------
+
+// Invoice forms head office designs. layout: { elements: [...] } (shared/invoiceLayout.js). A branch prints with the
+// form assigned to it (BranchInvoiceForm); everything else with the default form (at most one, partial unique index
+// in the migration), or the built-in invoice when there is none.
+model InvoiceForm {
+  id            Int      @id @default(autoincrement())
+  name          String   @unique @db.VarChar(80)
+  layout        Json
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  updatedById   Int?
+  updatedByName String
+
+  branches BranchInvoiceForm[]
+
+  @@map("invoice_form")
+}
+
+// Which form a branch's invoices print with (no row: the default form). Owned by M6.
+model BranchInvoiceForm {
+  branchId Int         @id
+  branch   Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  formId   Int
+  form     InvoiceForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+  @@map("branch_invoice_form")
+}
 
 model TravelDocument {
   id           Int          @id @default(autoincrement())
@@ -573,6 +657,12 @@ model EmailMessage {
   bodyText    String?
   attachments Json? // [{ filename, path }]
   status      EmailStatus @default(WAITING)
+  // ENH-12 (KAN-117): WHATSAPP rows hold the template name in subject, its parameters (JSON) in bodyText and a
+  // readable copy in bodyHtml; recipient is the phone number in international format.
+  channel     MessageChannel @default(EMAIL)
+  // WHATSAPP rows: the customer, whose consent and phone number are read again just before sending (no relation:
+  // M8 asks M1 through its service).
+  customerId  Int?
   attempts    Int         @default(0)
   lastError   String?
   nextTryAt   DateTime    @default(now())
@@ -587,6 +677,8 @@ model EmailMessage {
   createdAt   DateTime    @default(now())
 
   @@index([status, nextTryAt])
+  @@index([channel])
+  @@index([customerId])
   @@map("email_message")
 }
 
@@ -698,3 +790,4 @@ model MailBudget {
   reserved Int @default(0)
   @@map("mail_budget")
 }
+

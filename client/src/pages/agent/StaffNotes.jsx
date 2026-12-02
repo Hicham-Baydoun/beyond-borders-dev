@@ -10,6 +10,7 @@ export function TagBadges({ tags = [] }) {
 export default function StaffNotes({ customer, refresh }) {
   const { user } = useAuth();
   const admin = user.role !== 'AGENT';
+  const headOffice = user.role === 'SUPER_ADMIN'; // the tag list is shared by every branch
   const [tags, setTags] = useState([]);
   const [notes, setNotes] = useState([]);
   const [editing, setEditing] = useState(null);
@@ -52,7 +53,7 @@ export default function StaffNotes({ customer, refresh }) {
         change(async () => { await api(root + '/tags/' + t.id, { method }); refresh(); });
       }} />)}
     </fieldset>
-    {admin && <details><summary>Manage available tags</summary><fieldset disabled={busy || loading} className="flex flex-wrap items-end gap-2">
+    {headOffice && <details><summary>Manage available tags</summary><fieldset disabled={busy || loading} className="flex flex-wrap items-end gap-2">
       <Select label="Tag" value={tagId} onChange={e => { setTagId(e.target.value); setName(tags.find(t => String(t.id) === e.target.value)?.name || ''); }} options={[{ value: '', label: 'New tag' }, ...tags.map(t => ({ value: String(t.id), label: t.name }))]} />
       <Input label="Name" maxLength={60} value={name} onChange={e => setName(e.target.value)} />
       <Button disabled={!name.trim()} onClick={() => manageTag(tagId ? 'PATCH' : 'POST')}>Save tag</Button>

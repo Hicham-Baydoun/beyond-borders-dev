@@ -3,11 +3,14 @@
 
 // "$1,300.00". v: Decimal, string or number.
 // A discount line (ENH-05) is negative: "-$65.00", not "$-65.00".
-const formatUsd = (v) => `${Number(v) < 0 ? '-' : ''}$${Math.abs(Number(v)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const formatUsd = (v, locale = 'en-US') =>
+  locale.startsWith('ar')
+    ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(Number(v))
+    : `${Number(v) < 0 ? '-' : ''}$${Math.abs(Number(v)).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Calendar dates ('YYYY-MM-DD' or a DATE column at UTC midnight): "Sat, Jun 12, 2027".
-const formatLongDate = (iso) =>
-  new Date(`${String(iso instanceof Date ? iso.toISOString() : iso).slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', {
+const formatLongDate = (iso, locale = 'en-US') =>
+  new Date(`${String(iso instanceof Date ? iso.toISOString() : iso).slice(0, 10)}T00:00:00Z`).toLocaleDateString(locale, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -33,3 +36,4 @@ function csvCell(value) {
 }
 
 module.exports = { formatUsd, formatLongDate, formatShortDate, escapeHtml, csvCell };
+

@@ -1,5 +1,7 @@
 // M2 Catalog routes. Mounted under /api/v1.
-// Visitors read active destinations and photos; everything else is for administrators (and super admins).
+// Visitors read active destinations and photos. The catalog is shared by every branch, so everything else
+// (destinations, packages, departures, prices, promotions, extras, promo codes) is head office's: super admins only.
+// Branch administrators get 403, like agents.
 // The public package page and search live in M3.
 const express = require('express');
 const { z } = require('zod');
@@ -23,7 +25,7 @@ const memoryUpload = require('../../middleware/memoryUpload');
 const controller = require('./controller');
 
 const router = express.Router();
-const admin = requireRole(Roles.ADMINISTRATOR);
+const admin = requireRole(Roles.SUPER_ADMIN);
 const body = (schema) => validate({ body: schema });
 
 // Photos: up to 10 files of at most 5 MB, kept in memory until their type is checked (FR-CAT-01).

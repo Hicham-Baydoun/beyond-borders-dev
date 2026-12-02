@@ -63,7 +63,7 @@ beforeAll(async () => {
   trip = await f.trip({ price: 650, places: 20 });
   rana = await f.customer({ fullName: 'Rana Khoury' });
   asAgent = await f.loggedIn(app, await f.staff('AGENT'));
-  asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
 });
 afterEach(() => {
   clock.setNow(BASE);

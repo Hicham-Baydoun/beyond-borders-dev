@@ -1,7 +1,11 @@
 // M5 Payment: turns HTTP requests into service calls.
+const env = require('../../config/env');
 const { handle, actor } = require('../../lib/http');
 const service = require('./service');
 const paymentLink = require('./paymentLink');
+const cashCode = require('./cashCode');
+
+const clockTime = (date) => new Date(date).toLocaleTimeString('en-GB', { timeZone: env.TIME_ZONE, hour: '2-digit', minute: '2-digit' });
 
 module.exports = {
   // KAN-101: send a failed card refund again.
@@ -19,6 +23,42 @@ module.exports = {
   }),
   linkCheckout: handle(async (req, res) => {
     res.json(await paymentLink.checkout(req.params.token));
+  }),
+  linkCard: handle(async (req, res) => {
+    const r = await paymentLink.payByCard(req.params.token, req.body);
+    res.status(201).json({ ...r, message: 'Payment received. The booking is confirmed.' });
+  }),
+
+  // Cash at a branch: the customer's side.
+  cashOptions: handle(async (req, res) => {
+    res.json(await cashCode.forCustomer(req.user, req.query.reference));
+  }),
+  requestCash: handle(async (req, res) => {
+    const request = await cashCode.request(req.user, req.body);
+    res.status(201).json({ request, message: `Pay at the counter of ${request.branch.name}. The staff will type a code here to confirm.` });
+  }),
+  cancelCash: handle(async (req, res) => {
+    res.json(await cashCode.cancel(req.user, req.body.reference));
+  }),
+  confirmCash: handle(async (req, res) => {
+    const r = await cashCode.confirm(req.user, req.body);
+    res.status(201).json({ ...r, message: `Cash received at ${r.branch}. Booking ${req.body.reference} is confirmed.` });
+  }),
+  // The branch's staff.
+  listCash: handle(async (req, res) => {
+    res.json({ requests: await cashCode.listWaiting(actor(req), req.query) });
+  }),
+  issueCashCode: handle(async (req, res) => {
+    const r = await cashCode.issueCode(actor(req), req.params.id);
+    res.status(201).json({ ...r, message: `Type ${r.code} on the customer's screen. It works once, until ${clockTime(r.expiresAt)}.` });
+  }),
+
+  options: handle(async (_req, res) => {
+    res.json(service.paymentOptions());
+  }),
+  payByCard: handle(async (req, res) => {
+    const r = await service.payByCard(req.user, req.body);
+    res.status(201).json({ ...r, message: `Payment received. Booking ${req.body.reference} is confirmed.` });
   }),
 
   checkout: handle(async (req, res) => {

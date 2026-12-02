@@ -7,14 +7,16 @@ import { useLocation } from 'react-router-dom';
 import { MAX_TRAVELERS } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { formatRange } from '../../lib/format.js';
+import { formatRange, dateLocale } from '../../lib/format.js';
 import { Alert, Badge, Button, Modal, Select, Table, useToast } from '../../components/ui';
+import { useTranslation } from 'react-i18next';
 
-const when = (iso) =>
-  new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const when = (iso, locale = 'en-GB') =>
+  new Date(iso).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const countOptions = Array.from({ length: MAX_TRAVELERS }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
 export function JoinWaitlistButton({ departure, travelers = 1 }) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const location = useLocation();
   const toast = useToast();
@@ -30,7 +32,7 @@ export function JoinWaitlistButton({ departure, travelers = 1 }) {
         variant="secondary"
         to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}
       >
-        Join the waiting list
+        {t('waitlist.join')}
       </Button>
     );
   }
@@ -42,7 +44,7 @@ export function JoinWaitlistButton({ departure, travelers = 1 }) {
         method: 'POST',
         body: { departureId: departure.id, travelers: Number(count) },
       });
-      toast.success('You are on the waiting list', r.message);
+      toast.success(t('waitlist.changed'), r.message);
       setOpen(false);
     } catch (err) {
       setError(err.message);
@@ -53,18 +55,17 @@ export function JoinWaitlistButton({ departure, travelers = 1 }) {
   return (
     <>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-        Join the waiting list
+        {t('waitlist.join')}
       </Button>
       {open && (
-        <Modal open onClose={() => setOpen(false)} title="Join the waiting list" dismissible={!busy}>
+        <Modal open onClose={() => setOpen(false)} title={t('waitlist.title')} dismissible={!busy}>
           <div className="mt-4 space-y-4">
             <p className="text-sm text-primary-600">
-              {formatRange(departure.departureDate, departure.returnDate)} is full. If places come back, the first
-              person on the list they fit is emailed, and the places are held for them for 12 hours.
+              {t('waitlist.fullNotice', { range: formatRange(departure.departureDate, departure.returnDate) })}
             </p>
             {error && <Alert tone="danger" title={error} />}
             <Select
-              label="Travelers"
+              label={t('waitlist.travelers')}
               className="max-w-[12rem]"
               value={count}
               onChange={(e) => setCount(e.target.value)}
@@ -72,10 +73,10 @@ export function JoinWaitlistButton({ departure, travelers = 1 }) {
             />
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="secondary" onClick={() => setOpen(false)} disabled={busy}>
-                Cancel
+                {t('waitlist.cancel')}
               </Button>
               <Button onClick={join} loading={busy}>
-                Join the list
+                {t('waitlist.joinList')}
               </Button>
             </div>
           </div>
@@ -86,14 +87,22 @@ export function JoinWaitlistButton({ departure, travelers = 1 }) {
 }
 
 export function MyWaitlist() {
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const [entries, setEntries] = useState([]);
   const [error, setError] = useState(null);
+  // Only the latest load counts: an older one that fails late never hides a newer list.
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const mine = (latest.current += 1);
     setError(null);
     api('/waitlist')
-      .then((r) => setEntries(r.entries))
-      .catch((err) => setError(err.message));
+      .then((r) => {
+        if (mine !== latest.current) return;
+        setEntries(r.entries);
+        setError(null);
+      })
+      .catch((err) => mine === latest.current && setError(err.message));
   }, []);
   useEffect(load, [load]);
   // A failed load says so (with a retry) instead of looking like "not on any waiting list".
@@ -101,10 +110,10 @@ export function MyWaitlist() {
     return (
       <Alert
         tone="warning"
-        title="We could not load your waiting lists"
+        title={t('waitlist.loadedError')}
         action={
           <Button size="sm" variant="secondary" onClick={load}>
-            Try again
+            {t('waitlist.retry')}
           </Button>
         }
       >
@@ -119,13 +128,13 @@ export function MyWaitlist() {
       toast.success(r.message);
       load();
     } catch (err) {
-      toast.error('Not changed', err.message);
+      toast.error(t('waitlist.unchanged'), err.message);
     }
   };
   return (
     <section aria-labelledby="waitlist-title" className="space-y-3">
       <h2 id="waitlist-title" className="text-2xl">
-        Waiting lists
+        {t('waitlist.heading')}
       </h2>
       <ul className="space-y-3">
         {entries.map((e) => (
@@ -137,24 +146,24 @@ export function MyWaitlist() {
               <p className="font-medium text-primary-900">{e.departure?.package.title}</p>
               <p className="text-sm text-primary-600">
                 {e.departure && formatRange(e.departure.departureDate, e.departure.returnDate)} · {e.travelers}{' '}
-                {e.travelers === 1 ? 'traveler' : 'travelers'}
+                {t(e.travelers === 1 ? 'waitlist.traveler' : 'waitlist.travelersPlural')}
               </p>
               {e.status === 'OFFERED' ? (
                 <p className="mt-1 text-sm font-medium text-accent-700">
-                  Places are held for you until {when(e.offerExpiresAt)}.
+                  {t('waitlist.heldUntil', { date: when(e.offerExpiresAt, dateLocale(i18n.language)) })}
                 </p>
               ) : (
-                <p className="mt-1 text-sm text-primary-600">You are number {e.position} on the list.</p>
+                <p className="mt-1 text-sm text-primary-600">{t('waitlist.position', { position: e.position })}</p>
               )}
             </div>
             <div className="flex shrink-0 gap-2">
               {e.status === 'OFFERED' && (
                 <Button to={`/book/${e.departureId}?travelers=${e.travelers}`}>
-                  Book now
+                  {t('waitlist.bookNow')}
                 </Button>
               )}
               <Button variant="ghost" onClick={() => leave(e)}>
-                Leave the list
+                {t('waitlist.leave')}
               </Button>
             </div>
           </li>
@@ -164,15 +173,8 @@ export function MyWaitlist() {
   );
 }
 
-const STATUS = {
-  WAITING: ['neutral', 'Waiting'],
-  OFFERED: ['warning', 'Offered'],
-  BOOKED: ['success', 'Booked'],
-  EXPIRED: ['neutral', 'Offer expired'],
-  LEFT: ['neutral', 'Left'],
-};
-
 export function DepartureWaitlist({ departureId }) {
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const [state, setState] = useState({ loading: true, error: null, entries: [] });
   // Only the latest request for the current departure may fill the table (another departure's entries never show).
@@ -193,17 +195,17 @@ export function DepartureWaitlist({ departureId }) {
   const offer = async (e) => {
     try {
       const r = await api(`/waitlist/${e.id}/offer`, { method: 'POST' });
-      toast.success('Places offered', r.message);
+      toast.success(t('waitlist.offered'), r.message);
       load();
     } catch (err) {
-      toast.error('Not offered', err.message);
+      toast.error(t('waitlist.notOffered'), err.message);
     }
   };
   const columns = [
     { key: 'position', header: '#', render: (e) => e.position ?? '' },
     {
       key: 'customer',
-      header: 'Customer',
+      header: t('waitlist.customer'),
       render: (e) => (
         <span>
           {e.customer?.fullName}
@@ -211,14 +213,14 @@ export function DepartureWaitlist({ departureId }) {
         </span>
       ),
     },
-    { key: 'travelers', header: 'Travelers', align: 'right', render: (e) => e.travelers },
+    { key: 'travelers', header: t('waitlist.travelers'), align: 'right', render: (e) => e.travelers },
     {
       key: 'status',
-      header: 'Status',
+      header: t('waitlist.status'),
       render: (e) => (
-        <Badge tone={STATUS[e.status][0]}>
-          {STATUS[e.status][1]}
-          {e.status === 'OFFERED' ? ` until ${when(e.offerExpiresAt)}` : ''}
+        <Badge tone={{ WAITING: 'neutral', OFFERED: 'warning', BOOKED: 'success', EXPIRED: 'neutral', LEFT: 'neutral' }[e.status]}>
+          {t(`waitlist.${({ WAITING: 'waiting', OFFERED: 'offeredStatus', BOOKED: 'booked', EXPIRED: 'expired', LEFT: 'left' })[e.status]}`)}
+          {e.status === 'OFFERED' ? ` ${t('waitlist.until', { date: when(e.offerExpiresAt, dateLocale(i18n.language)) })}` : ''}
         </Badge>
       ),
     },
@@ -229,7 +231,7 @@ export function DepartureWaitlist({ departureId }) {
       render: (e) =>
         e.status === 'WAITING' ? (
           <Button size="sm" variant="secondary" onClick={() => offer(e)}>
-            Offer the places
+            {t('waitlist.offer')}
           </Button>
         ) : null,
     },
@@ -237,19 +239,18 @@ export function DepartureWaitlist({ departureId }) {
   return (
     <section aria-labelledby="dep-waitlist-title" className="space-y-3">
       <h2 id="dep-waitlist-title" className="text-2xl">
-        Waiting list
+        {t('waitlist.staffHeading')}
       </h2>
       <p className="text-sm text-primary-600">
-        Places that come back are offered automatically in this order. You can also offer them by hand, for example to a
-        phone customer.
+        {t('waitlist.staffIntro')}
       </p>
       {state.error ? (
         <Alert
           tone="warning"
-          title="We could not load the waiting list"
+          title={t('waitlist.staffError')}
           action={
             <Button size="sm" variant="secondary" onClick={load}>
-              Try again
+              {t('waitlist.retry')}
             </Button>
           }
         >
@@ -259,10 +260,11 @@ export function DepartureWaitlist({ departureId }) {
         <Table
           columns={columns}
           rows={state.entries}
-          caption="Waiting list"
-          empty={state.loading ? 'Loading…' : 'Nobody is waiting for this departure.'}
+          caption={t('waitlist.staffHeading')}
+          empty={state.loading ? t('waitlist.loading') : t('waitlist.nobody')}
         />
       )}
     </section>
   );
 }
+

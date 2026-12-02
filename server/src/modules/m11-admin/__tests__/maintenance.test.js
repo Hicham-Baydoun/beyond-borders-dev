@@ -47,7 +47,7 @@ const MAR10_0200 = '2027-03-10T00:00:00Z';
 
 beforeAll(async () => {
   await cleanup();
-  admin = await staff('ADMINISTRATOR');
+  admin = await staff('SUPER_ADMIN');
   agent = await staff('AGENT');
 });
 afterEach(() => clock.reset());
@@ -135,10 +135,13 @@ describe('NFR-AVA-01 maintenance notices', () => {
     expect(banner.body.notices.map((n) => n.id)).not.toContain(body.notice.id);
   });
 
-  test('only administrators manage maintenance; everyone can read the banner', async () => {
+  test('only super admins manage maintenance (it takes the whole site down); everyone can read the banner', async () => {
     const ag = await loggedIn(agent);
     await ag.get('/api/v1/admin/maintenance').expect(403);
     await ag.post('/api/v1/admin/maintenance').send({}).expect(403);
+    const branchAdmin = await loggedIn(await staff('ADMINISTRATOR'));
+    await branchAdmin.get('/api/v1/admin/maintenance').expect(403);
+    await branchAdmin.post('/api/v1/admin/maintenance').send({}).expect(403);
     await request(app).get('/api/v1/admin/maintenance').expect(401);
     await request(app).get('/api/v1/maintenance/upcoming').expect(200);
   });

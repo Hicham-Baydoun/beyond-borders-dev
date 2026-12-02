@@ -17,6 +17,7 @@ const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, unauthorized, forbidden, notFound, conflict, gone, locked } = require('../../lib/errors');
 const { NEEDS_BRANCH } = require('@bb/shared');
 const { escapeHtml } = require('../../lib/format');
+const { internationalNumber } = require('../../adapters/whatsapp');
 const repo = require('./repository');
 
 const BCRYPT_COST = 12;
@@ -50,19 +51,26 @@ const onDuplicate = (message) => (err) => {
 
 // What changed, for the audit events: { field: { from, to } } for every field whose value is different.
 const changesFrom = (before, data) =>
-  Object.fromEntries(Object.entries(data).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]));
+  Object.fromEntries(
+    Object.entries(data)
+      .filter(([k, v]) => before[k] !== v)
+      .map(([k, v]) => [k, { from: before[k], to: v }]),
+  );
 
 // Shape returned by /auth/me and set as req.user. role: CUSTOMER | AGENT | ADMINISTRATOR | SUPER_ADMIN.
-// branchId / branchName: the staff member's branch; null for customers and super admins.
+// branchId / branchName: the staff member's branch; null for customers (their branch is on the profile, never used
+// for access) and super admins.
 function sessionUser(kind, account) {
+  const staff = kind === 'STAFF';
   return {
     kind,
     id: account.id,
-    role: kind === 'STAFF' ? account.role : 'CUSTOMER',
+    role: staff ? account.role : 'CUSTOMER',
     name: account.fullName,
     email: account.email,
-    branchId: account.branchId ?? null,
-    branchName: account.branch?.name ?? null,
+    branchId: staff ? (account.branchId ?? null) : null,
+    branchName: staff ? (account.branch?.name ?? null) : null,
+    ...(kind === 'CUSTOMER' && { language: account.language ?? 'en' }), // ENH-11 (KAN-116)
   };
 }
 
@@ -106,26 +114,38 @@ const usePaymentLinkTokens = (bookingId) => repo.updateBookingTokens(bookingId, 
 
 async function sendConfirmation(customer) {
   const link = await issueToken('CONFIRM_EMAIL', { customerId: customer.id }, CONFIRM_HOURS * 60, '/confirm');
-  await sendAccountEmail({
-    to: customer.email,
-    subject: 'Confirm your Beyond Borders account',
-    text: `Hello ${customer.fullName},\n\nConfirm your email address to activate your account:\n${link}\n\nThe link works once and expires in ${CONFIRM_HOURS} hours.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>Confirm your email address to activate your account:</p><p><a href="${link}">Confirm my email</a></p><p>The link works once and expires in ${CONFIRM_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  }, CONFIRM_HOURS * 60);
+  const arabic = customer.language === 'ar';
+  await sendAccountEmail(
+    {
+      to: customer.email,
+      subject: arabic ? 'تأكيد حسابك في بيوند بوردرز' : 'Confirm your Beyond Borders account',
+      text: arabic
+        ? `مرحباً ${customer.fullName}،\n\nأكد بريدك الإلكتروني لتفعيل حسابك:\n${link}\n\nالرابط صالح لاستخدام واحد وينتهي بعد ${CONFIRM_HOURS} ساعة.\n\nبيوند بوردرز للسفر`
+        : `Hello ${customer.fullName},\n\nConfirm your email address to activate your account:\n${link}\n\nThe link works once and expires in ${CONFIRM_HOURS} hours.\n\nBeyond Borders Travel`,
+      html: arabic
+        ? `<div dir="rtl" lang="ar"><p>مرحباً ${escapeHtml(customer.fullName)}،</p><p>أكد بريدك الإلكتروني لتفعيل حسابك:</p><p><a href="${link}">تأكيد بريدي الإلكتروني</a></p><p>الرابط صالح لاستخدام واحد وينتهي بعد ${CONFIRM_HOURS} ساعة.</p><p>بيوند بوردرز للسفر</p></div>`
+        : `<p>Hello ${escapeHtml(customer.fullName)},</p><p>Confirm your email address to activate your account:</p><p><a href="${link}">Confirm my email</a></p><p>The link works once and expires in ${CONFIRM_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+    },
+    CONFIRM_HOURS * 60,
+  );
 }
-
 
 // FR-ACC-01. Public registration only ever creates customers.
 // The account waits for the emailed link (FR-ACC-02), unless REQUIRE_EMAIL_CONFIRMATION=false (a site with no mail
 // provider yet): it is then active at once and no email is sent.
-async function register({ fullName, email, phone, password }) {
+// branchId: the open branch the customer chose; its staff see the customer from now on.
+async function register({ fullName, email, phone, password, language = 'en', whatsappOptIn = false, branchId }) {
   if (await findAccountByEmail(email)) throw conflict(MSG.duplicate);
+  const branch = await getOpenBranch(branchId);
   const customer = await repo
     .createCustomer({
       fullName,
       email,
       phone,
       phoneDigits: phone.replace(/\D/g, ''),
+      language,
+      branchId: branch.id,
+      whatsappOptIn, // ENH-12 (KAN-117)
       passwordHash: await bcrypt.hash(password, BCRYPT_COST),
       status: env.REQUIRE_EMAIL_CONFIRMATION ? 'UNCONFIRMED' : 'ACTIVE',
     })
@@ -133,6 +153,10 @@ async function register({ fullName, email, phone, password }) {
   if (customer.status === 'UNCONFIRMED') await sendConfirmation(customer);
   emit(Events.CUSTOMER_REGISTERED, { customerId: customer.id });
   return { id: customer.id, email: customer.email, status: customer.status };
+}
+
+async function updateLanguage(customerId, language) {
+  return repo.updateCustomerLanguage(customerId, language);
 }
 
 // FR-ACC-02
@@ -221,7 +245,9 @@ async function login({ email, password }, meta = {}) {
 async function getSessionUser(sessionData) {
   if (!sessionData) return null;
   const account =
-    sessionData.kind === 'STAFF' ? await repo.findStaffForSession(sessionData.id) : await repo.findCustomerById(sessionData.id);
+    sessionData.kind === 'STAFF'
+      ? await repo.findStaffForSession(sessionData.id)
+      : await repo.findCustomerById(sessionData.id);
   if (!account || account.status !== 'ACTIVE') return null;
   if (sessionData.kind === 'STAFF' && (account.enrolled || require('./twoStep').required(account)) && sessionData.mfaVersion !== account.mfaVersion) return null;
   if (account.sessionsRevokedAt && (sessionData.loginAt ?? 0) < account.sessionsRevokedAt.getTime()) return null;
@@ -248,12 +274,15 @@ async function requestPasswordReset(email) {
   const { kind, account } = found;
   const owner = kind === 'STAFF' ? { staffId: account.id } : { customerId: account.id };
   const link = await issueToken('RESET_PASSWORD', owner, RESET_MINUTES, '/reset-password');
-  await sendAccountEmail({
-    to: account.email,
-    subject: 'Reset your Beyond Borders password',
-    text: `Hello ${account.fullName},\n\nSomeone (hopefully you) asked to reset your password. Choose a new one here:\n${link}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Someone (hopefully you) asked to reset your password.</p><p><a href="${link}">Choose a new password</a></p><p>The link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.</p><p>Beyond Borders Travel</p>`,
-  }, RESET_MINUTES);
+  await sendAccountEmail(
+    {
+      to: account.email,
+      subject: 'Reset your Beyond Borders password',
+      text: `Hello ${account.fullName},\n\nSomeone (hopefully you) asked to reset your password. Choose a new one here:\n${link}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.\n\nBeyond Borders Travel`,
+      html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Someone (hopefully you) asked to reset your password.</p><p><a href="${link}">Choose a new password</a></p><p>The link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.</p><p>Beyond Borders Travel</p>`,
+    },
+    RESET_MINUTES,
+  );
   emit(Events.PASSWORD_RESET_REQUESTED, { kind, id: account.id });
 }
 
@@ -285,7 +314,8 @@ Object.assign(MSG, {
   notYourself: 'You cannot deactivate your own account. Ask another super admin to do it.',
   lastSuperAdmin: 'This is the last active super admin. Make another person a super admin first.',
   alreadyDeactivated: 'This account is already deactivated.',
-  agentsOnly: 'Branch administrators can add and change travel agents only. Ask a super admin to change administrators.',
+  agentsOnly:
+    'Branch administrators can add and change travel agents only. Ask a super admin to change administrators.',
   onlySuperMoves: 'Only a super admin can change a role or move someone to another branch.',
   noBranch: 'Your account is not linked to a branch. Ask a super admin to add you to one.',
   branchClosed: 'This branch is closed or no longer exists. Choose an open branch.',
@@ -309,26 +339,39 @@ function branchScope(user) {
 
 // Never sends the password hash out; only whether a password has been set yet.
 const staffDto = ({ passwordHash, ...s }) => ({ ...s, hasPassword: Boolean(passwordHash) });
-const fieldError = (field, message) => badRequest('Some fields are not valid. Please correct them and try again.', { [field]: [message] });
+const fieldError = (field, message) =>
+  badRequest('Some fields are not valid. Please correct them and try again.', { [field]: [message] });
 
 // filter.branchId: a super admin may narrow the list to one branch.
 async function listStaff(actor, filter = {}) {
-  const where = isSuper(actor) ? (filter.branchId ? { branchId: filter.branchId } : {}) : { branchId: branchScope(actor) };
+  const where = isSuper(actor)
+    ? filter.branchId
+      ? { branchId: filter.branchId }
+      : {}
+    : { branchId: branchScope(actor) };
   return (await repo.listStaff(where)).map(staffDto);
 }
 
 const ROLE_NAMES = { AGENT: 'travel agent', ADMINISTRATOR: 'branch administrator', SUPER_ADMIN: 'super admin' };
 
 async function sendStaffInvitation(staff) {
-  const link = await issueToken('SET_PASSWORD', { staffId: staff.id }, SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
+  const link = await issueToken(
+    'SET_PASSWORD',
+    { staffId: staff.id },
+    SET_PASSWORD_HOURS * 60,
+    '/reset-password?welcome=1',
+  );
   const where = staff.branch ? ` at ${staff.branch.name}` : '';
   const roleName = `${ROLE_NAMES[staff.role]}${where}`;
-  return sendAccountEmail({
-    to: staff.email,
-    subject: 'Your Beyond Borders staff account',
-    text: `Hello ${staff.fullName},\n\nAn account was created for you as ${roleName}. Choose your password here:\n${link}\n\nThe link works once and expires in ${SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An account was created for you as ${escapeHtml(roleName)}.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  }, SET_PASSWORD_HOURS * 60);
+  return sendAccountEmail(
+    {
+      to: staff.email,
+      subject: 'Your Beyond Borders staff account',
+      text: `Hello ${staff.fullName},\n\nAn account was created for you as ${roleName}. Choose your password here:\n${link}\n\nThe link works once and expires in ${SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
+      html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An account was created for you as ${escapeHtml(roleName)}.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+    },
+    SET_PASSWORD_HOURS * 60,
+  );
 }
 
 // The branch a new or changed account ends up in. Super admins never have one; everyone else must.
@@ -398,7 +441,9 @@ async function deactivateStaff(id, actor) {
   if (id === actor.id) throw conflict(MSG.notYourself);
   const before = await findManageableStaff(id, actor);
   if (before.status === 'DEACTIVATED') throw conflict(MSG.alreadyDeactivated);
-  const updated = changeResult(await repo.changeStaffKeepingASuperAdmin(id, { status: 'DEACTIVATED', sessionsRevokedAt: clock.now() }));
+  const updated = changeResult(
+    await repo.changeStaffKeepingASuperAdmin(id, { status: 'DEACTIVATED', sessionsRevokedAt: clock.now() }),
+  );
   emit(Events.STAFF_DEACTIVATED, { actor, staffId: id });
   return staffDto(updated);
 }
@@ -409,7 +454,8 @@ async function deactivateStaff(id, actor) {
 async function setStaffPassword(id, newPassword, actor) {
   if (id === actor.id) throw conflict('To change your own password, use "Forgot password?" on the login page.');
   const staff = await findManageableStaff(id, actor);
-  if (staff.status !== 'ACTIVE') throw conflict('This account is deactivated. Reactivate it before setting a password.');
+  if (staff.status !== 'ACTIVE')
+    throw conflict('This account is deactivated. Reactivate it before setting a password.');
   const updated = await repo.setStaffPassword(id, await bcrypt.hash(newPassword, BCRYPT_COST), clock.now());
   if (!updated) throw conflict('This account was deactivated a moment ago. Refresh the list.');
   emit(Events.STAFF_PASSWORD_SET, { actor, staffId: id });
@@ -426,7 +472,8 @@ async function setStaffPassword(id, newPassword, actor) {
 async function resendStaffInvitation(id, actor) {
   const staff = await findManageableStaff(id, actor);
   if (staff.status !== 'ACTIVE') throw conflict('This account is deactivated, so it cannot get an invitation.');
-  if (staff.passwordHash) throw conflict('This person has already set a password. They can use "Forgot password" on the login page.');
+  if (staff.passwordHash)
+    throw conflict('This person has already set a password. They can use "Forgot password" on the login page.');
   const emailSent = await sendStaffInvitation(staff);
   emit(Events.STAFF_INVITED, { actor, staffId: id });
   return { emailSent };
@@ -511,61 +558,131 @@ Object.assign(MSG, {
   customerDuplicate: 'A customer with this email already exists.',
   staffEmail: 'This email belongs to a staff account. Use the customer’s own email address.',
   customerNotFound: 'We could not find this customer. Search again.',
+  customerElsewhere: 'A customer with this email already exists, but they belong to another branch (or to head office). Ask a super admin to move them to your branch.',
+  whatsappPhoneChanged: 'The phone number on your account just changed. Reload the page, check the number, then choose again.',
 });
 
 // passwordHash never leaves M1: only whether the customer can log in online yet.
-const customerDto = ({ passwordHash, createdByStaff, ...c }) => ({ ...c, hasPassword: Boolean(passwordHash), createdBy: createdByStaff?.fullName ?? null });
+const customerDto = ({ passwordHash, createdByStaff, ...c }) => ({
+  ...c,
+  hasPassword: Boolean(passwordHash),
+  createdBy: createdByStaff?.fullName ?? null,
+});
 
-// A taken email: 409, with the existing customer's id so the agent's page can link to that record.
-async function assertEmailFree(email, exceptCustomerId) {
+// Customers belong to a branch (null: head office's). Branch staff see their own branch's customers only; a super
+// admin sees every customer. The others look like they do not exist (404), as for bookings.
+function seesCustomer(user, customer) {
+  const scope = branchScope(user);
+  return scope === null || customer.branchId === scope;
+}
+
+// A taken email: 409, with the existing customer's id so the agent's page can link to that record. A customer the
+// actor cannot see gets no id: only the advice to ask head office.
+async function assertEmailFree(email, exceptCustomerId, actor) {
   const found = await findAccountByEmail(email);
   if (!found || (found.kind === 'CUSTOMER' && found.account.id === exceptCustomerId)) return;
   if (found.kind === 'STAFF') throw conflict(MSG.staffEmail, { email: [MSG.staffEmail] });
+  if (actor && !seesCustomer(actor, found.account)) throw conflict(MSG.customerElsewhere, { email: [MSG.customerElsewhere] });
   throw conflict(MSG.customerDuplicate, { email: [MSG.customerDuplicate], customerId: found.account.id });
 }
 
 async function sendCustomerInvitation(customer, staff) {
-  const link = await issueToken('SET_PASSWORD', { customerId: customer.id }, CUSTOMER_SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
-  return sendAccountEmail({
-    to: customer.email,
-    subject: 'Your Beyond Borders account',
-    text: `Hello ${customer.fullName},\n\n${staff.name} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online. Choose your password here:\n${link}\n\nThe link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>${escapeHtml(staff.name)} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  }, CUSTOMER_SET_PASSWORD_HOURS * 60);
+  const link = await issueToken(
+    'SET_PASSWORD',
+    { customerId: customer.id },
+    CUSTOMER_SET_PASSWORD_HOURS * 60,
+    '/reset-password?welcome=1',
+  );
+  return sendAccountEmail(
+    {
+      to: customer.email,
+      subject: 'Your Beyond Borders account',
+      text: `Hello ${customer.fullName},\n\n${staff.name} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online. Choose your password here:\n${link}\n\nThe link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
+      html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>${escapeHtml(staff.name)} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+    },
+    CUSTOMER_SET_PASSWORD_HOURS * 60,
+  );
 }
 
-async function createCustomerByStaff({ fullName, email, phone }, staff) {
-  await assertEmailFree(email);
+// The new customer belongs to the agent's branch; a super admin may choose an open branch or none (head office).
+async function createCustomerByStaff({ fullName, email, phone, branchId }, staff) {
+  await assertEmailFree(email, undefined, staff);
+  const scope = branchScope(staff);
+  const home = scope !== null ? scope : branchId ? (await getOpenBranch(branchId)).id : null;
   const created = await repo
-    .createCustomer({ fullName, email, phone, phoneDigits: phone.replace(/\D/g, ''), status: 'ACTIVE', createdByStaffId: staff.id })
+    .createCustomer({ fullName, email, phone, phoneDigits: phone.replace(/\D/g, ''), status: 'ACTIVE', createdByStaffId: staff.id, branchId: home })
     .catch(onDuplicate(MSG.customerDuplicate));
   const emailSent = await sendCustomerInvitation(created, staff);
   emit(Events.CUSTOMER_CREATED, { actor: staff, customerId: created.id });
   return { customer: customerDto(await repo.findCustomerRecord(created.id)), emailSent };
 }
 
+// Any customer, for the system (emails, documents). Staff pages use getCustomerFor().
 async function getCustomer(id) {
   const c = await repo.findCustomerRecord(id);
   if (!c) throw notFound(MSG.customerNotFound);
   return customerDto(c);
 }
 
+// A customer as a staff member may see them: another branch's customer is 404.
+async function getCustomerFor(user, id) {
+  const c = await getCustomer(id);
+  if (!seesCustomer(user, c)) throw notFound(MSG.customerNotFound);
+  return c;
+}
+
 async function updateCustomer(id, changes, staff) {
-  const before = await getCustomer(id);
-  if (changes.email && changes.email !== before.email) await assertEmailFree(changes.email, id);
-  const data = { ...changes, ...(changes.phone && { phoneDigits: changes.phone.replace(/\D/g, '') }) };
+  const before = await getCustomerFor(staff, id);
+  if (changes.email && changes.email !== before.email) await assertEmailFree(changes.email, id, staff);
+  // ENH-12: WhatsApp consent was given for the old number. A new number needs the customer's own new opt-in, so a
+  // mistyped number never gets booking details. Numbers are compared as WhatsApp sees them ("+961 70..." and
+  // "00961 70..." are the same; an unusable one matches nothing). The reset goes in the same write as the number, so
+  // an opt-in saved meanwhile cannot survive it.
+  const sameNumber = (a, b) => internationalNumber(a) !== null && internationalNumber(a) === internationalNumber(b);
+  const newNumber = changes.phone !== undefined && !sameNumber(changes.phone, before.phone);
+  const effective = { ...changes, ...(newNumber && { whatsappOptIn: false }) };
+  const data = { ...effective, ...(changes.phone && { phoneDigits: changes.phone.replace(/\D/g, '') }) };
   const updated = await repo.updateCustomer(id, data).catch(onDuplicate(MSG.customerDuplicate));
-  emit(Events.CUSTOMER_CHANGED, { actor: staff, customerId: id, changes: changesFrom(before, changes) });
+  if (newNumber) await notifications().stopWhatsApp(id);
+  emit(Events.CUSTOMER_CHANGED, { actor: staff, customerId: id, changes: changesFrom(before, effective) });
   return customerDto(updated);
 }
 
+// Head office (a super admin) moves a customer to another open branch, or to none (head office only).
+async function setCustomerBranch(id, branchId, actor) {
+  const before = await getCustomer(id);
+  const to = branchId === null ? null : (await getOpenBranch(branchId)).id;
+  if (before.branchId === to) return before;
+  const updated = await repo.updateCustomer(id, { branchId: to });
+  emit(Events.CUSTOMER_CHANGED, { actor, customerId: id, changes: { branchId: { from: before.branchId, to } } });
+  return customerDto(updated);
+}
+
+// The customer's own branch on the profile page, and the open branches they can choose.
+async function ownBranch(customerId) {
+  const c = await repo.findCustomerRecord(customerId);
+  if (!c) throw notFound(MSG.customerNotFound);
+  return { branch: c.branch, branches: await openBranches() };
+}
+async function setOwnBranch(customer, branchId) {
+  const before = await repo.findCustomerRecord(customer.id);
+  if (!before) throw notFound(MSG.customerNotFound);
+  const branch = await getOpenBranch(branchId);
+  if (before.branchId !== branch.id) {
+    await repo.updateCustomer(customer.id, { branchId: branch.id });
+    emit(Events.CUSTOMER_CHANGED, { actor: { kind: 'CUSTOMER', id: customer.id, name: customer.name }, customerId: customer.id, changes: { branchId: { from: before.branchId, to: branch.id } } });
+  }
+  return ownBranch(customer.id);
+}
+
 // FR-CUS-02: "khou" finds Khoury; "+961 70 123 456" and "70123456" both find the same phone.
-// An empty term lists the newest customers.
-async function searchCustomers(term = '', customerIds) {
+// An empty term lists the newest customers. branchId: only that branch's customers (undefined: all; M7 passes the
+// staff member's branch, M4's booking search passes none).
+async function searchCustomers(term = '', customerIds, branchId) {
   const t = term.trim();
-  if (!t) return (await repo.recentCustomers(20, customerIds)).map(customerDto);
+  if (!t) return (await repo.recentCustomers(20, customerIds, branchId)).map(customerDto);
   const digits = t.replace(/\D/g, '');
-  return (await repo.searchCustomers({ term: t, customerIds, digits: digits.length >= 6 ? digits : null })).map(customerDto);
+  return (await repo.searchCustomers({ term: t, customerIds, branchId, digits: digits.length >= 6 ? digits : null })).map(customerDto);
 }
 
 // Map(id -> customer) for other modules' lists (booking lists show the customer's name).
@@ -577,7 +694,8 @@ async function customersByIds(ids) {
 // BRN-01/02: which branches' bookings, payments and refunds a staff member sees, as one value every module's
 // repository turns into its own where-clause:
 //   undefined          every branch (a super admin without a filter)
-//   a number           that branch plus online bookings (branch staff; their request can't widen it)
+//   a number           that branch, plus the online bookings of its customers (branch staff; their request can't
+//                      widen it). Online bookings of a customer with no branch are head office's.
 //   { only: id|null }  exactly one branch, or only online bookings (a super admin's filter: an id or 'online')
 function branchFilter(user, requested) {
   const scope = branchScope(user);
@@ -602,13 +720,46 @@ async function getOpenBranch(id) {
   return branch;
 }
 
+// Cash at a branch (M5): the open branches a customer can choose, as { id, name, city }.
+const openBranches = async () => (await repo.listBranches({ active: true })).map(({ id, name, city }) => ({ id, name, city }));
+
 // The full name of an account, for the audit log (FR-ADM-01). kind: 'STAFF' | 'CUSTOMER'. Null if it is gone.
 async function accountName(kind, id) {
   const account = kind === 'STAFF' ? await repo.findStaffById(id) : await repo.findCustomerById(id);
   return account?.fullName ?? null;
 }
 
+// ENH-12 (KAN-117): the customer's WhatsApp choice on the profile page. available: the site has WhatsApp on (M8).
+const whatsappAvailable = () => require('../m08-notification/service').whatsappAvailable();
+async function whatsappPreference(customerId) {
+  const customer = await repo.findCustomerRecord(customerId);
+  if (!customer) throw notFound(MSG.customerNotFound);
+  return { available: whatsappAvailable(), optIn: customer.whatsappOptIn };
+}
+async function setWhatsappOptIn(customer, optIn) {
+  const before = await repo.findCustomerRecord(customer.id);
+  if (!before) throw notFound(MSG.customerNotFound);
+  // The consent is for the number the customer saw: saved only while that number is still the one on the account
+  // (one conditional write), so a number changed by staff in between never inherits it.
+  if (!(await repo.setWhatsappOptInForPhone(customer.id, before.phone, optIn))) throw conflict(MSG.whatsappPhoneChanged);
+  if (!optIn) await notifications().stopWhatsApp(customer.id); // its messages not sent yet stop too
+  if (before.whatsappOptIn !== optIn) {
+    emit(Events.CUSTOMER_CHANGED, { actor: { kind: 'CUSTOMER', id: customer.id, name: customer.name }, customerId: customer.id, changes: { whatsappOptIn: { from: before.whatsappOptIn, to: optIn } } });
+  }
+  return { available: whatsappAvailable(), optIn };
+}
+
+// ENH-12, for M8 just before a WhatsApp message goes out: the customer's consent and phone number as they are now, so
+// an opt-out or a new number counts even for a message queued earlier. A deactivated or deleted account has none.
+async function whatsappContact(customerId) {
+  const c = await repo.findCustomerRecord(customerId);
+  return c ? { optIn: c.status !== 'DEACTIVATED' && c.whatsappOptIn, phone: c.phone } : null;
+}
+
 module.exports = {
+  whatsappPreference,
+  setWhatsappOptIn,
+  whatsappContact,
   issuePaymentLinkToken,
   findPaymentLinkToken,
   extendPaymentLinkTokens,
@@ -619,13 +770,20 @@ module.exports = {
   branchFilter,
   branchFor,
   getOpenBranch,
+  openBranches,
   accountName,
   createCustomerByStaff,
   getCustomer,
+  getCustomerFor,
+  seesCustomer,
+  setCustomerBranch,
+  ownBranch,
+  setOwnBranch,
   updateCustomer,
   searchCustomers,
   customersByIds,
   register,
+  updateLanguage,
   confirmEmail,
   resendConfirmation,
   login,
@@ -647,3 +805,4 @@ module.exports = {
   branchTeams,
   MSG,
 };
+

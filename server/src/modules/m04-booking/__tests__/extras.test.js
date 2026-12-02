@@ -37,7 +37,7 @@ beforeAll(async () => {
   await f.cleanup();
   trip = await f.trip({ price: 650, places: 30 });
   asRana = await f.loggedIn(app, await f.customer());
-  asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   asHeadOffice = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   insurance = (
     await asAdmin

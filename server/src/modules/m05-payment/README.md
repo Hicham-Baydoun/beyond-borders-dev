@@ -47,3 +47,42 @@ answer 403 for branch staff.
   unused links follow the hold.
 - Tracking: `booking.paymentLinkSentAt` / `paymentLinkOpenedAt` on the staff booking page; audit events
   `payment.link_sent`, `payment.link_opened`, `booking.hold_extended`.
+
+## Card form, demo mode (`CARD_PAYMENTS=demo`, the default)
+
+BBTMS is a university project, so card payments need no real gateway. With `CARD_PAYMENTS=demo` the customer types
+the card on our own page (the booking page and the pay-by-link page) and:
+
+- `GET /payments/options` (public) tells the pages which card flow to show: `{ card: 'demo' | 'stripe' }`.
+- `POST /payments/card { reference, cardholder, cardNumber, expiry, cvc }` (customer, own booking) and
+  `POST /pay/:token/card` (payment link, no login) check the card (`cardDetailsSchema` in `@bb/shared`: Luhn, MM/YY,
+  3 or 4 digit code; the server also refuses an expired card), then `src/adapters/demoCardGateway.js` "charges" it
+  with the booking row locked. The payment is recorded like a gateway payment: one `PAYMENT` row, method `CARD`,
+  `gatewayTxnId` `demo_pi_...`, receipt "Visa ending 4242". The booking is confirmed in the same transaction.
+- Test cards: any valid number works (4242 4242 4242 4242); 4000 0000 0000 0002 is declined and
+  4000 0000 0000 9995 has insufficient funds (402, `CARD_DECLINED`, nothing recorded).
+- The card number is never stored or logged; only the brand and the last 4 digits.
+- Refunds of a demo payment go back through the demo gateway and complete at once (BR-05).
+- `CARD_PAYMENTS=stripe` switches the pages back to Stripe Checkout (it needs the Stripe keys) and turns the card
+  routes off (409 `NOT_DEMO`).
+
+## Cash at a branch, confirmed with a code (`cashCode.js`, table `cash_request`)
+
+For a customer who wants to pay cash. Staff recording cash themselves still use `POST /payments/office` (no code).
+
+1. Customer, on `/bookings/:ref`, tab "Cash at a branch": `GET /payments/cash?reference=` lists the open branches
+   (an agent's booking: only its own branch) and any waiting request. `POST /payments/cash { reference, branchId }`
+   saves a WAITING request (choosing again replaces it; one WAITING per booking, partial unique index).
+   `POST /payments/cash/cancel { reference }` goes back to choosing.
+2. Staff of that branch (agents, branch administrators; super admins see every branch) see it on `/agent/cash`
+   (`GET /payments/cash-requests`). After taking the cash they press "Cash received":
+   `POST /payments/cash-requests/:id/code` returns a 6-digit code once. Only an HMAC of it is stored (keyed with
+   `ENCRYPTION_KEY`, bound to the request). It works for 10 minutes, never past the hold, and for 5 tries; a new code
+   replaces the old one. Another branch's staff get 403 `OTHER_BRANCH`.
+3. The staff member types the code on the customer's screen: `POST /payments/cash/confirm { reference, cashCode }`.
+   With the booking row locked: one CASH payment for the full total, receipt `CASH-000123`, recorded by the staff
+   member who got the code; the request becomes PAID; the booking CONFIRMED. Wrong code: 400 with the tries left;
+   then 409 `CODE_LOCKED`, `CODE_EXPIRED` or `NO_CODE`.
+- A booking that stops waiting for payment (paid by card, cancelled, expired) closes its waiting request.
+- Audit events `payment.cash_requested`, `payment.cash_code_issued`, `payment.cash_cancelled`, `payment.received`.
+  No event, log or API answer other than the staff member's own ever carries the code.

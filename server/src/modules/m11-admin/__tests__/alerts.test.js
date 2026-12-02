@@ -117,12 +117,15 @@ describe('ALERT-01 admin alerts', () => {
     expect(audit).toMatchObject({ actorName: 'Layla Admin' });
   });
 
-  test('the dashboard badge counts open alerts and failed emails', async () => {
-    const before = (await asAdmin.get('/api/v1/admin/alerts/summary').expect(200)).body;
+  test('the dashboard badge counts open alerts, and failed emails for super admins only (the outbox is theirs)', async () => {
+    const asSuper = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
+    const before = (await asSuper.get('/api/v1/admin/alerts/summary').expect(200)).body;
     const email = await prisma.emailMessage.create({ data: { recipient: `x${f.domain}`, subject: 'Failed', bodyHtml: '<p>x</p>', status: 'FAILED' } });
-    const after = (await asAdmin.get('/api/v1/admin/alerts/summary').expect(200)).body;
+    const after = (await asSuper.get('/api/v1/admin/alerts/summary').expect(200)).body;
     expect(after.failedEmails).toBe(before.failedEmails + 1);
-    expect(after.openAlerts).toBe((await openList()).length);
+    const branch = (await asAdmin.get('/api/v1/admin/alerts/summary').expect(200)).body;
+    expect(branch.failedEmails).toBe(0);
+    expect(branch.openAlerts).toBe((await openList()).length);
     await prisma.emailMessage.delete({ where: { id: email.id } });
   });
 });
