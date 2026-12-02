@@ -55,7 +55,8 @@ router.post('/branches/:id/reactivate', superAdmin, idParam, controller.reactiva
 
 const privacy = require('./privacy');
 const { z } = require('zod');
-const { handle, sessionCall } = require('../../lib/http');
+const { handle, sessionCall, actor } = require('../../lib/http');
+const twoStep = require('./twoStep');
 const customer = requireRole(Roles.CUSTOMER);
 router.get('/profile/export', customer, validate({ query: z.object({ format: z.enum(['json', 'pdf']).default('json') }) }), handle(async (req, res) => {
   const data = await privacy.exportData(req.user.id);
@@ -70,4 +71,14 @@ router.delete('/profile', customer, authLimiter, validate({ body: z.object({ pas
   res.clearCookie('bbtms.sid').sendStatus(204);
 }));
 
+// KAN-122: two-step sign-in for staff.
+router.post('/auth/two-step', publicRoute, authLimiter, validate({ body: z.object({ code: z.string().min(1).max(64) }) }), controller.verifyMfa);
+router.post('/staff/:id/two-step/reset', superAdmin, validate.id, handle(async (req, res) => {
+  await twoStep.change(req.params.id, actor(req), true);
+  res.sendStatus(204);
+}));
+router.put('/staff/:id/two-step', admin, validate.id, validate({ body: z.object({ required: z.boolean() }) }), handle(async (req, res) => {
+  await twoStep.change(req.params.id, actor(req), false, req.body.required);
+  res.sendStatus(204);
+}));
 module.exports = router;

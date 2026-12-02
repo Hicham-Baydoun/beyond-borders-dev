@@ -24,6 +24,7 @@ const goodProd = () => ({
   SENTRY_DSN: `https://${randomHex().slice(0, 32)}@o1.ingest.sentry.io/1`,
   TURNSTILE_SECRET_KEY: randomSecret(),
   VITE_TURNSTILE_SITE_KEY: randomSecret(),
+  REQUIRE_TWO_STEP_FOR_ADMINS: 'true', // KAN-122
 });
 
 const failed = (vars) => runSafetyChecks(vars).filter((r) => !r.ok).map((r) => `${r.level}:${r.id}`);

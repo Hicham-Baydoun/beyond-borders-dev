@@ -1,5 +1,6 @@
 // Creates the accounts the smoke suite logs in with, in the TEST database only (see playwright.config.js).
 // Idempotent: safe to run before every test run.
+import { createCipheriv, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_TRIP } from './accounts.js';
 
@@ -17,10 +18,15 @@ export default async function globalSetup() {
     for (const account of [E2E_ADMIN, E2E_BRANCH_ADMIN, E2E_AGENT]) {
       const passwordHash = await bcrypt.hash(account.password, 4);
       const branchId = account.role === 'SUPER_ADMIN' ? null : branch.id;
+      const iv = randomBytes(12);
+      const key = Buffer.from(process.env.ENCRYPTION_KEY || '0'.repeat(64), 'hex');
+      const cipher = createCipheriv('aes-256-gcm', key, iv);
+      const encrypted = Buffer.concat([cipher.update(randomBytes(20).toString('hex')), cipher.final()]);
+      const mfaSecret = account.role === 'AGENT' ? null : [iv, cipher.getAuthTag(), encrypted].map(v => v.toString('base64')).join('.');
       await prisma.staffUser.upsert({
         where: { email: account.email },
-        update: { passwordHash, role: account.role, status: 'ACTIVE', failedLoginCount: 0, lockedUntil: null, sessionsRevokedAt: null, branchId },
-        create: { fullName: account.name, email: account.email, role: account.role, passwordHash, branchId },
+        update: { passwordHash, mfaSecret, mfaRecovery: [], role: account.role, status: 'ACTIVE', failedLoginCount: 0, lockedUntil: null, sessionsRevokedAt: null, branchId },
+        create: { fullName: account.name, email: account.email, role: account.role, passwordHash, mfaSecret, branchId },
       });
     }
     // The customer and a bookable trip. Old smoke bookings are removed so the trip never fills up.
