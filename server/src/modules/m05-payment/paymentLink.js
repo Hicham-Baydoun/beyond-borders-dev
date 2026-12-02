@@ -115,9 +115,17 @@ async function checkout(token) {
   });
 }
 
+// CARD_PAYMENTS=demo: the card form on the link's page. The booking's customer is the one paying.
+async function payByCard(token, card) {
+  const view = await bookingFor(token);
+  const b = await bookings.getBookingForPaymentById(view.id);
+  const r = await payments().chargeDemoCard(b, card, { kind: 'CUSTOMER', id: b.customerId, name: view.customerName });
+  return { ...r, reference: b.reference };
+}
+
 // Once paid (by the link or any other way), the booking's links are used up.
 function listen() {
   on(Events.BOOKING_CONFIRMED, ({ bookingId }) => accounts.usePaymentLinkTokens(bookingId));
 }
 
-module.exports = { send, emailLink, open, checkout, listen, MSG };
+module.exports = { send, emailLink, open, checkout, payByCard, listen, MSG };

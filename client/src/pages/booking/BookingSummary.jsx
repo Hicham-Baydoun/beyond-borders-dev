@@ -1,4 +1,5 @@
-// /bookings/:ref: the customer's booking. While held: the 15-minute countdown and "Pay by card".
+// /bookings/:ref: the customer's booking. While held: the 15-minute countdown and two ways to pay: the card form (or,
+// with CARD_PAYMENTS=stripe, "Pay by card" to Stripe Checkout), or cash at a branch confirmed with the staff's code.
 // Afterwards: payments and refunds, traveler changes until 7 days before departure (FR-BKG-05) and cancelling
 // with the refund shown first (FR-BKG-06). The status only changes on the server (FR-PAY-03, FR-BKG-10).
 import { useCallback, useEffect, useState } from 'react';
@@ -9,7 +10,8 @@ import { formatDay, formatRange } from '../../lib/format.js';
 import { Alert, BookingStatusBadge, Button, Spinner, Table, formatPrice, useToast } from '../../components/ui';
 import { CancelBookingDialog, DocumentsSection, EditTravelersDialog, PaymentsTable } from './BookingActions.jsx';
 import { ReviewSection } from './Review.jsx';
-import { PayButton, mmss, useCountdown } from './payment.jsx';
+import { CardForm, PayButton, mmss, useCountdown, usePaymentOptions } from './payment.jsx';
+import CashPayment, { useCash } from './CashPayment.jsx';
 
 export function useBooking(reference) {
   const [state, setState] = useState({ loading: true, error: null, booking: null });
@@ -61,9 +63,44 @@ export function PriceLines({ booking }) {
   );
 }
 
-function PaySection({ booking }) {
-  const left = useCountdown(booking.holdSecondsLeft);
+function CardPayment({ booking, onPaid }) {
+  const options = usePaymentOptions();
+  if (!options) return <Spinner label="Loading the payment options" />;
+  if (options.card === 'stripe') {
+    return (
+      <>
+        <p className="text-sm text-primary-600">
+          You pay {formatPrice(booking.totalPrice)} by card on our payment provider&apos;s secure page. Your booking is confirmed as soon as they tell us the payment went through.
+        </p>
+        <PayButton reference={booking.reference} />
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="text-sm text-primary-600">You pay the full {formatPrice(booking.totalPrice)} now. Your booking is confirmed as soon as the card is accepted.</p>
+      <CardForm amount={booking.totalPrice} path="/payments/card" body={{ reference: booking.reference }} onPaid={onPaid} />
+    </>
+  );
+}
+
+const PAY_TABS = [
+  { id: 'card', label: 'Card' },
+  { id: 'cash', label: 'Cash at a branch' },
+];
+
+// Card, or cash at a branch (the staff there type a one-time code on this screen). A customer already waiting at a
+// branch counter comes back to the cash tab.
+function PaySection({ booking, onPaid, onChanged }) {
   if (booking.status !== 'PENDING') return null;
+  return <PayOptions booking={booking} onPaid={onPaid} onChanged={onChanged} />;
+}
+
+function PayOptions({ booking, onPaid, onChanged }) {
+  const left = useCountdown(booking.holdSecondsLeft);
+  const cash = useCash(booking.reference, onChanged);
+  const [tab, setTab] = useState(null);
+  const shown = tab ?? (cash.data?.request ? 'cash' : 'card');
   if (left === 0) {
     return (
       <Alert tone="warning" title="The time to pay has ended" action={<Button size="sm" variant="secondary" to={`/packages/${booking.departure.package.id}`}>Book again</Button>}>
@@ -79,10 +116,18 @@ function PaySection({ booking }) {
           Places held for <strong>{mmss(left)}</strong>
         </p>
       </div>
-      <p className="text-sm text-primary-600">
-        You pay {formatPrice(booking.totalPrice)} by card on our payment provider&apos;s secure page. Your booking is confirmed as soon as they tell us the payment went through.
-      </p>
-      <PayButton reference={booking.reference} />
+      <div role="group" aria-label="How to pay" className="flex flex-wrap gap-2">
+        {PAY_TABS.map((t) => (
+          <Button key={t.id} size="sm" variant={shown === t.id ? 'primary' : 'secondary'} aria-pressed={shown === t.id} onClick={() => setTab(t.id)}>
+            {t.label}
+          </Button>
+        ))}
+      </div>
+      {shown === 'card' ? (
+        <CardPayment booking={booking} onPaid={onPaid} />
+      ) : (
+        <CashPayment booking={booking} secondsLeft={left} cash={cash} onPaid={onPaid} />
+      )}
     </section>
   );
 }
@@ -127,7 +172,14 @@ export default function BookingSummary() {
         </Alert>
       )}
 
-      <PaySection booking={booking} />
+      <PaySection
+        booking={booking}
+        onPaid={(r) => {
+          toast.success('Payment received', r.message);
+          reload();
+        }}
+        onChanged={reload}
+      />
 
       {(booking.canEditTravelers || booking.canCancel) && (
         <div className="flex flex-wrap gap-3">

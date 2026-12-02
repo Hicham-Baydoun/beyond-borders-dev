@@ -63,4 +63,44 @@ async function claimRefundRetry(id, marker) {
 }
 const findManyByIds = (ids) => prisma.payment.findMany({ where: { id: { in: ids } } });
 
-module.exports = { claimRefundRetry, findManyByIds, findByGatewayTxn, findById, create, update, listForBooking, totals, totalsByBooking, latestPayment, completePendingRefund, countPendingRefunds, listRefunds };
+// ---------- Cash at a branch (table cash_request) ----------
+
+const withCashDetails = { branch: { select: { id: true, name: true, city: true } }, codeIssuedBy: { select: { id: true, fullName: true } } };
+
+const cash = {
+  findById: (id) => prisma.cashRequest.findUnique({ where: { id }, include: withCashDetails }),
+  waitingFor: (bookingId) => prisma.cashRequest.findFirst({ where: { bookingId, status: 'WAITING' }, include: withCashDetails }),
+  create: (data, db) => db.cashRequest.create({ data, include: withCashDetails }),
+  // Closes the booking's waiting request (another branch chosen, or the booking stopped waiting); returns the count.
+  async cancelWaiting(bookingId, now, db = prisma) {
+    const { count } = await db.cashRequest.updateMany({ where: { bookingId, status: 'WAITING' }, data: { status: 'CANCELLED', codeHash: null, closedAt: now } });
+    return count;
+  },
+  // Requests waiting at a branch (or all, branchId undefined) whose booking still waits for payment, oldest first.
+  listWaiting: ({ branchId, now }) =>
+    prisma.cashRequest.findMany({
+      where: { status: 'WAITING', ...(branchId !== undefined && { branchId }), booking: { status: 'PENDING', holdUntil: { gt: now } } },
+      include: withCashDetails,
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+    }),
+  // A new code for a waiting request; false when it is no longer waiting.
+  async setCode(id, data) {
+    const { count } = await prisma.cashRequest.updateMany({ where: { id, status: 'WAITING' }, data: { ...data, wrongCodes: 0 } });
+    return count === 1;
+  },
+  // One more wrong code for this code; at `max` the code is wiped (a new one is needed). Returns the count.
+  async countWrongCode(id, codeHash, max) {
+    await prisma.cashRequest.updateMany({ where: { id, status: 'WAITING', codeHash }, data: { wrongCodes: { increment: 1 } } });
+    const row = await prisma.cashRequest.findUnique({ where: { id }, select: { wrongCodes: true } });
+    if (row.wrongCodes >= max) await prisma.cashRequest.updateMany({ where: { id, codeHash }, data: { codeHash: null, codeExpiresAt: null } });
+    return row.wrongCodes;
+  },
+  // Marks the request PAID with the code that was checked; false when the code changed or it was paid meanwhile.
+  async markPaid(id, codeHash, paymentId, now, db) {
+    const { count } = await db.cashRequest.updateMany({ where: { id, status: 'WAITING', codeHash }, data: { status: 'PAID', paymentId, codeHash: null, closedAt: now } });
+    return count === 1;
+  },
+};
+
+module.exports = { claimRefundRetry, findManyByIds, findByGatewayTxn, findById, create, update, listForBooking, totals, totalsByBooking, latestPayment, completePendingRefund, countPendingRefunds, listRefunds, cash };

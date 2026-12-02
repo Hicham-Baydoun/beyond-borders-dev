@@ -674,6 +674,9 @@ async function getOpenBranch(id) {
   return branch;
 }
 
+// Cash at a branch (M5): the open branches a customer can choose, as { id, name, city }.
+const openBranches = async () => (await repo.listBranches({ active: true })).map(({ id, name, city }) => ({ id, name, city }));
+
 // The full name of an account, for the audit log (FR-ADM-01). kind: 'STAFF' | 'CUSTOMER'. Null if it is gone.
 async function accountName(kind, id) {
   const account = kind === 'STAFF' ? await repo.findStaffById(id) : await repo.findCustomerById(id);
@@ -721,6 +724,7 @@ module.exports = {
   branchFilter,
   branchFor,
   getOpenBranch,
+  openBranches,
   accountName,
   createCustomerByStaff,
   getCustomer,

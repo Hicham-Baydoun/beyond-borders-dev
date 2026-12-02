@@ -220,8 +220,9 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
 
     await expect(page).toHaveURL(/\/bookings\/[A-Z0-9]{6}$/);
     await expect(page.getByText('Places held for')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Pay by card' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: '**001' })).toBeVisible(); // the customer sees a masked passport
+    await expect(page.getByLabel('Card number')).toBeVisible(); // the card form (CARD_PAYMENTS=demo, the default)
+    await expect(page.getByRole('button', { name: /^Pay \$480/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '**001' })).toBeVisible(); // the customer sees a masked passport (TEST00001)
     await expectNoSidewaysScroll(page);
   });
 });

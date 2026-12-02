@@ -34,6 +34,7 @@ import Bookings from './pages/agent/Bookings.jsx';
 import NewBooking from './pages/agent/NewBooking.jsx';
 import StaffBooking from './pages/agent/StaffBooking.jsx';
 import Payments from './pages/agent/Payments.jsx';
+import CashPayments from './pages/agent/CashPayments.jsx';
 import AuditLog from './pages/admin/AuditLog.jsx';
 import EmailOutbox from './pages/admin/EmailOutbox.jsx';
 import CancellationPolicy from './pages/admin/CancellationPolicy.jsx';
@@ -61,6 +62,7 @@ const builtPages = {
   '/agent/bookings': <Bookings />,
   '/agent/bookings/new': <NewBooking />,
   '/agent/payments': <Payments />,
+  '/agent/cash': <CashPayments />,
   '/admin/branches': <Branches />,
   '/admin/catalog': <Catalog />,
   '/admin/staff': <Staff />,

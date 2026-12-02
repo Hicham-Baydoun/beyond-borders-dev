@@ -57,6 +57,9 @@ const envSchema = z.object({
   // Stripe test mode (FR-PAY-01). Optional: without them, card checkout answers 'not set up' and the webhook refuses.
   STRIPE_SECRET_KEY: blankIsUnset(z.string().startsWith('sk_', 'must start with sk_').optional()),
   STRIPE_WEBHOOK_SECRET: blankIsUnset(z.string().startsWith('whsec_', 'must start with whsec_').optional()),
+  // How customers pay by card. 'demo' (the default): a card form on our own page that checks the card and records
+  // the payment, with no money taken (a university project). 'stripe': Stripe Checkout, which needs the two keys above.
+  CARD_PAYMENTS: z.enum(['demo', 'stripe']).default('demo'),
   // FR-ADM-03 backups: the folder on the backup storage (another disk or a mounted bucket). Unset: no backups.
   BACKUP_DIR: blankIsUnset(z.string().optional()),
   // Folder holding pg_dump and pg_restore when they are not on PATH (Windows: C:Program FilesPostgreSQLin).

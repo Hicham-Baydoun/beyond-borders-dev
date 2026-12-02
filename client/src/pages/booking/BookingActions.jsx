@@ -23,7 +23,8 @@ export function PaymentsTable({ payments, staff = false }) {
     {
       key: 'ref',
       header: 'Transaction or receipt',
-      render: (p) => <span className="font-mono text-xs">{p.transactionId ?? p.receiptNo ?? '—'}</span>,
+      // The receipt first: a demo card payment has both, and "Visa ending 4242" reads better than its gateway id.
+      render: (p) => <span className="font-mono text-xs">{p.receiptNo ?? p.transactionId ?? '—'}</span>,
     },
     {
       key: 'status',
