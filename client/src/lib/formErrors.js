@@ -9,17 +9,19 @@
  *   "travelers.1.passportExpiry" belongs to a form that has "travelers".
  * @returns {{ fields: Record<string, string>, form: string | null, retry: boolean }}
  */
-const ERROR_KEYS = new Map([
+// Each server or schema message has its own key, whose English text is the message itself (formErrors.test.js checks
+// it), so English pages read exactly as the server wrote them.
+export const ERROR_KEYS = new Map([
   ['Enter your email address.', 'formErrors.emailRequired'],
   ['Enter a valid email address, for example name@example.com.', 'formErrors.invalidEmail'],
   ['Enter your password.', 'formErrors.passwordRequired'],
-  ['Choose a password.', 'formErrors.passwordRequired'],
+  ['Choose a password.', 'formErrors.passwordChoose'],
   ['Use a password of at most 128 characters.', 'formErrors.passwordMax'],
   ['Use at least 8 characters, with at least one letter and one digit.', 'formErrors.passwordRule'],
   ['Enter your full name.', 'formErrors.fullNameRequired'],
   ['Enter your phone number.', 'formErrors.phoneRequired'],
   ['Enter a valid phone number, for example +961 70 123 456.', 'formErrors.phoneInvalid'],
-  ['Enter a phone number with at least 7 digits, for example +961 70 123 456.', 'formErrors.phoneInvalid'],
+  ['Enter a phone number with at least 7 digits, for example +961 70 123 456.', 'formErrors.phoneShort'],
   ['Wrong email or password. Check both and try again.', 'formErrors.wrongLogin'],
   ['Please confirm your email address first. We can send you a new link.', 'formErrors.unconfirmed'],
   ['This account has been deactivated. Contact your administrator.', 'formErrors.deactivated'],
@@ -30,6 +32,9 @@ const ERROR_KEYS = new Map([
   ['Too many requests from your network. Wait a minute, then try again.', 'formErrors.tooManyRequests'],
   ['We could not reach Beyond Borders. Check your internet connection and try again.', 'formErrors.offline'],
   ['This link has expired. Request a new confirmation email.', 'formErrors.confirmationExpired'],
+  ['This confirmation link is not valid. Check that you copied the whole link, or request a new one.', 'formErrors.confirmationInvalid'],
+  ['Some fields are not valid. Please correct them and try again.', 'formErrors.fieldsInvalid'],
+  ['Something went wrong on our side. Please try again in a moment.', 'formErrors.serverError'],
   ['This link has already been used. You can log in now.', 'formErrors.confirmationUsed'],
   ['Your email is confirmed. You can log in now.', 'formErrors.confirmationDone'],
   ['If this email has an account waiting for confirmation, we sent a new link. Check your inbox.', 'formErrors.confirmationResent'],

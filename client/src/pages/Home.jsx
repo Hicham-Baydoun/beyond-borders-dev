@@ -12,9 +12,13 @@ import { photos, windowViews } from '../data/photos.js';
 import { Button, DateCalendar, cx } from '../components/ui';
 import { formatPrice } from '../components/ui/Price.jsx';
 import { formatNumber } from '../lib/price.js';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 // Seed departures (SRS Table 33). Replace with an API call once M2/M3 expose them.
+// The departures board as before: "12 JUN" on split-flap tiles, whatever the locale data says (en-GB would give "SEPT").
+const BOARD_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const boardDate = (iso) => `${iso.slice(8, 10)} ${BOARD_MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+
 const departures = [
   {
     code: 'DXB',
@@ -279,7 +283,7 @@ function DeparturesBoard() {
           <div>
             <p className="eyebrow text-accent-300">№ 01 · {t('home.departuresEyebrow')}</p>
             <h2 id="board-title" className="mt-4 text-4xl text-paper sm:text-6xl">
-              {t('home.boardTitle')}
+              <Trans i18nKey="home.boardTitle" components={{ em: <em className="text-accent-300" /> }} />
             </h2>
           </div>
           <p className="max-w-xs text-sm text-primary-300">
@@ -333,7 +337,10 @@ function DeparturesBoard() {
                   className="row-span-2 h-14 w-14 object-cover md:hidden"
                 />
                 <span className="font-mono text-sm tracking-widest text-accent-300 md:text-base">
-                  <FlapText text={new Intl.DateTimeFormat(dateLocale(i18n.language), { day: '2-digit', month: 'short', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`)).toUpperCase()} play={visible} delay={n * 180} />
+                  {/* Arabic is written out: split into one tile per letter, it would not join and would read backwards. */}
+                  {i18n.language === 'ar'
+                    ? new Intl.DateTimeFormat('ar', { day: '2-digit', month: 'short', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`))
+                    : <FlapText text={boardDate(d.date)} play={visible} delay={n * 180} />}
                 </span>
                 <span className="col-start-2 flex items-baseline gap-3 md:col-start-auto">
                   <span className="font-display text-3xl transition-transform duration-300 group-hover:translate-x-1 sm:text-4xl">
@@ -529,7 +536,11 @@ export default function Home() {
               id="hero-title"
               className="mt-6 text-[3.1rem] leading-[0.95] sm:text-7xl lg:text-[5.4rem] xl:text-[6rem]"
             >
-              {t('home.headline')}
+              {/* As before: two lines that never break inside, "further" in the accent colour. */}
+              <Trans
+                i18nKey="home.headline"
+                components={{ line: <span className="whitespace-nowrap" />, br: <br />, em: <em className="text-accent-700" /> }}
+              />
             </h1>
             <div className="mt-8 flex max-w-lg gap-5">
               <span className="mt-2.5 h-px w-12 shrink-0 bg-primary-900/40" aria-hidden="true" />
@@ -561,7 +572,7 @@ export default function Home() {
           <div>
             <p className="eyebrow text-accent-700">№ 03 · {t('home.wayEyebrow')}</p>
             <h2 id="ways-title" className="mt-4 text-4xl sm:text-5xl">
-              {t('home.travelWithoutPaperwork')}
+              <Trans i18nKey="home.travelWithoutPaperwork" components={{ em: <em /> }} />
             </h2>
           </div>
           <div className="divide-y divide-primary-900/15 border-y border-primary-900/15">
@@ -603,7 +614,7 @@ export default function Home() {
           <div>
             <p className="eyebrow text-accent-300">{t('home.beirutPassport')}</p>
             <h2 id="cta-title" className="mt-4 max-w-2xl text-5xl text-paper sm:text-7xl">
-              {t('home.areYou')}
+              <Trans i18nKey="home.areYou" components={{ em: <em className="text-accent-300" /> }} />
             </h2>
             <p className="mt-5 max-w-md text-primary-200">
               {t('home.joinDescription')}

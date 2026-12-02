@@ -15,7 +15,10 @@ const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 const parse = (v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? { y: +v.slice(0, 4), m: +v.slice(5, 7) - 1, d: +v.slice(8) } : null);
 const daysIn = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
 const mondayIndex = (y, m) => (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7;
-const calendarDateLabel = (p, locale) => new Date(Date.UTC(p.y, p.m, p.d)).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+// "Wed, 15 September 2027" in English, as before.
+const calendarDateLabel = (p, locale) => new Date(Date.UTC(p.y, p.m, p.d)).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export default function DateCalendar({ id, value, onChange, marked = [], placeholder, buttonClassName, className }) {
   const { t, i18n } = useTranslation();
@@ -27,7 +30,11 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
   const todayIso = iso(today.y, today.m, today.d);
   const selected = parse(value);
   const markedSet = useMemo(() => new Set(marked), [marked]);
-  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(dateLocale(i18n.language), { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))));
+  // English as before (Mo Tu We..., "September 2027" with the year greyed); Arabic from Intl.
+  const arabic = dateLocale(i18n.language) === 'ar';
+  const weekdays = arabic
+    ? Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat('ar', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))))
+    : WEEKDAYS_EN;
 
   const [open, setOpen] = useState(false);
   const [view, setView] = useState({ y: today.y, m: today.m });
@@ -136,7 +143,7 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
               <span className="rtl:rotate-180">‹</span>
             </button>
             <p className="font-display text-xl text-primary-900" aria-live="polite">
-              {monthLabel}
+              {arabic ? monthLabel : <>{MONTHS_EN[view.m]} <span className="text-primary-500">{view.y}</span></>}
             </p>
             <button
               type="button"

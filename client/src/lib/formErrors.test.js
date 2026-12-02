@@ -1,7 +1,8 @@
 // KAN-83: a server-side field error must land under the right field. Run with `npm test -w client`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapServerErrors } from './formErrors.js';
+import { ERROR_KEYS, mapServerErrors } from './formErrors.js';
+import { resources } from './translations.js';
 
 const fields = ['fullName', 'email', 'phone', 'password'];
 
@@ -49,3 +50,12 @@ test('a nested field error (one traveler of many) goes under that field', () => 
   assert.equal(out.form, null);
 });
 
+
+test('every translated server message reads, in English, exactly as the server wrote it', () => {
+  for (const [message, key] of ERROR_KEYS) {
+    const english = key.split('.').reduce((node, part) => node?.[part], resources.en.translation);
+    assert.equal(english, message, `en ${key}`);
+    const arabic = key.split('.').reduce((node, part) => node?.[part], resources.ar.translation);
+    assert.ok(arabic && arabic !== message, `ar ${key} is translated`);
+  }
+});

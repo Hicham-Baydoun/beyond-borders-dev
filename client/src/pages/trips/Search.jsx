@@ -104,7 +104,7 @@ export default function Search() {
         <p className="mt-3 max-w-xl text-primary-600">{t('searchPage.intro')}</p>
       </header>
 
-      <form onSubmit={submit} role="search" aria-label={t('searchPage.title')} className="grid gap-4 border border-primary-900/10 bg-surface p-5 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
+      <form onSubmit={submit} role="search" aria-label={t('home.searchTrips')} className="grid gap-4 border border-primary-900/10 bg-surface p-5 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
         <Input className="lg:col-span-2" label={t('searchPage.where')} placeholder={t('searchPage.cityCountry')} value={form.destination} onChange={set('destination')} />
         <Input label={t('searchPage.leavingFrom')} type="date" value={form.from} onChange={set('from')} />
         <Input label={t('searchPage.leavingBy')} type="date" value={form.to} onChange={set('to')} />

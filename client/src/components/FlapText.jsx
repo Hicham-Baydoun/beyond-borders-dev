@@ -33,7 +33,8 @@ export default function FlapText({ text, play, delay = 0, className }) {
   return (
     <span className={className}>
       <span className="sr-only">{text}</span>
-      <span aria-hidden="true" className="inline-flex gap-[2px]">
+      {/* Left to right even on an Arabic (right-to-left) page: the tiles spell codes like DXB and 12 JUN in order. */}
+      <span aria-hidden="true" dir="ltr" className="inline-flex gap-[2px]">
         {shown.split('').map((c, i) => (
           <span key={i} className={c === ' ' ? 'w-[0.35em]' : 'inline-block min-w-[1.05em] rounded-[2px] bg-white/[0.06] px-[0.12em] text-center'}>
             {c === ' ' ? '' : c}
