@@ -11,7 +11,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { formatRange } from '../../lib/format.js';
 import { agePriceNote, bookingTotal } from '../../lib/agePrices.js';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Button, Checkbox, Input, Select, Spinner, formatPrice } from '../../components/ui';
+import { Alert, Button, Checkbox, Input, Select, Spinner, cx, formatPrice } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 
 const blankTraveler = { fullName: '', dateOfBirth: '', passportNo: '', passportExpiry: '' };
@@ -76,6 +76,9 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   const appliedCode = form.watch('promoCode') ?? '';
   const promoQuote = usePromoQuote({ departure, travelers: current, rooms, extraIds, code: appliedCode, customerId });
   const priced = promoQuote.quote ? { ...local, lines: promoQuote.quote.priceLines, total: promoQuote.quote.totalPrice, hasAgePrices: true } : local;
+  // UI-06 (KAN-131): with a code, the total is the server's. From the moment a traveler, room, extra or the code
+  // changes until the new quote arrives, no total is shown: the lines are greyed and the total says it is updating.
+  const updating = promoQuote.busy;
   const ageNote = agePriceNote(departure, formatPrice);
 
   // Until the person picks rooms, a baby's date of birth (no bed needed) updates the default rooms.
@@ -104,7 +107,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
 
       <aside className="space-y-4 border border-primary-900/10 bg-surface p-6 lg:sticky lg:top-6" aria-label="Price summary">
         <h2 className="text-2xl">Summary</h2>
-        <dl className="space-y-2 text-sm">
+        <dl className="space-y-2 text-sm" aria-busy={updating || undefined}>
           <div className="flex justify-between gap-4">
             <dt className="text-primary-600">Price per person</dt>
             <dd className="tabular-nums">
@@ -114,7 +117,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
           </div>
           {priced.hasAgePrices || priced.lines.length > 1 ? (
             priced.lines.map((l) => (
-              <div key={`${l.category}-${l.label}`} className="flex justify-between gap-4">
+              <div key={`${l.category}-${l.label}`} className={cx('flex justify-between gap-4', updating && 'opacity-40')}>
                 <dt className="text-primary-600">{l.category === 'PROMO' ? l.label : `${l.label} × ${l.count}`}</dt>
                 <dd className="tabular-nums">{formatPrice(l.amount)}</dd>
               </div>
@@ -125,9 +128,15 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
               <dd className="tabular-nums">× {fields.length}</dd>
             </div>
           )}
-          <div className="flex justify-between gap-4 border-t border-primary-900/10 pt-3 text-base">
+          <div className="flex items-baseline justify-between gap-4 border-t border-primary-900/10 pt-3 text-base" aria-live="polite">
             <dt className="font-semibold">Total</dt>
-            <dd className="font-sans text-2xl font-semibold tabular-nums">{formatPrice(priced.total)}</dd>
+            <dd className="text-right font-sans text-2xl font-semibold tabular-nums">
+              {updating ? (
+                <span className="animate-pulse text-sm font-medium text-primary-600">Updating the price…</span>
+              ) : (
+                formatPrice(priced.total)
+              )}
+            </dd>
           </div>
         </dl>
         {ageNote && <p className="text-xs text-primary-600">{ageNote}, by age on the departure date.</p>}
@@ -145,7 +154,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
 // local total and the form waits (busy), so a stale total is never shown or submitted.
 function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId }) {
   const [state, setState] = useState({ key: null, quote: null, error: null, busy: false });
-  const key = JSON.stringify([code, travelers.map((t) => t.dateOfBirth ?? ''), rooms, extraIds]);
+  const key = JSON.stringify([departure.id, customerId, code, travelers.map((t) => t.dateOfBirth ?? ''), rooms, extraIds]);
   useEffect(() => {
     if (!code) {
       setState({ key, quote: null, error: null, busy: false });
@@ -176,21 +185,26 @@ function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId
   return { quote: current ? state.quote : null, error: current ? state.error : null, busy: Boolean(code) && (state.busy || !current) };
 }
 
-// "Have a code?": typed here, applied with the button (or Enter), removed with "Remove".
+// "Have a code?": typed here, applied with the button (or Enter), removed with "Remove". Typing another code over an
+// applied one brings "Apply" back; the message under the field is about the applied code only (UI-06).
 function PromoCodeField({ form, quote }) {
   const applied = form.watch('promoCode') ?? '';
   const [text, setText] = useState(applied);
+  const typed = text.trim().toUpperCase();
+  const retyped = Boolean(applied) && typed !== '' && typed !== applied;
   const apply = () => {
-    form.setValue('promoCode', text.trim().toUpperCase());
+    form.setValue('promoCode', typed);
     form.clearErrors('promoCode');
   };
   const error = quote.error ?? fieldError(form, 'promoCode');
   const used = quote.quote?.promo;
-  const help = quote.busy
-    ? 'Checking the code…'
-    : used
-      ? `${used.code} saves you ${formatPrice(used.discount)}.`
-      : (quote.quote?.promoNotice ?? 'One discount per booking. A code does not apply to extras.');
+  const help = retyped
+    ? `Press Apply to use ${typed} instead of ${applied}.`
+    : quote.busy
+      ? 'Checking the code…'
+      : used
+        ? `${used.code} saves you ${formatPrice(used.discount)}.`
+        : (quote.quote?.promoNotice ?? 'One discount per booking. A code does not apply to extras.');
   return (
     <div className="flex items-start gap-2 border-t border-primary-900/10 pt-4">
       <Input
@@ -206,11 +220,11 @@ function PromoCodeField({ form, quote }) {
         }}
         autoComplete="off"
         autoCapitalize="characters"
-        error={applied ? error : undefined}
+        error={applied && !retyped ? error : undefined}
         hint={help}
       />
       <div className="pt-6">
-        {applied ? (
+        {applied && !retyped ? (
           <Button
             type="button"
             size="sm"

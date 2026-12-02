@@ -160,12 +160,65 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
     await page.getByLabel('Date of birth').fill('1990-05-01');
     await page.getByLabel('Passport number').fill('SM1234567');
     await page.getByLabel('Passport expiry date').fill('2035-01-01');
+
+    // UI-06 (KAN-131): a code the server does not know shows its message under the field, the total stops saying it
+    // is updating, and removing the code gives the normal form back.
+    const summary = page.getByLabel('Price summary');
+    await summary.getByLabel('Have a code?').fill('nosuchcode');
+    await summary.getByRole('button', { name: 'Apply' }).click();
+    await expect(summary.getByText("We don't know this code.", { exact: false })).toBeVisible();
+    await expect(summary.getByText('Updating the price…')).toHaveCount(0);
+    await summary.getByRole('button', { name: 'Remove' }).click();
+    await expect(summary.getByText("We don't know this code.", { exact: false })).toHaveCount(0);
+
     await page.getByRole('button', { name: 'Continue to payment' }).click();
 
     await expect(page).toHaveURL(/\/bookings\/[A-Z0-9]{6}$/);
     await expect(page.getByText('Places held for')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Pay by card' })).toBeVisible();
     await expect(page.getByRole('cell', { name: '**567' })).toBeVisible(); // the customer sees a masked passport
+    await expectNoSidewaysScroll(page);
+  });
+
+  test('the total never shows a price for older choices while a new one is on its way (UI-06)', async ({ page }) => {
+    // The price API is answered here: the quote for the first date of birth comes late, the next one at once.
+    let slowAsked;
+    const slowSent = new Promise((resolve) => {
+      slowAsked = resolve;
+    });
+    await page.route('**/api/v1/bookings/quote', async (route) => {
+      const slow = route.request().postDataJSON().travelers[0].dateOfBirth === '1990-05-01';
+      const total = slow ? '400.00' : '350.00';
+      if (slow) {
+        slowAsked();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      const line = { category: 'ADULT', label: 'Adult', unitPrice: total, count: 1, amount: total };
+      await route.fulfill({
+        json: { quote: { priceLines: [line], totalPrice: total, promo: { code: 'SMOKE', discount: '80.00' }, promoNotice: null } },
+      });
+    });
+
+    await logIn(page, E2E_CUSTOMER);
+    await expect(page).toHaveURL(/\/my-bookings$/);
+    await page.goto(`/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`);
+    await page.getByRole('link', { name: new RegExp(E2E_TRIP.title) }).first().click();
+    await page.getByRole('link', { name: 'Book now' }).first().click();
+    const summary = page.getByLabel('Price summary');
+    await page.getByLabel('Date of birth').fill('1990-05-01');
+    await summary.getByLabel('Have a code?').fill('smoke');
+    await summary.getByRole('button', { name: 'Apply' }).click();
+    await slowSent;
+
+    // The date of birth changes while the first quote is still on its way.
+    await page.getByLabel('Date of birth').fill('1991-05-01');
+    await expect(summary.getByText('Updating the price…')).toBeVisible();
+    await expect(summary.getByRole('button', { name: 'Continue to payment' })).toBeDisabled();
+    await expect(summary.getByText('$350').first()).toBeVisible();
+    // The late answer for the old date arrives now and must not replace the newer total.
+    await page.waitForTimeout(1600);
+    await expect(summary.getByText('$350').first()).toBeVisible();
+    await expect(summary.getByText('$400')).toHaveCount(0);
     await expectNoSidewaysScroll(page);
   });
 });
