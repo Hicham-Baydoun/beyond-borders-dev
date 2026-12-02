@@ -106,6 +106,14 @@ enum RefundStatus {
   COMPLETED
 }
 
+// Cash at a branch: WAITING for the branch's staff, PAID with the code, CANCELLED (another branch or way to pay,
+// or the booking stopped waiting for payment).
+enum CashRequestStatus {
+  WAITING
+  PAID
+  CANCELLED
+}
+
 enum DocumentType {
   E_TICKET
   HOTEL_VOUCHER
@@ -188,6 +196,7 @@ model StaffUser {
   tokens             AuthToken[]
   expensesEntered    BranchExpense[]
   reviewReplies      Review[]
+  cashCodesIssued    CashRequest[]       @relation("CashCodeIssuedBy")
 
   @@index([branchId])
   @@map("staff_user")
@@ -203,9 +212,10 @@ model Branch {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  staff    StaffUser[]
-  bookings Booking[]
-  expenses BranchExpense[]
+  staff        StaffUser[]
+  bookings     Booking[]
+  expenses     BranchExpense[]
+  cashRequests CashRequest[]
 
   @@map("branch")
 }
@@ -407,6 +417,7 @@ model Booking {
   payments  Payment[]
   documents TravelDocument[]
   review    Review?
+  cashRequests CashRequest[]
 
   @@index([departureId, status])
   @@index([customerId])
@@ -493,10 +504,39 @@ model Payment {
   recordedByStaffId Int?
   recordedByStaff   StaffUser?    @relation("PaymentRecordedBy", fields: [recordedByStaffId], references: [id])
   paidOn            DateTime      @default(now())
+  cashRequest       CashRequest?
 
   @@index([bookingId])
   @@index([paidOn])
   @@map("payment")
+}
+
+// Cash at a branch (owned by M5). The customer chose to pay cash at a branch; a staff member there takes the money
+// and gets a one-time code, which they type on the customer's screen. Only an HMAC of the code is kept, and it stops
+// working after codeExpiresAt or 5 wrong tries. At most one WAITING request per booking (partial unique index in
+// the migration).
+model CashRequest {
+  id             Int               @id @default(autoincrement())
+  bookingId      Int
+  booking        Booking           @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  branchId       Int
+  branch         Branch            @relation(fields: [branchId], references: [id])
+  status         CashRequestStatus @default(WAITING)
+  codeHash       String?
+  codeExpiresAt  DateTime?
+  codeIssuedAt   DateTime?
+  codeIssuedById Int?
+  codeIssuedBy   StaffUser?        @relation("CashCodeIssuedBy", fields: [codeIssuedById], references: [id], onDelete: SetNull)
+  wrongCodes     Int               @default(0)
+  // The CASH payment the code confirmed.
+  paymentId      Int?              @unique
+  payment        Payment?          @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  createdAt      DateTime          @default(now())
+  closedAt       DateTime?
+
+  @@index([branchId, status])
+  @@index([bookingId])
+  @@map("cash_request")
 }
 
 // ---------- Documents (M6) ----------

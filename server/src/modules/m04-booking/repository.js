@@ -91,7 +91,10 @@ function listForStaff({ status, reference, customerIds, customerId, branch, take
 }
 
 const findManyByIds = (ids) =>
-  prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, status: true, customerId: true, departureId: true, branchId: true, branch: { select: { name: true } } } });
+  prisma.booking.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, reference: true, status: true, customerId: true, departureId: true, branchId: true, totalPrice: true, currency: true, holdUntil: true, branch: { select: { name: true } } },
+  });
 
 async function countByCustomer(ids) {
   if (!ids.length) return new Map();
