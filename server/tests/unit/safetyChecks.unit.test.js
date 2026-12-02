@@ -24,6 +24,7 @@ const goodProd = () => ({
   SENTRY_DSN: `https://${randomHex().slice(0, 32)}@o1.ingest.sentry.io/1`,
   TURNSTILE_SECRET_KEY: randomSecret(),
   VITE_TURNSTILE_SITE_KEY: randomSecret(),
+  REQUIRE_TWO_STEP_FOR_ADMINS: 'true', // KAN-122
 });
 
 const failed = (vars) => runSafetyChecks(vars).filter((r) => !r.ok).map((r) => `${r.level}:${r.id}`);
@@ -132,6 +133,12 @@ test("production without CLIENT_URL uses Render's own address for links; with ne
   expect(failed({ ...vars, RENDER_EXTERNAL_URL: 'https://beyond-borders.onrender.com' })).toEqual([]);
   expect(failed(vars)).toEqual(['error:client-https']); // the development address would be emailed
   expect(failed({ ...goodProd(), RENDER_EXTERNAL_URL: 'http://ignored.example' })).toEqual([]); // CLIENT_URL wins
+});
+
+test('production: WhatsApp switched on without its keys is a warning (KAN-117)', () => {
+  expect(failed({ ...goodProd(), WHATSAPP_ENABLED: 'true' })).toEqual(['warning:whatsapp-keys']);
+  expect(failed({ ...goodProd(), WHATSAPP_ENABLED: 'true', WHATSAPP_TOKEN: randomSecret(), WHATSAPP_PHONE_NUMBER_ID: '1234567890' })).toEqual([]);
+  expect(failed({ ...goodProd(), WHATSAPP_PHONE_NUMBER_ID: 'not-a-number' })).toEqual(['error:env-valid']);
 });
 
 test('an unknown time zone is an error', () => {

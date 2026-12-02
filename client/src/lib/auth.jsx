@@ -3,6 +3,7 @@
 //                branchId, branchName } (branch is null for customers and super admins)
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
+import i18n from './i18n.js';
 
 const AuthContext = createContext(null);
 
@@ -23,10 +24,17 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (user?.role === 'CUSTOMER' && user.language && user.language !== i18n.language)
+      i18n.changeLanguage(user.language);
+  }, [user]);
+
   const login = useCallback(async (email, password) => {
-    const { user: u } = await api('/auth/login', { method: 'POST', body: { email, password } });
+    const { user: u, challenge } = await api('/auth/login', { method: 'POST', body: { email, password } });
+    if (challenge) return { challenge };
     version.current += 1; // only a successful login supersedes the startup check
     setUser(u);
+    if (u.role === 'CUSTOMER' && u.language) i18n.changeLanguage(u.language);
     return u;
   }, []);
 
@@ -45,3 +53,4 @@ export function AuthProvider({ children }) {
 export function useAuth() {
   return useContext(AuthContext);
 }
+

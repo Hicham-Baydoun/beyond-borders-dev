@@ -40,7 +40,7 @@ const errorsOf = (schema, value) => schema.safeParse(value).error?.flatten().fie
 const formErrorsOf = (schema, value) => schema.safeParse(value).error?.flatten().formErrors ?? [];
 
 describe('accounts (KAN-24, KAN-25)', () => {
-  const person = { fullName: 'Rana Khoury', email: 'rana@example.com', phone: '+961 70 123 456', password: 'Travel2027' };
+  const person = { fullName: 'Rana Khoury', email: 'rana@example.com', phone: '+961 70 123 456', password: 'Travel2027', branchId: 3 };
 
   test('password rule: 8 characters with a letter and a digit, at most 128', () => {
     const pw = (password) => ok(registerSchema, { ...person, password });

@@ -3,14 +3,46 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
-import { Alert, Badge, Button, Spinner, useToast } from '../../components/ui';
+import { useBranches } from '../../lib/useBranches.js';
+import { Alert, Badge, Button, Select, Spinner, useToast } from '../../components/ui';
 import StaffNotes from './StaffNotes.jsx';
 import { CustomerDialog } from './Customers.jsx';
 import { StaffBookingsTable } from './Bookings.jsx';
 
+// Head office moves a customer to another branch (its team then sees them), or keeps them for head office only.
+function MoveBranch({ customer, branches, onMoved }) {
+  const toast = useToast();
+  const now = customer.branchId ? String(customer.branchId) : '';
+  const [value, setValue] = useState(now);
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      const r = await api(`/customers/${customer.id}/branch`, { method: 'PUT', body: { branchId: value ? Number(value) : null } });
+      toast.success('Branch changed', r.message);
+      onMoved();
+    } catch (err) {
+      toast.error('Could not change the branch', err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const options = [
+    { value: '', label: 'Head office only' },
+    ...branches.filter((b) => b.active || b.id === customer.branchId).map((b) => ({ value: String(b.id), label: b.name })),
+  ];
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <Select label="Move to branch" className="w-64" value={value} onChange={(e) => setValue(e.target.value)} options={options} />
+      <Button variant="secondary" disabled={value === now} loading={busy} onClick={save}>Move customer</Button>
+    </div>
+  );
+}
+
 export default function CustomerRecord() {
   const { id } = useParams();
   const toast = useToast();
+  const { isSuper, branches } = useBranches();
   const [state, setState] = useState({ loading: true, error: null, customer: null, bookings: [] });
   const [editing, setEditing] = useState(false);
 
@@ -57,7 +89,13 @@ export default function CustomerRecord() {
           <dt className="text-xs uppercase tracking-[0.2em] text-primary-500">Added</dt>
           <dd className="mt-1">{new Date(c.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}{c.createdBy ? ` by ${c.createdBy}` : ' online'}</dd>
         </div>
+        <div>
+          <dt className="text-xs uppercase tracking-[0.2em] text-primary-500">Branch</dt>
+          <dd className="mt-1">{c.branch?.name ?? 'Head office only'}</dd>
+        </div>
       </dl>
+
+      {isSuper && <MoveBranch key={c.branchId ?? 'none'} customer={c} branches={branches} onMoved={load} />}
 
       <StaffNotes key={c.id} customer={c} refresh={load} />
       <section className="space-y-3" aria-labelledby="history-title">

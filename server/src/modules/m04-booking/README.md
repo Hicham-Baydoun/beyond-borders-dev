@@ -33,8 +33,9 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 
 - `booking.branchId`: the agent's branch for agent bookings (never taken from the request), the branch a super admin
   chooses, or null for online bookings ("Online" in lists and reports).
-- Staff lists: branch staff see their branch and online bookings; a super admin sees all and may filter with
-  `?branchId=<id>|online`. Any staff member can open any booking by reference.
+- Staff see their branch's bookings and the online bookings of their branch's customers (the customer's branch,
+  M1); a super admin sees all and may filter with `?branchId=<id>|online`. Any other booking is 404 for branch staff,
+  also by reference, and an agent books only for their branch's customers.
 - Changing, cancelling, recording a payment or refund, or attaching a document on another branch's booking answers
   403 for branch staff (`assertStaffMayChange`); head office can.
 
@@ -73,8 +74,9 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   prices plus single rooms x supplement, shown as its own line on the review step, in Stripe and on the invoice.
 - Rooming list for the hotel: `GET /departures/:id/rooming-list` (staff; `?format=csv`), page
   `/agent/departures/:id/rooming-list`, linked from the staff booking page and the package editor. Confirmed (and
-  completed) bookings only; names, dates of birth and age groups, no passports or prices. The whole departure, every
-  branch, because the hotel needs one list.
+  completed) bookings only; names, dates of birth and age groups, no passports or prices. A super admin gets the
+  whole departure (the list the hotel needs); branch staff get the bookings they see. The departure's waiting list
+  works the same way (branch staff see and offer places to their own customers only).
 
 ## Waiting list (ENH-01, KAN-106)
 

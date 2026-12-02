@@ -1,21 +1,27 @@
 // /agent/customers: find a customer by name, email or phone (FR-CUS-02) and add walk-in or phone customers
 // (FR-CUS-01). The search box is focused on arrival, so an agent on the phone can type straight away.
+// Branch staff see their own branch's customers only; head office (super admins) sees everyone, with the branch.
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { customerCreateSchema, customerUpdateSchema } from '@bb/shared';
 import { TagBadges } from './StaffNotes.jsx';
 import { api } from '../../lib/api.js';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { FormError, FormInput } from '../../components/ui/FormField.jsx';
-import { Alert, Badge, Button, Input, Modal, Table, useToast } from '../../components/ui';
+import { useAuth } from '../../lib/auth.jsx';
+import { useBranches } from '../../lib/useBranches.js';
+import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
+import { Alert, Badge, Button, Input, Modal, Select, Table, useToast } from '../../components/ui';
 
 // Add or edit a customer. customer: the record to edit, or null to add one (prefill: what the agent searched for).
 export function CustomerDialog({ customer, prefill = {}, onClose, onSaved }) {
   const editing = Boolean(customer);
+  // A new customer joins the agent's branch; head office chooses one, or none (head office only).
+  const { isSuper, branches } = useBranches();
   const form = useApiForm(editing ? customerUpdateSchema : customerCreateSchema, {
     fullName: customer?.fullName ?? prefill.fullName ?? '',
     email: customer?.email ?? prefill.email ?? '',
     phone: customer?.phone ?? prefill.phone ?? '',
+    ...(!editing && { branchId: '' }),
   });
   const [existingId, setExistingId] = useState(null);
 
@@ -43,6 +49,16 @@ export function CustomerDialog({ customer, prefill = {}, onClose, onSaved }) {
         <FormInput form={form} name="fullName" label="Full name" autoComplete="off" required />
         <FormInput form={form} name="email" label="Email" type="email" autoComplete="off" required />
         <FormInput form={form} name="phone" label="Phone" type="tel" autoComplete="off" hint="For example +961 70 123 456" required />
+        {!editing && isSuper && (
+          <Select
+            label="Branch"
+            hint="Its team will see this customer. Leave it empty to keep them for head office only."
+            placeholder="Head office only"
+            options={branches.filter((b) => b.active).map((b) => ({ value: String(b.id), label: b.name }))}
+            error={fieldError(form, 'branchId')}
+            {...form.register('branchId')}
+          />
+        )}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" loading={busy}>{editing ? 'Save changes' : 'Add customer'}</Button>
@@ -81,6 +97,8 @@ export function useCustomerSearch(term, tagId = '') {
 export default function Customers() {
   const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
+  const isSuper = user.role === 'SUPER_ADMIN';
   const [term, setTerm] = useState('');
   const [adding, setAdding] = useState(false);
   const [tagId, setTagId] = useState('');
@@ -91,6 +109,7 @@ export default function Customers() {
   const columns = [
     { key: 'name', header: 'Name', render: (c) => <Link className="font-medium text-primary-900 underline-offset-2 hover:underline" to={`/agent/customers/${c.id}`}>{c.fullName}</Link> },
     { key: 'tags', header: 'Tags', render: c => <TagBadges tags={c.tags} /> },
+    ...(isSuper ? [{ key: 'branch', header: 'Branch', render: (c) => c.branch?.name ?? 'Head office only' }] : []),
     { key: 'email', header: 'Email', render: (c) => c.email },
     { key: 'phone', header: 'Phone', render: (c) => <span className="tabular-nums">{c.phone}</span> },
     { key: 'online', header: 'Online account', render: (c) => (c.hasPassword ? <Badge tone="success" icon="✓">Active</Badge> : <Badge tone="neutral" icon="–">No password yet</Badge>) },
@@ -110,13 +129,18 @@ export default function Customers() {
         <div>
           <p className="eyebrow text-accent-700">Front desk</p>
           <h1 className="mt-2 text-4xl">Customers</h1>
+          <p className="mt-2 max-w-2xl text-primary-600">
+            {isSuper
+              ? 'Every branch’s customers. A customer with no branch is seen by head office only.'
+              : `The customers of ${user.branchName}. A customer of another branch is moved to yours by head office.`}
+          </p>
         </div>
         <Button onClick={() => setAdding(true)}>New customer</Button>
       </header>
 
-      <form role="search" onSubmit={(e) => e.preventDefault()} className="max-w-xl">
+      <form role="search" onSubmit={(e) => e.preventDefault()} className="grid max-w-3xl gap-4 sm:grid-cols-[2fr_1fr]">
         <Input label="Search" type="search" autoFocus value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Name, email or phone" hint="Part of a name works, and the phone with or without +961 and spaces." />
-        <label>Filter by tag <select value={tagId} onChange={e => setTagId(e.target.value)}><option value="">All tags</option>{tags.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+        <Select label="Filter by tag" value={tagId} onChange={(e) => setTagId(e.target.value)} placeholder="All tags" options={tags.map((t) => ({ value: String(t.id), label: t.name }))} />
       </form>
 
       {error && <Alert tone="danger" title="We could not search customers">{error}</Alert>}

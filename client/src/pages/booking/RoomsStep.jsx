@@ -76,8 +76,8 @@ export default function RoomsStep({ form, departure, travelers, onChange }) {
             </p>
             <Button
               type="button"
-              size="sm"
               variant="ghost"
+              className="justify-self-start"
               onClick={() => removeRoom(r)}
               disabled={rooms.length === 1}
               aria-label={`Remove room ${r + 1}`}
@@ -106,7 +106,6 @@ export default function RoomsStep({ form, departure, travelers, onChange }) {
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
-          size="sm"
           variant="secondary"
           onClick={addRoom}
           disabled={rooms.length >= travelers.length}

@@ -27,9 +27,12 @@ const findById = (id) => prisma.review.findUnique({ where: { id } });
 const setHidden = (id, hidden) => prisma.review.update({ where: { id }, data: { hidden } });
 // ENH-10: the agency's reply (first one or an edit).
 // Null when the review was hidden meanwhile (a hidden review is never replied to).
-async function setReply(id, data) {
-  const { count } = await prisma.review.updateMany({ where: { id, hidden: false }, data });
-  return count === 1 ? prisma.review.findUnique({ where: { id } }) : null;
+// One transaction: if the read-back fails, the reply is not saved, so the first reply (and its email) can be retried.
+function setReply(id, data) {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.review.updateMany({ where: { id, hidden: false }, data });
+    return count === 1 ? tx.review.findUnique({ where: { id } }) : null;
+  });
 }
 
 // FR-REV-02 moderation list: every review (or only hidden / only visible), newest first.

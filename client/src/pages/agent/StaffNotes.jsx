@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { Alert, Badge, Button, EmptyState, Input, Select, Spinner, Textarea } from '../../components/ui';
+import { Alert, Badge, Button, Checkbox, EmptyState, Input, Select, Spinner, Textarea } from '../../components/ui';
 
 export function TagBadges({ tags = [] }) {
   return <span className="inline-flex flex-wrap gap-1">{tags.map(t => <Badge key={t.id} tone="neutral">{t.name}</Badge>)}</span>;
@@ -10,6 +10,7 @@ export function TagBadges({ tags = [] }) {
 export default function StaffNotes({ customer, refresh }) {
   const { user } = useAuth();
   const admin = user.role !== 'AGENT';
+  const headOffice = user.role === 'SUPER_ADMIN'; // the tag list is shared by every branch
   const [tags, setTags] = useState([]);
   const [notes, setNotes] = useState([]);
   const [editing, setEditing] = useState(null);
@@ -72,20 +73,21 @@ export default function StaffNotes({ customer, refresh }) {
   return <section className="space-y-4">
     <h2 className="text-2xl">Staff notes and tags</h2>
     {problem && <p role="alert">{problem}</p>}
-    <fieldset disabled={busy} className="flex flex-wrap gap-3"><legend>Customer tags</legend>
+    {/* UI-09: the shared Checkbox, a 44 px row each, so the tags are easy to tap on a phone. */}
+    <fieldset disabled={busy} className="flex flex-wrap gap-x-6"><legend>Customer tags</legend>
       {tags.length === 0 && (
         <EmptyState title="No customer tags available">
-          Available tags will appear here. {admin
+          Available tags will appear here. {headOffice
             ? 'Open Manage available tags to create one.'
-            : 'Ask an administrator to create a tag.'}
+            : 'Ask head office to create a tag.'}
         </EmptyState>
       )}
-      {tags.map(t => <label key={t.id}><input type="checkbox" checked={customer.tags.some(v => v.id === t.id)} onChange={e => {
+      {tags.map(t => <Checkbox key={t.id} label={t.name} checked={customer.tags.some(v => v.id === t.id)} onChange={e => {
         const method = e.target.checked ? 'PUT' : 'DELETE';
         change(async () => { await api(root + '/tags/' + t.id, { method }); refresh(); });
-      }} /> {t.name}</label>)}
+      }} />)}
     </fieldset>
-    {admin && <details><summary>Manage available tags</summary><fieldset disabled={busy} className="flex flex-wrap items-end gap-2">
+    {headOffice && <details><summary>Manage available tags</summary><fieldset disabled={busy} className="flex flex-wrap items-end gap-2">
       <Select label="Tag" value={tagId} onChange={e => { setTagId(e.target.value); setName(tags.find(t => String(t.id) === e.target.value)?.name || ''); }} options={[{ value: '', label: 'New tag' }, ...tags.map(t => ({ value: String(t.id), label: t.name }))]} />
       <Input label="Name" maxLength={60} value={name} onChange={e => setName(e.target.value)} />
       <Button disabled={!name.trim()} onClick={() => manageTag(tagId ? 'PATCH' : 'POST')}>Save tag</Button>

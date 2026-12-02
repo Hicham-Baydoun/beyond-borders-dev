@@ -28,9 +28,10 @@ export const REPORTS = [
   { key: 'profit', label: 'Profit by branch', path: '/reports/profit', options: [] },
 ];
 
-function ReportTable({ report }) {
+// linkPackages: only super admins can open the package editor (the catalog is head office's).
+function ReportTable({ report, linkPackages }) {
   const cell = (c, v) => (c.money ? <span className="tabular-nums">{formatPrice(v)}</span> : c.align === 'right' ? <span className="tabular-nums">{v}</span> : v);
-  const columns = report.columns.map((c) => ({ key: c.key, header: c.label, align: c.align, render: (r) => c.key === 'opportunity' && r.opportunity ? <Link className="font-semibold text-amber-800 underline" to={'/admin/catalog/packages/' + r.packageId + '#prices-title'}>{r.opportunity}</Link> : (r.isTotal ? <strong>{cell(c, r[c.key])}</strong> : cell(c, r[c.key])) }));
+  const columns = report.columns.map((c) => ({ key: c.key, header: c.label, align: c.align, render: (r) => c.key === 'opportunity' && r.opportunity && linkPackages ? <Link className="font-semibold text-amber-800 underline" to={'/admin/catalog/packages/' + r.packageId + '#prices-title'}>{r.opportunity}</Link> : (r.isTotal ? <strong>{cell(c, r[c.key])}</strong> : cell(c, r[c.key])) }));
   const rows = [...report.rows.map((r, i) => ({ ...r, _id: i })), ...(report.rows.length ? [{ ...report.totals, isTotal: true, _id: 'total' }] : [])];
   return <Table columns={columns} rows={rows} rowKey="_id" caption={report.title} empty={report.empty ?? 'Nothing in this period.'} />;
 }
@@ -43,6 +44,11 @@ export default function Reports() {
   const [promo, setPromo] = useState({ loading: true, error: null, codes: [] });
   const [promoAttempt, setPromoAttempt] = useState(0);
   useEffect(() => {
+    // Promo codes are head office's (#82): a branch administrator gets no promo filter at all.
+    if (!isSuper) {
+      setPromo({ loading: false, error: null, codes: [] });
+      return undefined;
+    }
     let live = true;
     setPromo({ loading: true, error: null, codes: [] });
     api('/promo-codes')
@@ -51,7 +57,7 @@ export default function Reports() {
     return () => {
       live = false;
     };
-  }, [promoAttempt]);
+  }, [isSuper, promoAttempt]);
   const [period, setPeriod] = useState(thisMonth());
   const [branchId, setBranchId] = useState('');
   const [extra, setExtra] = useState({});
@@ -110,7 +116,7 @@ export default function Reports() {
         )}
       </div>
 
-      {tab === 'sales' && (promo.loading ? (
+      {tab === 'sales' && isSuper && (promo.loading ? (
           <Spinner label="Loading promo code filters" />
         ) : promo.error ? (
           <Alert
@@ -140,7 +146,7 @@ export default function Reports() {
       {state.error ? (
         <Alert tone="danger" title="We could not build this report">{state.error}</Alert>
       ) : state.report ? (
-        <ReportTable report={state.report} />
+        <ReportTable report={state.report} linkPackages={isSuper} />
       ) : null}
     </div>
   );

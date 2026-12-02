@@ -28,4 +28,7 @@ function reset() {
   offsetMs = 0;
 }
 
-module.exports = { now, setNow, reset };
+// A time some minutes after `date` (a lock or link deadline), so business code needs no `new Date()`.
+const addMinutes = (date, minutes) => new Date(date.getTime() + minutes * 60_000);
+
+module.exports = { now, setNow, reset, addMinutes };

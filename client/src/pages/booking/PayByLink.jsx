@@ -1,12 +1,12 @@
 // ENH-06 (KAN-111): /pay/:token, the payment link an agent emailed. No login: the token pays this one booking until
-// its hold ends. "Pay by card" opens Stripe Checkout; the booking is confirmed only by Stripe's signed webhook.
-// /pay/done: where Stripe sends the customer back.
+// its hold ends. CARD_PAYMENTS=demo: the card form on this page. CARD_PAYMENTS=stripe: "Pay by card" opens Stripe
+// Checkout and the booking is confirmed only by Stripe's signed webhook; /pay/done is where Stripe sends them back.
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatRange } from '../../lib/format.js';
 import { Alert, Button, EmptyState, Spinner, formatPrice } from '../../components/ui';
-import { mmss, useCountdown } from './payment.jsx';
+import { CardForm, mmss, useCountdown, usePaymentOptions } from './payment.jsx';
 
 function Countdown({ seconds }) {
   const left = useCountdown(seconds);
@@ -31,13 +31,16 @@ export default function PayByLink() {
   const [state, setState] = useState({ loading: true, error: null, booking: null });
   const [attempt, setAttempt] = useState(0);
   const [paying, setPaying] = useState({ busy: false, error: null });
+  const [paid, setPaid] = useState(null);
+  const options = usePaymentOptions();
 
   useEffect(() => {
     let live = true;
     setState({ loading: true, error: null, booking: null });
     api(`/pay/${encodeURIComponent(token)}`)
       .then((r) => live && setState({ loading: false, error: null, booking: r?.booking }))
-      .catch((err) => live && setState({ loading: false, error: err.message, booking: null }));
+      // refused: the server said no (unknown, used or expired link), so trying again can't help.
+      .catch((err) => live && setState({ loading: false, error: err.message, refused: err.status >= 400 && err.status < 500, booking: null }));
     return () => {
       live = false;
     };
@@ -63,11 +66,13 @@ export default function PayByLink() {
     return (
       <Alert
         tone="warning"
-        title="We could not load your booking"
+        title={state.refused ? "This link can't be used" : 'We could not load your booking'}
         action={
-          <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
-            Try again
-          </Button>
+          state.refused ? null : (
+            <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </Button>
+          )
         }
       >
         {state.error}
@@ -119,16 +124,34 @@ export default function PayByLink() {
           <h2 id="pay-title" className="text-2xl">
             Pay to confirm
           </h2>
-          <Countdown seconds={b.holdSecondsLeft} />
+          {!paid && <Countdown seconds={b.holdSecondsLeft} />}
         </div>
-        <p className="text-sm text-primary-600">
-          You pay {formatPrice(b.totalPrice)} by card on our payment provider&apos;s secure page. You don&apos;t need an
-          account. The booking is confirmed as soon as they tell us the payment went through.
-        </p>
-        {paying.error && <Alert tone="danger" title={paying.error} />}
-        <Button onClick={pay} loading={paying.busy}>
-          Pay by card
-        </Button>
+        {paid ? (
+          <Alert tone="success" title={`Payment received. Booking ${b.reference} is confirmed.`}>
+            The confirmation, the invoice and the itinerary are on their way to your email.
+          </Alert>
+        ) : !options ? (
+          <Spinner label="Loading the payment options" />
+        ) : options.card === 'stripe' ? (
+          <>
+            <p className="text-sm text-primary-600">
+              You pay {formatPrice(b.totalPrice)} by card on our payment provider&apos;s secure page. You don&apos;t need an
+              account. The booking is confirmed as soon as they tell us the payment went through.
+            </p>
+            {paying.error && <Alert tone="danger" title={paying.error} />}
+            <Button onClick={pay} loading={paying.busy}>
+              Pay by card
+            </Button>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-primary-600">
+              You pay the full {formatPrice(b.totalPrice)} by card. You don&apos;t need an account. The booking is confirmed
+              as soon as the card is accepted.
+            </p>
+            <CardForm amount={b.totalPrice} path={`/pay/${encodeURIComponent(token)}/card`} onPaid={setPaid} />
+          </>
+        )}
       </section>
     </div>
   );
