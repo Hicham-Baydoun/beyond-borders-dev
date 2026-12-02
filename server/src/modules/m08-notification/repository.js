@@ -82,4 +82,3 @@ async function reserve(day, limit) {
 }
 const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
 module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, updateIfWaiting, requeueWhatsAppIfResendable, findDue, claim, list };
-
