@@ -136,6 +136,13 @@ function runSafetyChecks(vars = process.env) {
       'REQUIRE_EMAIL_CONFIRMATION=false: anyone can sign up with an email address that is not theirs. Set it back to true once emails arrive.',
     );
     add(
+      'two-step-admins',
+      'warning',
+      env.REQUIRE_TWO_STEP_FOR_ADMINS,
+      'Administrators give an authenticator code after their password',
+      'REQUIRE_TWO_STEP_FOR_ADMINS=false: a stolen administrator password is enough to get in. Set it to true once every administrator can enrol an authenticator (KAN-122).',
+    );
+    add(
       'mail-from',
       'warning',
       // Through the relay only the name is used: Gmail always sends from its own address.
