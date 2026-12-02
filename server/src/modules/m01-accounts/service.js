@@ -40,7 +40,7 @@ const MSG = {
 let dummyHash;
 const getDummyHash = async () => (dummyHash ??= await bcrypt.hash('not-a-real-password-1', BCRYPT_COST));
 
-const addMinutes = (date, m) => new Date(date.getTime() + m * 60_000);
+const { addMinutes } = require('../../lib/clock');
 
 // For .catch() on a create or update: a unique-key clash (Prisma P2002) becomes a 409 with this message.
 const onDuplicate = (message) => (err) => {
