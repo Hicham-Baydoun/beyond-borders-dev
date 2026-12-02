@@ -7,6 +7,7 @@ import { formatRange } from '../../lib/format.js';
 import { Alert, Badge, Button, EmptyState, Input, Select, Spinner, formatPrice } from '../../components/ui';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../../lib/price.js';
+import { localizeError } from '../../lib/formErrors.js';
 
 const FILTERS = ['destination', 'from', 'to', 'maxPrice', 'travelers', 'sort'];
 // FR-SRC-02
@@ -76,7 +77,7 @@ export default function Search() {
     { value: 'price_desc', label: t('searchPage.highest') },
     { value: 'popularity', label: t('searchPage.popular') },
   ];
-  const travelerOptions = Array.from({ length: 9 }, (_, i) => ({ value: String(i + 1), label: `${formatNumber(i + 1)} ${t('searchPage.travelers')}` }));
+  const travelerOptions = Array.from({ length: 9 }, (_, i) => ({ value: String(i + 1), label: t('travelerCount', { count: i + 1 }) }));
 
   useEffect(() => {
     let live = true;
@@ -117,7 +118,7 @@ export default function Search() {
       {state.loading ? (
         <div className="flex justify-center py-12"><Spinner label={t('searchPage.looking')} /></div>
       ) : state.error ? (
-        <Alert tone="danger" title={t('searchPage.failed')}>{t('formErrors.generic')}</Alert>
+        <Alert tone="danger" title={t('searchPage.failed')}>{localizeError(state.error, t)}</Alert>
       ) : state.results.length === 0 ? (
         <EmptyState title={t('searchPage.noMatch')}>{t('searchPage.changeFilters')}</EmptyState>
       ) : (

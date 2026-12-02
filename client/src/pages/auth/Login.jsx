@@ -51,7 +51,7 @@ export default function Login() {
     <ul>{recovery.recoveryCodes.map(value => <li className="font-mono" key={value}>{value}</li>)}</ul>
     <Button onClick={() => finish(recovery.user)}>{t('loginPage.savedCodes')}</Button></AuthShell>;
   if (challenge) return <AuthShell title={t('loginPage.verificationTitle')} subtitle={challenge.setup ? t('loginPage.setupPrompt') : t('loginPage.verificationPrompt')}>
-    {challenge.setup && <div><img src={challenge.qr} alt={t('loginPage.verificationTitle')} /><p>{t('loginPage.manualKey')}</p><code className="break-all">{challenge.secret}</code></div>}
+    {challenge.setup && <div><img src={challenge.qr} alt={t('loginPage.qrAlt')} /><p>{t('loginPage.manualKey')}</p><code className="break-all">{challenge.secret}</code></div>}
     <form className="space-y-3" onSubmit={async e => {
       e.preventDefault(); setVerifying(true); setCodeError('');
       try {

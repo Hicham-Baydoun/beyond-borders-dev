@@ -4,6 +4,7 @@ import { useChallenge } from './Turnstile.jsx';
 import { api } from '../../lib/api.js';
 import { Alert, Button, Input } from '../../components/ui';
 import { useTranslation } from 'react-i18next';
+import { localizeError, mapServerErrors } from '../../lib/formErrors.js';
 
 export default function ResendConfirmation({ defaultEmail = '' }) {
   const { t } = useTranslation();
@@ -15,10 +16,12 @@ export default function ResendConfirmation({ defaultEmail = '' }) {
     e.preventDefault();
     setState({ busy: true, message: null, error: null });
     try {
-      await api('/auth/confirm/resend', { method: 'POST', body: { email, challengeToken: challenge.token } }).finally(challenge.reset);
-      setState({ busy: false, message: t('confirmation.resend'), error: null });
+      const r = await api('/auth/confirm/resend', { method: 'POST', body: { email, challengeToken: challenge.token } }).finally(challenge.reset);
+      setState({ busy: false, message: localizeError(r.message, t), error: null });
     } catch (err) {
-      setState({ busy: false, message: null, error: err.details?.email?.length ? t('resend.email') : t('formErrors.generic') });
+      // The server's reason (bad address, too many tries, security check), in the page language when known.
+      const m = mapServerErrors(err, ['email'], t);
+      setState({ busy: false, message: null, error: m.fields.email ?? m.form });
     }
   };
 

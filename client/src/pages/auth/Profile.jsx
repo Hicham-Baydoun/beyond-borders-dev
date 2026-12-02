@@ -4,6 +4,7 @@ import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { Alert, Button, Checkbox, Input } from '../../components/ui';
 import { useTranslation } from 'react-i18next';
+import { localizeError } from '../../lib/formErrors.js';
 
 export default function Profile() {
   const { t } = useTranslation();
@@ -50,7 +51,7 @@ export default function Profile() {
     {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">{t('profilePage.whatsappTitle')}</h2>
       <Checkbox checked={whatsapp.optIn} disabled={whatsappSaving} onChange={e => changeWhatsapp(e.target.checked)}
         label={t('profilePage.whatsappLabel')} />
-      {whatsappError && <Alert tone="danger" title={whatsappError.message} />}</section>}
+      {whatsappError && <Alert tone="danger" title={localizeError(whatsappError.message, t)} />}</section>}
     <section className="space-y-2"><h2 className="text-2xl">{t('profilePage.downloadTitle')}</h2>
       <Button href="/api/v1/profile/export?format=json" download>{t('profilePage.downloadJson')}</Button>{' '}
       <Button href="/api/v1/profile/export?format=pdf" download>{t('profilePage.downloadPdf')}</Button></section>
@@ -59,7 +60,7 @@ export default function Profile() {
       {!open ? <Button variant="danger" onClick={() => setOpen(true)}>{t('profilePage.closeButton')}</Button> :
         <form onSubmit={close} className="space-y-3">
           <Input label={t('profilePage.confirmPassword')} type="password" autoComplete="current-password" revealable required value={password} onChange={e => setPassword(e.target.value)} />
-          {error && <Alert tone="danger" title={t('formErrors.generic')}>{error.details?.code === 'UPCOMING_TRIP' && <Link to="/my-bookings">{t('profilePage.upcoming')}</Link>}</Alert>}
+          {error && <Alert tone="danger" title={localizeError(error.message, t)}>{error.details?.code === 'UPCOMING_TRIP' && <Link to="/my-bookings">{t('profilePage.upcoming')}</Link>}</Alert>}
           <Button variant="danger" type="submit" disabled={busy}>{t('profilePage.permanently')}</Button>{' '}
           <Button variant="secondary" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setError(null); }}>{t('profilePage.keep')}</Button>
         </form>}</section></main>;

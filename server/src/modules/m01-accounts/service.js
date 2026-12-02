@@ -116,12 +116,12 @@ async function sendConfirmation(customer) {
   await sendAccountEmail(
     {
       to: customer.email,
-      subject: arabic ? 'تأكيد حسابك في باوندريز بيوند' : 'Confirm your Beyond Borders account',
+      subject: arabic ? 'تأكيد حسابك في بيوند بوردرز' : 'Confirm your Beyond Borders account',
       text: arabic
-        ? `مرحباً ${customer.fullName}،\n\nأكد بريدك الإلكتروني لتفعيل حسابك:\n${link}\n\nالرابط صالح لاستخدام واحد وينتهي بعد ${CONFIRM_HOURS} ساعة.\n\nباوندريز بيوند للسفر`
+        ? `مرحباً ${customer.fullName}،\n\nأكد بريدك الإلكتروني لتفعيل حسابك:\n${link}\n\nالرابط صالح لاستخدام واحد وينتهي بعد ${CONFIRM_HOURS} ساعة.\n\nبيوند بوردرز للسفر`
         : `Hello ${customer.fullName},\n\nConfirm your email address to activate your account:\n${link}\n\nThe link works once and expires in ${CONFIRM_HOURS} hours.\n\nBeyond Borders Travel`,
       html: arabic
-        ? `<div dir="rtl" lang="ar"><p>مرحباً ${escapeHtml(customer.fullName)}،</p><p>أكد بريدك الإلكتروني لتفعيل حسابك:</p><p><a href="${link}">تأكيد بريدي الإلكتروني</a></p><p>الرابط صالح لاستخدام واحد وينتهي بعد ${CONFIRM_HOURS} ساعة.</p><p>باوندريز بيوند للسفر</p></div>`
+        ? `<div dir="rtl" lang="ar"><p>مرحباً ${escapeHtml(customer.fullName)}،</p><p>أكد بريدك الإلكتروني لتفعيل حسابك:</p><p><a href="${link}">تأكيد بريدي الإلكتروني</a></p><p>الرابط صالح لاستخدام واحد وينتهي بعد ${CONFIRM_HOURS} ساعة.</p><p>بيوند بوردرز للسفر</p></div>`
         : `<p>Hello ${escapeHtml(customer.fullName)},</p><p>Confirm your email address to activate your account:</p><p><a href="${link}">Confirm my email</a></p><p>The link works once and expires in ${CONFIRM_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
     },
     CONFIRM_HOURS * 60,

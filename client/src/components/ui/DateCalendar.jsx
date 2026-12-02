@@ -2,6 +2,7 @@
 // value / onChange use "YYYY-MM-DD" (same as <input type="date">), or '' for any date.
 // Past days are disabled, today is outlined, and `marked` dates (e.g. departures) get a gold dot.
 // Keyboard: arrow keys move between days, PageUp / PageDown change month, Escape closes.
+import { dateLocale } from '../../lib/format.js';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cx } from './cx.js';
 import { useTranslation } from 'react-i18next';
@@ -26,12 +27,12 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
   const todayIso = iso(today.y, today.m, today.d);
   const selected = parse(value);
   const markedSet = useMemo(() => new Set(marked), [marked]);
-  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(i18n.language, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))));
+  const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(dateLocale(i18n.language), { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))));
 
   const [open, setOpen] = useState(false);
   const [view, setView] = useState({ y: today.y, m: today.m });
   // After `view` exists: reading it above its declaration threw on every render and blanked the home page.
-  const monthLabel = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(view.y, view.m, 1)));
+  const monthLabel = new Intl.DateTimeFormat(dateLocale(i18n.language), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(view.y, view.m, 1)));
   const [focusIso, setFocusIso] = useState(null);
   const root = useRef(null);
   const btn = useRef(null);
@@ -109,7 +110,7 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
         onClick={toggle}
         className={cx('flex w-full items-center justify-between gap-3 text-start', buttonClassName)}
       >
-        <span className={selected ? '' : 'text-primary-400'}>{selected ? calendarDateLabel(selected, i18n.language) : (placeholder ?? t('calendar.anyDate'))}</span>
+        <span className={selected ? '' : 'text-primary-400'}>{selected ? calendarDateLabel(selected, dateLocale(i18n.language)) : (placeholder ?? t('calendar.anyDate'))}</span>
         <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-primary-400" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <rect x="3.5" y="5" width="17" height="15" rx="1" />
           <path d="M3.5 10h17M8 3v4M16 3v4" />
@@ -169,7 +170,7 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
                   disabled={past}
                   tabIndex={tabbable ? 0 : -1}
                   aria-pressed={isSel}
-                  aria-label={`${calendarDateLabel({ y: view.y, m: view.m, d }, i18n.language)}${hasTrip ? `, ${t('calendar.departureAvailable')}` : ''}`}
+                  aria-label={`${calendarDateLabel({ y: view.y, m: view.m, d }, dateLocale(i18n.language))}${hasTrip ? `, ${t('calendar.departureAvailable')}` : ''}`}
                   onClick={() => pick(dayIso)}
                   onFocus={() => setFocusIso(dayIso)}
                   className={cx(

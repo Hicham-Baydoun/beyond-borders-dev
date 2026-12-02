@@ -1,7 +1,10 @@
 // Calendar dates from the API ('YYYY-MM-DD', no time zone) shown the same for everyone.
 // Kept free of React so it can be tested with node:test.
 
-const activeLocale = () => (typeof document === 'undefined' ? 'en-GB' : document.documentElement.lang || 'en-GB');
+// The page language as a locale for dates: Arabic, or British English ("12 Jun 2027"). Plain 'en' would give
+// American dates ("Jun 12, 2027") and 12-hour times everywhere, staff pages included.
+export const dateLocale = (lang) => (lang && lang.startsWith('ar') ? 'ar' : 'en-GB');
+const activeLocale = () => dateLocale(typeof document === 'undefined' ? '' : document.documentElement.lang);
 const fmt = (locale, opts) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...opts });
 
 const asDate = (iso) => new Date(`${iso}T00:00:00Z`);

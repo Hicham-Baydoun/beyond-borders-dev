@@ -23,5 +23,7 @@ test('Arabic booking confirmations localize dates, currency, direction and escap
   expect(message.text).toContain(formatUsd('720.00', 'ar-LB'));
   expect(message.text).toContain('خطة الرحلة');
   expect(message.html).not.toContain('<Sample Traveler>');
+  expect(message.text).toMatch(/من .+ إلى /); // the date range is Arabic too, never "... to ..."
+  expect(message.text).not.toMatch(/ to /);
 });
 

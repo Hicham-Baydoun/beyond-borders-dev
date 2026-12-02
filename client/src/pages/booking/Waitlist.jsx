@@ -7,7 +7,7 @@ import { useLocation } from 'react-router-dom';
 import { MAX_TRAVELERS } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { formatRange } from '../../lib/format.js';
+import { formatRange, dateLocale } from '../../lib/format.js';
 import { Alert, Badge, Button, Modal, Select, Table, useToast } from '../../components/ui';
 import { useTranslation } from 'react-i18next';
 
@@ -143,7 +143,7 @@ export function MyWaitlist() {
               </p>
               {e.status === 'OFFERED' ? (
                 <p className="mt-1 text-sm font-medium text-accent-700">
-                  {t('waitlist.heldUntil', { date: when(e.offerExpiresAt, i18n.language) })}
+                  {t('waitlist.heldUntil', { date: when(e.offerExpiresAt, dateLocale(i18n.language)) })}
                 </p>
               ) : (
                 <p className="mt-1 text-sm text-primary-600">{t('waitlist.position', { position: e.position })}</p>
@@ -213,7 +213,7 @@ export function DepartureWaitlist({ departureId }) {
       render: (e) => (
         <Badge tone={{ WAITING: 'neutral', OFFERED: 'warning', BOOKED: 'success', EXPIRED: 'neutral', LEFT: 'neutral' }[e.status]}>
           {t(`waitlist.${({ WAITING: 'waiting', OFFERED: 'offeredStatus', BOOKED: 'booked', EXPIRED: 'expired', LEFT: 'left' })[e.status]}`)}
-          {e.status === 'OFFERED' ? ` ${t('waitlist.until', { date: when(e.offerExpiresAt, i18n.language) })}` : ''}
+          {e.status === 'OFFERED' ? ` ${t('waitlist.until', { date: when(e.offerExpiresAt, dateLocale(i18n.language)) })}` : ''}
         </Badge>
       ),
     },

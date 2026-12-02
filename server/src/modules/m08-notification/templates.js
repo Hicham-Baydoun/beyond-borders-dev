@@ -11,8 +11,11 @@ const METHOD = {
 };
 
 const bookingUrl = (b) => `${env.CLIENT_URL}/bookings/${b.reference}`;
-const trip = (b, locale = 'en-US') =>
-  `${b.departure.package.title}, ${date(b.departure.departureDate, locale)} to ${date(b.departure.returnDate, locale)}`;
+// "Istanbul in spring, Sat, Jun 12, 2027 to Wed, Jun 16, 2027"; in Arabic the range reads "من ... إلى ...".
+const trip = (b, locale = 'en-US') => {
+  const [from, to] = [date(b.departure.departureDate, locale), date(b.departure.returnDate, locale)];
+  return locale.startsWith('ar') ? `${b.departure.package.title}، من ${from} إلى ${to}` : `${b.departure.package.title}, ${from} to ${to}`;
+};
 
 // lines: plain-text paragraphs; the same content builds the HTML and the text part.
 function layout(b, subject, lines, { link = true } = {}) {

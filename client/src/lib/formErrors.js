@@ -24,13 +24,25 @@ const ERROR_KEYS = new Map([
   ['Please confirm your email address first. We can send you a new link.', 'formErrors.unconfirmed'],
   ['This account has been deactivated. Contact your administrator.', 'formErrors.deactivated'],
   ['An account with this email already exists. Log in with it instead.', 'formErrors.duplicateEmail'],
+  ['This password is not right. Enter your current password and try again.', 'formErrors.passwordNotRight'],
+  ['Cancel your upcoming trip or contact the agency before closing your account.', 'formErrors.upcomingTrip'],
+  ['Too many attempts from your network. Wait 15 minutes, then try again.', 'formErrors.tooManyAttempts'],
+  ['Too many requests from your network. Wait a minute, then try again.', 'formErrors.tooManyRequests'],
+  ['We could not reach Beyond Borders. Check your internet connection and try again.', 'formErrors.offline'],
+  ['This link has expired. Request a new confirmation email.', 'formErrors.confirmationExpired'],
+  ['This link has already been used. You can log in now.', 'formErrors.confirmationUsed'],
+  ['Your email is confirmed. You can log in now.', 'formErrors.confirmationDone'],
+  ['If this email has an account waiting for confirmation, we sent a new link. Check your inbox.', 'formErrors.confirmationResent'],
 ]);
 
+// A server message in the page language when it is a known one, else as the server wrote it (always in English).
+export function localizeError(message, translate = null) {
+  const key = ERROR_KEYS.get(message);
+  return key && translate ? translate(key) : message;
+}
+
 export function mapServerErrors(err, knownFields = [], translate = null) {
-  const localize = (message) => {
-    const key = ERROR_KEYS.get(message);
-    return key && translate ? translate(key) : message;
-  };
+  const localize = (message) => localizeError(message, translate);
   const fields = {};
   const leftovers = [];
   if (err?.status === 400 && err.details && typeof err.details === 'object') {

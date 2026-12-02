@@ -1,4 +1,10 @@
 export const en = {
+  travelerCount_zero: '{{count}} travelers',
+  travelerCount_one: '{{count}} traveler',
+  travelerCount_two: '{{count}} travelers',
+  travelerCount_few: '{{count}} travelers',
+  travelerCount_many: '{{count}} travelers',
+  travelerCount_other: '{{count}} travelers',
   language: 'Language',
   english: 'English',
   arabic: 'العربية',
@@ -36,7 +42,7 @@ export const en = {
   resetPassword: { welcomeTitle: 'Choose your password', newTitle: 'Choose a new password', incomplete: 'This link is incomplete. Open the link from your email again, or request a new one.', requestLink: 'Request a new link', saved: 'Password saved', savedWelcome: 'Your password is saved. You can log in now.', savedOther: 'Your password is saved. Any other device where you were logged in has been signed out.', login: 'Log in', welcomeSubtitle: 'Welcome to Beyond Borders. Pick the password you will use to log in.', getNewLink: 'Get a new link', newPassword: 'New password', repeat: 'Repeat the password', save: 'Save password', mismatch: 'The two passwords are different. Type the same password twice.' },
   confirmation: { loadingTitle: 'Confirming your email', incomplete: 'This confirmation link is incomplete. Open the link from your email again, or request a new one.', confirmed: 'Email confirmed', already: 'Already confirmed', failed: "We couldn't confirm your email", resend: "Enter your email and we'll send you a new link." },
   resend: { email: 'Email', button: 'Send a new link' },
-  formErrors: { generic: 'Something went wrong. Please try again.', emailRequired: 'Enter your email address.', invalidEmail: 'Enter a valid email address.', passwordRequired: 'Enter your password.', passwordMax: 'Use a password of at most 128 characters.', passwordRule: 'Use at least 8 characters, with at least one letter and one digit.', fullNameRequired: 'Enter your full name.', phoneRequired: 'Enter your phone number.', phoneInvalid: 'Enter a valid phone number.', wrongLogin: 'Wrong email or password. Check both and try again.', unconfirmed: 'Please confirm your email address first. We can send you a new link.', deactivated: 'This account has been deactivated. Contact your administrator.', duplicateEmail: 'An account with this email already exists. Log in with it instead.' },
+  formErrors: { passwordNotRight: 'This password is not right. Enter your current password and try again.', upcomingTrip: 'Cancel your upcoming trip or contact the agency before closing your account.', tooManyAttempts: 'Too many attempts from your network. Wait 15 minutes, then try again.', tooManyRequests: 'Too many requests from your network. Wait a minute, then try again.', offline: 'We could not reach Beyond Borders. Check your internet connection and try again.', confirmationExpired: 'This link has expired. Request a new confirmation email.', confirmationUsed: 'This link has already been used. You can log in now.', confirmationDone: 'Your email is confirmed. You can log in now.', confirmationResent: 'If this email has an account waiting for confirmation, we sent a new link. Check your inbox.', generic: 'Something went wrong. Please try again.', emailRequired: 'Enter your email address.', invalidEmail: 'Enter a valid email address.', passwordRequired: 'Enter your password.', passwordMax: 'Use a password of at most 128 characters.', passwordRule: 'Use at least 8 characters, with at least one letter and one digit.', fullNameRequired: 'Enter your full name.', phoneRequired: 'Enter your phone number.', phoneInvalid: 'Enter a valid phone number.', wrongLogin: 'Wrong email or password. Check both and try again.', unconfirmed: 'Please confirm your email address first. We can send you a new link.', deactivated: 'This account has been deactivated. Contact your administrator.', duplicateEmail: 'An account with this email already exists. Log in with it instead.' },
   tryAgain: 'Try again',
   profilePage: { title: 'My profile', downloadTitle: 'Download my data', downloadJson: 'Download JSON', downloadPdf: 'Download PDF', closeTitle: 'Close my account', closeInfo: 'Closing your account permanently removes your sign-in and personal profile. The agency keeps past booking and payment records.', closeButton: 'Close my account', confirmPassword: 'Confirm your password', upcoming: 'View my bookings', permanently: 'Permanently close account', keep: 'Keep account', whatsappTitle: 'WhatsApp updates', whatsappLabel: 'Send my booking confirmations, payment links, reminders and new travel documents on WhatsApp too, to the phone number on my account.', whatsappLoadError: 'Your WhatsApp setting could not be loaded.', retry: 'Try again' },
   searchPage: { board: 'Departures board', title: 'Explore trips', intro: "Every date that still has room for your group, with today's price per person.", where: 'Where to?', cityCountry: 'City or country', leavingFrom: 'Leaving from', leavingBy: 'Leaving by', budget: 'Budget per person (USD)', travelers: 'Travelers', search: 'Search', looking: 'Looking for trips', failed: 'We could not search right now', noMatch: 'No trips match', changeFilters: 'Try changing the dates or the budget.', results: 'Search results', departure: 'departure', departures: 'departures', sort: 'Sort', soonest: 'Soonest first', lowest: 'Lowest price first', highest: 'Highest price first', popular: 'Most popular first', days: 'days', perPerson: 'per person', place: 'place', places: 'places', left: 'left' },
@@ -44,6 +50,12 @@ export const en = {
   bookingsPage: { eyebrow: 'Your trips', title: 'My bookings', loading: 'Loading your bookings', error: 'We could not load your bookings', none: 'No bookings yet', explore: 'Explore trips', empty: 'When you book a trip, it appears here with its status, payments and documents.', filterLabel: 'Show bookings', all: 'All', upcoming: 'Upcoming', past: 'Past', cancelled: 'Cancelled', noFiltered: 'No bookings in this list.', booking: 'Booking {{reference}}', trip: 'Trip', traveler: 'traveler', travelers: 'travelers' },
   waitlist: { join: 'Join the waiting list', title: 'Join the waiting list', fullNotice: '{{range}} is full. If places come back, the first person on the list they fit is emailed, and the places are held for them for 12 hours.', travelers: 'Travelers', cancel: 'Cancel', joinList: 'Join the list', loadedError: 'We could not load your waiting lists', retry: 'Try again', unchanged: 'Not changed', heading: 'Waiting lists', traveler: 'traveler', travelersPlural: 'travelers', heldUntil: 'Places are held for you until {{date}}.', position: 'You are number {{position}} on the list.', bookNow: 'Book now', leave: 'Leave the list', changed: 'You are on the waiting list', staffHeading: 'Waiting list', staffIntro: 'Places that come back are offered automatically in this order. You can also offer them by hand, for example to a phone customer.', staffError: 'We could not load the waiting list', nobody: 'Nobody is waiting for this departure.', loading: 'Loading…', customer: 'Customer', status: 'Status', actions: 'Actions', offer: 'Offer the places', offered: 'Places offered', notOffered: 'Not offered', waiting: 'Waiting', offeredStatus: 'Offered', booked: 'Booked', expired: 'Offer expired', left: 'Left', until: 'until {{date}}' },
   home: {
+    destinationPlaceholder: 'Anywhere you dream of',
+    gate: 'Gate',
+    stepFind: 'Find',
+    stepBoard: 'Board',
+    stepFly: 'Fly',
+    boardLabel: '{{city}}, {{country}}: {{days}} days from {{price}} per person, departs {{date}}',
     season: 'Season 2027 · Packages from Beirut',
     headline: 'Where dreams travel further.',
     intro: 'Complete travel packages to the places you keep thinking about. One price, real people, no surprises.',
@@ -107,6 +119,7 @@ export const en = {
     whatsappOptIn: 'Also send my booking confirmations, payment links, reminders and new travel documents to this number on WhatsApp.',
   },
   loginPage: {
+    qrAlt: 'Authenticator setup QR code',
     title: 'Welcome back',
     subtitle: 'Log in to see your bookings and travelers.',
     newToBeyondBorders: 'New to Beyond Borders?',
@@ -135,6 +148,12 @@ export const en = {
 };
 
 export const ar = {
+  travelerCount_zero: '{{count}} مسافر',
+  travelerCount_one: 'مسافر واحد',
+  travelerCount_two: 'مسافران',
+  travelerCount_few: '{{count}} مسافرين',
+  travelerCount_many: '{{count}} مسافراً',
+  travelerCount_other: '{{count}} مسافر',
   language: 'اللغة',
   english: 'English',
   arabic: 'العربية',
@@ -172,7 +191,7 @@ export const ar = {
   resetPassword: { welcomeTitle: 'اختر كلمة المرور', newTitle: 'اختر كلمة مرور جديدة', incomplete: 'هذا الرابط غير مكتمل. افتح الرابط في بريدك الإلكتروني أو اطلب رابطاً جديداً.', requestLink: 'اطلب رابطاً جديداً', saved: 'تم حفظ كلمة المرور', savedWelcome: 'تم حفظ كلمة المرور. يمكنك تسجيل الدخول الآن.', savedOther: 'تم حفظ كلمة المرور وتسجيل خروجك من الأجهزة الأخرى.', login: 'تسجيل الدخول', welcomeSubtitle: 'مرحباً بك في بيوند بوردرز. اختر كلمة المرور التي ستستخدمها لتسجيل الدخول.', getNewLink: 'احصل على رابط جديد', newPassword: 'كلمة المرور الجديدة', repeat: 'أعد كتابة كلمة المرور', save: 'احفظ كلمة المرور', mismatch: 'كلمتا المرور غير متطابقتين. اكتب كلمة المرور نفسها مرتين.' },
   confirmation: { loadingTitle: 'جارٍ تأكيد بريدك الإلكتروني', incomplete: 'رابط التأكيد غير مكتمل. افتح الرابط في بريدك الإلكتروني أو اطلب رابطاً جديداً.', confirmed: 'تم تأكيد البريد الإلكتروني', already: 'تم التأكيد مسبقاً', failed: 'تعذّر تأكيد بريدك الإلكتروني', resend: 'أدخل بريدك الإلكتروني لنرسل إليك رابطاً جديداً.' },
   resend: { email: 'البريد الإلكتروني', button: 'أرسل رابطاً جديداً' },
-  formErrors: { generic: 'حدث خطأ. يُرجى المحاولة مجدداً.', emailRequired: 'أدخل بريدك الإلكتروني.', invalidEmail: 'أدخل عنوان بريد إلكتروني صحيحاً.', passwordRequired: 'أدخل كلمة المرور.', passwordMax: 'يجب ألا تتجاوز كلمة المرور ١٢٨ حرفاً.', passwordRule: 'استخدم ٨ أحرف على الأقل، مع حرف ورقم.', fullNameRequired: 'أدخل اسمك الكامل.', phoneRequired: 'أدخل رقم هاتفك.', phoneInvalid: 'أدخل رقم هاتف صحيحاً.', wrongLogin: 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقّق منهما وحاول مجدداً.', unconfirmed: 'أكّد بريدك الإلكتروني أولاً. يمكننا إرسال رابط جديد.', deactivated: 'تم تعطيل هذا الحساب. تواصل مع المسؤول.', duplicateEmail: 'يوجد حساب بهذا البريد الإلكتروني. سجّل الدخول باستخدامه.' },
+  formErrors: { passwordNotRight: 'كلمة المرور غير صحيحة. أدخل كلمة المرور الحالية وحاول مجدداً.', upcomingTrip: 'ألغِ رحلتك القادمة أو تواصل مع الوكالة قبل إغلاق حسابك.', tooManyAttempts: 'محاولات كثيرة من شبكتك. انتظر ١٥ دقيقة ثم حاول مجدداً.', tooManyRequests: 'طلبات كثيرة من شبكتك. انتظر دقيقة ثم حاول مجدداً.', offline: 'تعذّر الوصول إلى بيوند بوردرز. تحقّق من اتصالك بالإنترنت وحاول مجدداً.', confirmationExpired: 'انتهت صلاحية هذا الرابط. اطلب رسالة تأكيد جديدة.', confirmationUsed: 'تم استخدام هذا الرابط من قبل. يمكنك تسجيل الدخول الآن.', confirmationDone: 'تم تأكيد بريدك الإلكتروني. يمكنك تسجيل الدخول الآن.', confirmationResent: 'إذا كان لهذا البريد الإلكتروني حساب بانتظار التأكيد، فقد أرسلنا رابطاً جديداً. تحقّق من بريدك الوارد.', generic: 'حدث خطأ. يُرجى المحاولة مجدداً.', emailRequired: 'أدخل بريدك الإلكتروني.', invalidEmail: 'أدخل عنوان بريد إلكتروني صحيحاً.', passwordRequired: 'أدخل كلمة المرور.', passwordMax: 'يجب ألا تتجاوز كلمة المرور ١٢٨ حرفاً.', passwordRule: 'استخدم ٨ أحرف على الأقل، مع حرف ورقم.', fullNameRequired: 'أدخل اسمك الكامل.', phoneRequired: 'أدخل رقم هاتفك.', phoneInvalid: 'أدخل رقم هاتف صحيحاً.', wrongLogin: 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تحقّق منهما وحاول مجدداً.', unconfirmed: 'أكّد بريدك الإلكتروني أولاً. يمكننا إرسال رابط جديد.', deactivated: 'تم تعطيل هذا الحساب. تواصل مع المسؤول.', duplicateEmail: 'يوجد حساب بهذا البريد الإلكتروني. سجّل الدخول باستخدامه.' },
   tryAgain: 'حاول مجدداً',
   profilePage: { title: 'ملفي الشخصي', downloadTitle: 'نزّل بياناتي', downloadJson: 'تنزيل JSON', downloadPdf: 'تنزيل PDF', closeTitle: 'إغلاق حسابي', closeInfo: 'سيؤدي إغلاق الحساب إلى حذف تسجيل الدخول والملف الشخصي نهائياً. تحتفظ الوكالة بسجلات الحجوزات والمدفوعات السابقة.', closeButton: 'إغلاق حسابي', confirmPassword: 'أكّد كلمة المرور', upcoming: 'عرض حجوزاتي', permanently: 'أغلق الحساب نهائياً', keep: 'احتفظ بالحساب', whatsappTitle: 'تحديثات واتساب', whatsappLabel: 'أرسل تأكيدات حجوزاتي وروابط الدفع والتذكيرات ووثائق السفر الجديدة عبر واتساب أيضاً، إلى رقم الهاتف المسجّل في حسابي.', whatsappLoadError: 'تعذّر تحميل إعداد واتساب الخاص بك.', retry: 'حاول مجدداً' },
   searchPage: { board: 'لوحة المغادرات', title: 'استكشف الرحلات', intro: 'كل مواعيد المغادرة المتاحة لمجموعتك مع سعر اليوم لكل شخص.', where: 'إلى أين؟', cityCountry: 'المدينة أو الدولة', leavingFrom: 'المغادرة من', leavingBy: 'المغادرة قبل', budget: 'الميزانية لكل شخص (دولار)', travelers: 'المسافرون', search: 'بحث', looking: 'جارٍ البحث عن رحلات', failed: 'تعذّر البحث الآن', noMatch: 'لا توجد رحلات مطابقة', changeFilters: 'جرّب تغيير التواريخ أو الميزانية.', results: 'نتائج البحث', departure: 'موعد مغادرة', departures: 'مواعيد مغادرة', sort: 'الترتيب', soonest: 'الأقرب أولاً', lowest: 'الأقل سعراً أولاً', highest: 'الأعلى سعراً أولاً', popular: 'الأكثر رواجاً أولاً', days: 'أيام', perPerson: 'لكل شخص', place: 'مقعد', places: 'مقاعد', left: 'متبقية' },
@@ -180,6 +199,12 @@ export const ar = {
   bookingsPage: { eyebrow: 'رحلاتك', title: 'حجوزاتي', loading: 'جارٍ تحميل حجوزاتك', error: 'تعذّر تحميل حجوزاتك', none: 'لا توجد حجوزات بعد', explore: 'استكشف الرحلات', empty: 'عند حجز رحلة ستظهر هنا مع حالتها ومدفوعاتها ووثائقها.', filterLabel: 'عرض الحجوزات', all: 'الكل', upcoming: 'القادمة', past: 'السابقة', cancelled: 'الملغاة', noFiltered: 'لا توجد حجوزات ضمن هذه القائمة.', booking: 'الحجز {{reference}}', trip: 'رحلة', traveler: 'مسافر', travelers: 'مسافرين' },
   waitlist: { join: 'انضم إلى قائمة الانتظار', title: 'الانضمام إلى قائمة الانتظار', fullNotice: 'اكتمل الحجز في {{range}}. إذا توفرت مقاعد، سنرسل بريداً إلى أول شخص تناسبه المقاعد ونحتفظ بها له لمدة ١٢ ساعة.', travelers: 'المسافرون', cancel: 'إلغاء', joinList: 'انضم إلى القائمة', loadedError: 'تعذّر تحميل قوائم الانتظار', retry: 'حاول مجدداً', unchanged: 'لم يتغير شيء', heading: 'قوائم الانتظار', traveler: 'مسافر', travelersPlural: 'مسافرين', heldUntil: 'نحتفظ بالمقاعد لك حتى {{date}}.', position: 'ترتيبك {{position}} في القائمة.', bookNow: 'احجز الآن', leave: 'غادر القائمة', changed: 'انضممت إلى قائمة الانتظار', staffHeading: 'قائمة الانتظار', staffIntro: 'تُعرض المقاعد المتاحة تلقائياً حسب ترتيب القائمة. يمكنك أيضاً عرضها يدوياً، مثلاً لمن يتصل هاتفياً.', staffError: 'تعذّر تحميل قائمة الانتظار', nobody: 'لا ينتظر أحد موعد المغادرة هذا.', loading: 'جارٍ التحميل…', customer: 'العميل', status: 'الحالة', actions: 'الإجراءات', offer: 'اعرض المقاعد', offered: 'تم عرض المقاعد', notOffered: 'لم يتم العرض', waiting: 'ينتظر', offeredStatus: 'معروض', booked: 'محجوز', expired: 'انتهى العرض', left: 'غادر', until: 'حتى {{date}}' },
   home: {
+    destinationPlaceholder: 'أي مكان تحلم به',
+    gate: 'البوابة',
+    stepFind: 'ابحث',
+    stepBoard: 'اصعد',
+    stepFly: 'حلّق',
+    boardLabel: '{{city}}، {{country}}: {{days}} أيام، من {{price}} للشخص، المغادرة في {{date}}',
     season: 'موسم ٢٠٢٧ · رحلات تنطلق من بيروت',
     headline: 'حيث تسافر الأحلام أبعد.',
     intro: 'رحلات متكاملة إلى الأماكن التي تحلم بها. سعر واحد، أشخاص حقيقيون، بلا مفاجآت.',
@@ -243,6 +268,7 @@ export const ar = {
     whatsappOptIn: 'أرسل أيضاً تأكيدات حجوزاتي وروابط الدفع والتذكيرات ووثائق السفر الجديدة إلى هذا الرقم عبر واتساب.',
   },
   loginPage: {
+    qrAlt: 'رمز QR لإعداد تطبيق المصادقة',
     title: 'مرحباً بعودتك',
     subtitle: 'سجّل الدخول للاطلاع على حجوزاتك والمسافرين.',
     newToBeyondBorders: 'هل أنت جديد في بيوند بوردرز؟',

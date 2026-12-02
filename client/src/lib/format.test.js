@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDay, formatRange, formatWeekday, nightsBetween } from './format.js';
+import { dateLocale, formatDay, formatRange, formatWeekday, nightsBetween } from './format.js';
 
 test('API dates show the same day in every time zone', () => {
   assert.equal(formatDay('2027-06-12'), '12 Jun 2027');
@@ -17,6 +17,20 @@ test('Arabic ranges use Arabic month names and a localized join word', () => {
   assert.match(range, /يونيو/);
   assert.match(range, /إلى/);
   assert.notEqual(range, formatRange('2027-06-12', '2027-06-16', 'en-GB'));
+});
+
+test('in the browser the page language picks the format: English pages keep British dates', () => {
+  globalThis.document = { documentElement: { lang: 'en' } };
+  try {
+    assert.equal(formatDay('2027-06-12'), '12 Jun 2027');
+    assert.equal(formatRange('2027-06-12', '2027-06-16'), '12 Jun to 16 Jun 2027');
+    document.documentElement.lang = 'ar';
+    assert.match(formatDay('2027-06-12'), /يونيو/);
+  } finally {
+    delete globalThis.document;
+  }
+  assert.equal(dateLocale('en'), 'en-GB');
+  assert.equal(dateLocale('ar'), 'ar');
 });
 
 test('nights between two dates', () => {

@@ -1,6 +1,7 @@
 // Landing page. Editorial travel design built from real travel objects:
 // an airplane window, a boarding pass (search), a departures board (catalog) and a flight path (how booking works).
 // The search form only builds the /search URL; M3 (search module) reads these query params.
+import { dateLocale } from '../lib/format.js';
 import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LogoMark } from '../components/Logo.jsx';
@@ -63,7 +64,8 @@ const departures = [
     lat: 48.86,
     photo: photos.paris,
   },
-];
+  // The route map (still English) shows "from 12 Jun".
+].map((d) => ({ ...d, dateLabel: new Date(`${d.date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) }));
 
 const DEPARTURE_DATES = departures.map((d) => d.date);
 
@@ -202,7 +204,7 @@ function BoardingPass() {
               <input
                 id="bp-dest"
                 className={input}
-                placeholder={t('home.searchBy')}
+                placeholder={t('home.destinationPlaceholder')}
                 value={form.destination}
                 onChange={set('destination')}
               />
@@ -229,7 +231,7 @@ function BoardingPass() {
             <select id="bp-pax" className={cx(input, 'text-lg')} value={form.travelers} onChange={set('travelers')}>
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
                 <option key={n} value={n}>
-                  {n} {t('home.travelers')}
+                  {t('travelerCount', { count: n })}
                 </option>
               ))}
             </select>
@@ -250,7 +252,7 @@ function BoardingPass() {
       {/* Stub */}
       <div className="flex flex-col justify-between gap-5 p-5 sm:p-7">
         <div>
-          <span className={label}>{t('home.from')}</span>
+          <span className={label}>{t('home.gate')}</span>
           <p className="mt-1.5 font-display text-3xl leading-none">B2B</p>
         </div>
         <Button type="submit" size="lg" className="w-full">
@@ -300,7 +302,13 @@ function DeparturesBoard() {
             {departures.map((d, n) => (
               <Link
                 key={d.code}
-                aria-label={`${d.city}, ${d.country}: ${d.days} ${t('home.days')} ${t('home.perPerson')}, ${t('home.date')}: ${new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`))}`}
+                aria-label={t('home.boardLabel', {
+                  city: d.city,
+                  country: d.country,
+                  days: d.days,
+                  price: formatPrice(d.price),
+                  date: new Intl.DateTimeFormat(dateLocale(i18n.language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`)),
+                })}
                 to={`/search?destination=${encodeURIComponent(d.city)}`}
                 onMouseEnter={() => setActive(d.code)}
                 onFocus={() => setActive(d.code)}
@@ -325,7 +333,7 @@ function DeparturesBoard() {
                   className="row-span-2 h-14 w-14 object-cover md:hidden"
                 />
                 <span className="font-mono text-sm tracking-widest text-accent-300 md:text-base">
-                  <FlapText text={new Intl.DateTimeFormat(i18n.language, { day: '2-digit', month: 'short', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`)).toUpperCase()} play={visible} delay={n * 180} />
+                  <FlapText text={new Intl.DateTimeFormat(dateLocale(i18n.language), { day: '2-digit', month: 'short', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`)).toUpperCase()} play={visible} delay={n * 180} />
                 </span>
                 <span className="col-start-2 flex items-baseline gap-3 md:col-start-auto">
                   <span className="font-display text-3xl transition-transform duration-300 group-hover:translate-x-1 sm:text-4xl">
@@ -459,9 +467,9 @@ function FlightPath() {
         <ol className="relative grid gap-10 border-l border-dashed border-accent-600/50 pl-8 md:grid-cols-3 md:border-0 md:pl-0 md:pt-36">
           {route.map((s, i) => {
             const keys = [
-              ['pickDeparture', 'pickDeparture', 'searchBy'],
-              ['addTravelers', 'addTravelers', 'passportOnce'],
-              ['payAndGo', 'payAndGo', 'emailConfirmation'],
+              ['stepFind', 'pickDeparture', 'searchBy'],
+              ['stepBoard', 'addTravelers', 'passportOnce'],
+              ['stepFly', 'payAndGo', 'emailConfirmation'],
             ][i];
             return (
             <li
