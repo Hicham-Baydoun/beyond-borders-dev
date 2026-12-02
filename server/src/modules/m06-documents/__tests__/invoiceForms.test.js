@@ -187,9 +187,15 @@ describe('which form a branch prints with', () => {
     await asBoss.delete(`/api/v1/admin/invoice-forms/${form.id}`).expect(200);
   });
 
-  test('the standard layout to start from is a valid form', async () => {
+  test('the standard layout to start from is a valid form, with the price lines and totals of the booking', async () => {
     const { form } = (await create('Standard copy', STANDARD_INVOICE_LAYOUT).expect(201)).body;
     expect(form.layout.elements.length).toBe(STANDARD_INVOICE_LAYOUT.elements.length);
+    const b = await confirmed({ branchId: tripoli.id, travelers: 2 });
+    await prisma.payment.create({ data: { bookingId: b.id, type: 'PAYMENT', method: 'CASH', amount: 1300, receiptNo: 'R-FORMS', paidOn: new Date('2027-03-01T10:00:00Z') } });
+    await asBoss.put(`/api/v1/admin/invoice-forms/branches/${tripoli.id}`).send({ formId: form.id }).expect(200);
+    const pdf = await invoiceText(asBoss, b);
+    for (const t of ['(Adult)', '($650.00)', '($1,300.00)', '(R-FORMS)', '($0.00)', `(INV-${b.reference})`]) expect(pdf).toContain(t);
+    await asBoss.delete(`/api/v1/admin/invoice-forms/${form.id}`).expect(200);
   });
 });
 

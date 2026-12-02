@@ -112,8 +112,12 @@ function invoiceSelect() {
     for (const f of BY_KEY.get(e.key).fields) node[f.key] = true;
     if (e.path.length && e.many) Object.assign(getNode(select, e.path), { orderBy: e.orderBy, ...(e.where && { where: e.where }) });
   }
-  // Totals need these whatever the layout shows; the branches choose the form (invoiceForms.js).
+  // Totals and price lines need these whatever the layout shows; the branches choose the form (invoiceForms.js).
   Object.assign(select.payments.select, { type: true, amount: true, refundStatus: true });
+  Object.assign(select.travelers.select, { price: true, priceCategory: true, roomType: true, roomNo: true });
+  Object.assign(select.extras.select, { name: true, unitPrice: true, quantity: true, amount: true, per: true });
+  Object.assign(select, { singleSupplement: true, promoDiscount: true });
+  select.promoCode.select.code = true;
   select.branchId = true;
   select.customer.select.branchId = true;
   return select;

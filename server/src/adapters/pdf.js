@@ -19,11 +19,20 @@ const textWidth = (s, size, bold) => s.length * size * (bold ? 0.56 : 0.52);
 const latin1 = (s) => String(s).replace(/[^\x20-\x7e\xa0-\xff]/g, (c) => (c === '–' || c === '—' ? '-' : c === '’' ? "'" : '?'));
 const escape = (s) => latin1(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 
+// A word wider than a whole line (a long email address, a reference) is cut into pieces that fit: no letter is lost.
+function pieces(word, size, bold, maxWidth) {
+  const perLine = Math.max(1, Math.floor(maxWidth / textWidth('x', size, bold)));
+  if (word.length <= perLine) return [word];
+  const out = [];
+  for (let i = 0; i < word.length; i += perLine) out.push(word.slice(i, i + perLine));
+  return out;
+}
+
 function wrap(text, size, bold, maxWidth) {
   const lines = [];
   for (const paragraph of String(text).split('\n')) {
     let line = '';
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+    for (const word of paragraph.split(/\s+/).filter(Boolean).flatMap((w) => pieces(w, size, bold, maxWidth))) {
       const next = line ? `${line} ${word}` : word;
       if (line && textWidth(next, size, bold) > maxWidth) {
         lines.push(line);
@@ -35,12 +44,14 @@ function wrap(text, size, bold, maxWidth) {
   return lines;
 }
 
-// Text longer than width is shortened with "..." so it never runs into the next column.
+// Text longer than width is shortened with "..." so it never runs into the next column. In a box too narrow even
+// for "...", nothing is printed rather than text outside the box.
 function shorten(s, size, bold, width) {
   if (!width || textWidth(s, size, bold) <= width) return s;
   let out = s;
-  while (out.length > 1 && textWidth(`${out}...`, size, bold) > width) out = out.slice(0, -1);
-  return `${out.trimEnd()}...`;
+  while (out.length > 0 && textWidth(`${out}...`, size, bold) > width) out = out.slice(0, -1);
+  const cut = `${out.trimEnd()}...`;
+  return textWidth(cut, size, bold) <= width ? cut : '';
 }
 
 function createPdf({ title = 'Document' } = {}) {

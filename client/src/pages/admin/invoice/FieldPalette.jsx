@@ -10,6 +10,8 @@ const drag = (item) => (e) => {
   e.dataTransfer.effectAllowed = 'copy';
 };
 
+// A list row, not an action: the shared Button (uppercase, centred, 44 px) does not fit here, so the row keeps its own
+// styling, with the same focus ring as the shared controls.
 function Item({ item, onAdd, children, title }) {
   return (
     <button

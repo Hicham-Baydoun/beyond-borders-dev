@@ -86,15 +86,18 @@ function renderLayout(layout, values, { title = 'Invoice' } = {}) {
     if (start > planned) moves.push({ from: el.y, by: start - planned }); // its row starts the next page
     const header = blocks.find((b) => b.header);
     let v = start;
+    let lastPage = locate(start).page;
     blocks.forEach((block, i) => {
       let at = fit(v, block.h);
-      if (i > 0 && at > v && header && !block.header) {
+      // A row on another page than the previous one (pushed there, or starting exactly at the page break).
+      if (i > 0 && header && !block.header && locate(at).page !== lastPage) {
         const { page, top } = locate(at); // a table continues on a new page: its header again first
         header.draw(page, top);
         at += header.h;
       }
       const { page, top } = locate(at);
       block.draw(page, top);
+      lastPage = page;
       v = at + block.h;
     });
     const extra = v - start - designedHeight(el);

@@ -37,6 +37,8 @@ function Columns({ el, entity, onChange }) {
     onChange({ columns: cols });
   };
   const unused = (entity?.fields ?? []).filter((f) => !el.columns.some((c) => c.field === f.key));
+  // The choice counts only while the table still lacks that field (it may have been added from the field list).
+  const pending = unused.some((f) => f.key === adding) ? adding : '';
   return (
     <fieldset className="space-y-3">
       <legend className="text-sm font-semibold text-primary-900">Columns</legend>
@@ -57,12 +59,12 @@ function Columns({ el, entity, onChange }) {
       ))}
       {unused.length > 0 && el.columns.length < 10 && (
         <div className="flex items-end gap-2">
-          <Select label="Add a column" className="min-w-0 flex-1" value={adding} placeholder="Choose a field" options={unused.map((f) => ({ value: f.key, label: f.label }))} onChange={(e) => setAdding(e.target.value)} />
+          <Select label="Add a column" className="min-w-0 flex-1" value={pending} placeholder="Choose a field" options={unused.map((f) => ({ value: f.key, label: f.label }))} onChange={(e) => setAdding(e.target.value)} />
           <Button
             variant="secondary"
-            disabled={!adding}
+            disabled={!pending}
             onClick={() => {
-              onChange({ columns: addColumn(el, entity, adding).columns });
+              onChange({ columns: addColumn(el, entity, pending).columns });
               setAdding('');
             }}
           >

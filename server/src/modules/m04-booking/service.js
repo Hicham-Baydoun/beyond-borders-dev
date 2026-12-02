@@ -804,9 +804,10 @@ async function roomingList(departureId, user) {
 
 // For M6's invoice layout: the booking with the columns M6 asks for (select: built from the database schema, never
 // passports or other private columns) and its price lines. Null when the booking does not exist.
+// The select brings what the price lines need (travelers' prices and rooms, extras, single supplement, promo code).
 async function invoiceRecord(bookingId, select) {
-  const [row, b] = await Promise.all([repo.selectById(bookingId, select), repo.findById(bookingId)]);
-  return row && { ...row, priceLines: linesOf(b) };
+  const row = await repo.selectById(bookingId, select);
+  return row && { ...row, priceLines: linesOf(row) };
 }
 
 // For M11's alerts: of these booking ids, the online bookings of customers of this branch.
