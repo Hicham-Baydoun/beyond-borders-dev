@@ -476,7 +476,7 @@ test.describe("this week's new pages (UI-09)", () => {
     await expect(page.getByRole('heading', { level: 1, name: E2E_TRIP.title })).toBeVisible();
     await expect(page.getByText(`Booking ${E2E_FULL.reference}`)).toBeVisible();
     const pay = page.getByRole('region', { name: 'Pay to confirm' });
-    await expect(pay.getByRole('button', { name: 'Pay by card' })).toBeVisible();
+    await expect(pay.getByLabel('Card number')).toBeVisible(); // the card form (CARD_PAYMENTS=demo, the default)
     await expectNoSidewaysScroll(page);
     await snap(page, testInfo, 'pay-by-link');
     await expectTouchTargets(pay, testInfo);
