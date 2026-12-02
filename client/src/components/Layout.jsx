@@ -10,12 +10,14 @@ import Logo, { LogoMark } from './Logo.jsx';
 import MaintenanceBanner from './MaintenanceBanner.jsx';
 import SettingsMenu, { PinIcon } from './SettingsMenu.jsx';
 import { useLocationPref } from '../lib/location.jsx';
+import { useSavedTrips } from '../lib/savedTrips.jsx';
 import { Button, cx, useToast } from './ui';
 
 // The public menu for visitors and customers comes from config/menus.js (FR-ACC-04, TC-ACC-04-01).
 // Staff who visit the public site keep the visitor menu plus a link back to their dashboard (their name).
 
-function NavItem({ to, label, onClick, large = false }) {
+// count (ENH-08): a number after the label, such as how many trips are saved; nothing when 0.
+function NavItem({ to, label, onClick, large = false, count = 0 }) {
   return (
     <NavLink
       to={to}
@@ -29,6 +31,13 @@ function NavItem({ to, label, onClick, large = false }) {
       }
     >
       {label}
+      {count > 0 && (
+        <span className="ml-1.5 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-accent-700 px-1.5 align-[0.1em] font-sans text-[0.65rem] font-semibold leading-5 tracking-normal text-paper">
+          <span className="sr-only">(</span>
+          {count}
+          <span className="sr-only">)</span>
+        </span>
+      )}
     </NavLink>
   );
 }
@@ -60,6 +69,7 @@ export default function Layout() {
   const location = useLocation();
   const isHome = location.pathname === '/';
   const links = publicMenus[user?.role] ?? publicMenus.VISITOR;
+  const counts = { savedTrips: useSavedTrips().count }; // menus.js `count`
 
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
@@ -111,7 +121,7 @@ export default function Layout() {
         <nav className="container-page flex h-[4.5rem] items-center gap-3 md:gap-10" aria-label="Main">
           <Logo />
           <div className="hidden items-center gap-7 md:flex">
-            {links.map((l) => <NavItem key={l.to} {...l} />)}
+            {links.map((l) => <NavItem key={l.to} {...l} count={counts[l.count]} />)}
           </div>
           <div className="ml-auto flex items-center gap-1 md:gap-5">
             <div className="hidden items-center gap-5 md:flex">{account}</div>
@@ -133,7 +143,7 @@ export default function Layout() {
         {menuOpen && (
           <div id="mobile-menu" className="animate-fade-in border-t border-primary-900/15 bg-paper md:hidden">
             <div className="container-page flex flex-col py-4">
-              {links.map((l) => <NavItem key={l.to} {...l} large />)}
+              {links.map((l) => <NavItem key={l.to} {...l} count={counts[l.count]} large />)}
               <div className="rule my-4" />
               <div className="flex items-center justify-between gap-4">{account}</div>
             </div>

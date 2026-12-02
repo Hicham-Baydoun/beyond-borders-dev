@@ -190,6 +190,17 @@ async function whatsappToCustomer(customer, dedupeKey, message, linkExpiresAt = 
 const whatsappPaymentLink = ({ customer, reference, amount, until, link, expiresAt }) =>
   whatsappToCustomer(customer, null, templates.whatsapp.paymentLink({ customer, reference, amount, until, link }), expiresAt);
 
+// ENH-08 (KAN-113), for M7: a saved trip got cheaper or has new dates. At most one email per customer, trip and
+// week (week: the agency date of that week's Monday) whatever the reason: the dedupe key refuses a second one.
+// Returns the queued email, or null when this week's alert was already sent.
+const savedTripAlert = ({ customer, trip, oldPrice, newPrice, newDates, stopUrl, week }) =>
+  queue({
+    to: customer.email,
+    customerId: customer.id,
+    ...templates.savedTripAlert({ customer, trip, oldPrice, newPrice, newDates, stopUrl }),
+    dedupeKey: `saved-trip:${customer.id}:${trip.id}:${week}`,
+  });
+
 // ENH-12: a customer who turns WhatsApp updates off (or whose number changes) gets nothing more there. Their messages
 // not sent yet, waiting or failed, show why at once; sending and Resend check the consent again anyway.
 async function stopWhatsApp(customerId) {
@@ -347,6 +358,7 @@ module.exports = {
   countFailed,
   queue,
   whatsappPaymentLink,
+  savedTripAlert, // ENH-08
   stopWhatsApp,
   whatsappAvailable: () => whatsapp.isConfigured(),
   sendDue,

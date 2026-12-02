@@ -19,6 +19,7 @@ export default function Login() {
   const expired = params.get('expired') === '1';
   const ended = params.get('ended') === '1';
   const toBook = params.get('reason') === 'book'; // sent by /book/:id (FR-BKG-01)
+  const toSave = params.get('reason') === 'save'; // the saved-trip heart (ENH-08)
   const [challenge, setChallenge] = useState(null);
   const [code, setCode] = useState('');
   const [recovery, setRecovery] = useState(null);
@@ -87,6 +88,11 @@ export default function Login() {
           {toBook && !form.serverError && (
             <Alert tone="info" title="Please log in to book this trip.">
               You will come back to the same departure. No account yet? Create one in a minute.
+            </Alert>
+          )}
+          {toSave && !form.serverError && (
+            <Alert tone="info" title="Log in to save this trip.">
+              You will come back to the same page. Saved trips can email you about new dates and price drops.
             </Alert>
           )}
           {expired && !form.serverError && (

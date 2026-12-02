@@ -166,6 +166,7 @@ model Customer {
   bookings Booking[]
   tokens   AuthToken[]
   waitlist WaitlistEntry[]
+  savedPackages SavedPackage[] // ENH-08 (KAN-113)
 
   @@index([phoneDigits])
   @@map("customer")
@@ -299,6 +300,7 @@ model Package {
   departures Departure[]
   promotions Promotion[]
   extras     PackageExtra[]
+  savedBy    SavedPackage[] // ENH-08 (KAN-113)
 
   @@index([destinationId])
   @@index([pricePerPerson])
@@ -752,4 +754,22 @@ model MailBudget {
   day String @id
   reserved Int @default(0)
   @@map("mail_budget")
+}
+
+// ENH-08 (KAN-113): a trip a customer saved with the heart button. alerts: opt-in emails when the package gets a new
+// departure or its price per person drops, at most one a week per trip. lastPrice: the package's lowest price per
+// person as last known (when saved, at the last alert, or after a rise); a drop is measured from it.
+model SavedPackage {
+  id         Int      @id @default(autoincrement())
+  customerId Int
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  packageId  Int
+  package    Package  @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  alerts     Boolean  @default(false)
+  lastPrice  Decimal  @db.Decimal(10, 2)
+  createdAt  DateTime @default(now())
+
+  @@unique([customerId, packageId])
+  @@index([packageId])
+  @@map("saved_package")
 }

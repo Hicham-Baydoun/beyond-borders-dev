@@ -32,4 +32,9 @@ async function get(id) {
 
 const update = (id, changes, staff) => accounts.updateCustomer(id, changes, staff);
 
-module.exports = { search, create, get, update };
+// ENH-08 (KAN-113), loaded on first use: M1 (account deletion) and M12 (the daily price check) call these.
+const savedTrips = () => require('./savedTrips');
+const removeSavedTrips = (customerId, db) => savedTrips().removeForCustomer(customerId, db);
+const checkSavedTripPrices = () => savedTrips().checkSavedTripPrices();
+
+module.exports = { search, create, get, update, removeSavedTrips, checkSavedTripPrices };
