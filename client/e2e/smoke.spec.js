@@ -119,6 +119,8 @@ test.describe('public pages', () => {
 test('Arabic language selection sets RTL and persists for the visitor', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
+  // The language choice is in the settings menu (⋮), so the header still fits a 360 px phone.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.locator('#language-select').selectOption('ar');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { name: 'حيث تسافر الأحلام أبعد.' })).toBeVisible();

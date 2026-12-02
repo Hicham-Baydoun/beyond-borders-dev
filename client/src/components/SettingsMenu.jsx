@@ -35,7 +35,9 @@ const themes = [
 
 const heading = 'text-[0.6rem] font-medium uppercase tracking-[0.28em] text-primary-500';
 
-export default function SettingsMenu({ className }) {
+// language: { value, onChange } shows the language choice at the top (the public site only, while the staff pages are
+// English). It lives here, not in the header, so the header keeps fitting a 360 px phone.
+export default function SettingsMenu({ className, language }) {
   const { pref, setPref } = useTheme();
   const { t } = useTranslation();
   const { city, detected, isSystem, setCity, resetToSystem } = useLocationPref();
@@ -93,6 +95,21 @@ export default function SettingsMenu({ className }) {
           aria-label={t('settings.title')}
           className="absolute end-0 top-full z-50 mt-2 w-72 origin-top animate-pop-in border border-primary-900/10 bg-surface p-4 shadow-pop"
         >
+          {language && (
+            <>
+              <label htmlFor="language-select" className={heading}>{t('language')}</label>
+              <select
+                id="language-select"
+                value={language.value}
+                onChange={language.onChange}
+                className="mt-3 w-full border border-primary-900/15 bg-transparent px-3 py-2 text-sm text-primary-900 focus:border-primary-900/50 focus:outline-none"
+              >
+                <option value="en">{t('english')}</option>
+                <option value="ar">{t('arabic')}</option>
+              </select>
+              <div className="rule my-4" />
+            </>
+          )}
           <p className={heading}>{t('settings.appearance')}</p>
           <div role="radiogroup" aria-label={t('settings.theme')} className="mt-3 grid grid-cols-3 gap-1.5">
             {themes.map((theme) => {

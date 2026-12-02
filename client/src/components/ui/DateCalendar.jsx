@@ -27,10 +27,11 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
   const selected = parse(value);
   const markedSet = useMemo(() => new Set(marked), [marked]);
   const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(i18n.language, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))));
-  const monthLabel = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(view.y, view.m, 1)));
 
   const [open, setOpen] = useState(false);
   const [view, setView] = useState({ y: today.y, m: today.m });
+  // After `view` exists: reading it above its declaration threw on every render and blanked the home page.
+  const monthLabel = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(view.y, view.m, 1)));
   const [focusIso, setFocusIso] = useState(null);
   const root = useRef(null);
   const btn = useRef(null);

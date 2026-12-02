@@ -150,19 +150,7 @@ export default function Layout() {
           </div>
           <div className="ms-auto flex items-center gap-1 md:gap-5">
             <div className="hidden items-center gap-5 md:flex">{account}</div>
-            <label className="sr-only" htmlFor="language-select">
-              {t('language')}
-            </label>
-            <select
-              id="language-select"
-              value={i18n.language}
-              onChange={changeLanguage}
-              className="max-w-24 rounded-md border border-primary-900/20 bg-paper px-2 py-2 text-xs"
-            >
-              <option value="en">{t('english')}</option>
-              <option value="ar">{t('arabic')}</option>
-            </select>
-            <SettingsMenu />
+            <SettingsMenu language={{ value: i18n.language, onChange: changeLanguage }} />
             <button
               type="button"
               className="-me-2 flex h-11 w-11 items-center justify-center md:hidden"
