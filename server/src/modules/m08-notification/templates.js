@@ -4,10 +4,15 @@ const env = require('../../config/env');
 const agency = require('../../config/agency');
 
 const { escapeHtml: esc, formatUsd: usd, formatLongDate: date } = require('../../lib/format');
-const METHOD = { CARD: 'to the card used for payment', CASH: 'in cash at the agency', BANK_TRANSFER: 'by bank transfer' };
+const METHOD = {
+  CARD: 'to the card used for payment',
+  CASH: 'in cash at the agency',
+  BANK_TRANSFER: 'by bank transfer',
+};
 
 const bookingUrl = (b) => `${env.CLIENT_URL}/bookings/${b.reference}`;
-const trip = (b) => `${b.departure.package.title}, ${date(b.departure.departureDate)} to ${date(b.departure.returnDate)}`;
+const trip = (b, locale = 'en-US') =>
+  `${b.departure.package.title}, ${date(b.departure.departureDate, locale)} to ${date(b.departure.returnDate, locale)}`;
 
 // lines: plain-text paragraphs; the same content builds the HTML and the text part.
 function layout(b, subject, lines, { link = true } = {}) {
@@ -17,7 +22,12 @@ function layout(b, subject, lines, { link = true } = {}) {
     link ? `<p><a href="${bookingUrl(b)}">Open booking ${esc(b.reference)}</a></p>` : '',
     `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
   ].join('');
-  const text = [`Hello ${b.customer.fullName},`, ...lines, link ? `Open your booking: ${bookingUrl(b)}` : '', `${agency.name}, ${agency.phone}, ${agency.email}`]
+  const text = [
+    `Hello ${b.customer.fullName},`,
+    ...lines,
+    link ? `Open your booking: ${bookingUrl(b)}` : '',
+    `${agency.name}, ${agency.phone}, ${agency.email}`,
+  ]
     .filter(Boolean)
     .join('\n\n');
   return { subject, html, text };
@@ -106,12 +116,21 @@ module.exports = {
   },
 
   // FR-NOT-01
-  confirmed: (b, { attached }) =>
-    layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [
+  confirmed: (b, { attached }) => {
+    if (b.customer.language === 'ar') {
+      const text = `تم تأكيد حجزك ${b.reference}: ${trip(b, 'ar-LB')}. المسافرون: ${b.travelers.map((t) => t.fullName).join('، ')}. المبلغ الإجمالي: ${usd(b.totalPrice, 'ar-LB')}. ${attached ? 'الفاتورة وخطة الرحلة مرفقتان.' : 'الفاتورة وخطة الرحلة متاحتان في صفحة الحجز.'}`;
+      return {
+        subject: `تم تأكيد حجز بيوند بوردرز ${b.reference}`,
+        html: `<div dir="rtl" lang="ar"><p>مرحباً ${esc(b.customer.fullName)}،</p><p>${esc(text)}</p><p><a href="${bookingUrl(b)}">افتح الحجز ${esc(b.reference)}</a></p><p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p></div>`,
+        text: `مرحباً ${b.customer.fullName}،\n\n${text}\n\nافتح الحجز: ${bookingUrl(b)}\n\n${agency.name}، ${agency.phone}، ${agency.email}`,
+      };
+    }
+    return layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [
       `Your booking ${b.reference} is confirmed: ${trip(b)}.`,
       `Travelers: ${b.travelers.map((t) => t.fullName).join(', ')}. Total paid: ${usd(b.totalPrice)}.`,
       attached ? 'Your invoice and itinerary are attached.' : 'Your invoice and itinerary are on your booking page.',
-    ]),
+    ]);
+  },
 
   // FR-NOT-02
   receipt: (b, p) =>
@@ -134,7 +153,10 @@ module.exports = {
 
   refunded: (b, refund) =>
     layout(b, `Your refund of ${usd(refund.amount)} has been processed.`, [
-      `Your refund of ${usd(refund.amount)} for booking ${b.reference} has been processed ${METHOD[refund.method] ?? ''}.`.replace(/ \.$/, '.'),
+      `Your refund of ${usd(refund.amount)} for booking ${b.reference} has been processed ${METHOD[refund.method] ?? ''}.`.replace(
+        / \.$/,
+        '.',
+      ),
     ]),
 
   // FR-NOT-03: a link only; personal travel documents are never attached to an email.

@@ -9,8 +9,10 @@ import { useApiForm } from '../../lib/useApiForm.js';
 import { Alert, Button } from '../../components/ui';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 import AuthShell from './AuthShell.jsx';
+import { useTranslation } from 'react-i18next';
 
 export default function ForgotPassword() {
+  const { t } = useTranslation();
   const challenge = useChallenge();
   const [sentTo, setSentTo] = useState(null);
   const form = useApiForm(emailOnlySchema, { email: '' });
@@ -22,21 +24,21 @@ export default function ForgotPassword() {
 
   return (
     <AuthShell
-      title="Forgot your password?"
-      subtitle="Enter your email and we'll send you a link to choose a new one."
+      title={t('forgotPassword.title')}
+      subtitle={t('forgotPassword.subtitle')}
       footer={
-        <Link to="/login" className="font-semibold text-primary-700 hover:text-primary-900">Back to login</Link>
+        <Link to="/login" className="font-semibold text-primary-700 hover:text-primary-900">{t('forgotPassword.back')}</Link>
       }
     >
       {sentTo ? (
         <div className="space-y-4">
-          <Alert tone="success" title="Check your inbox">
-            If {sentTo} is registered, we have sent a link to it. The link works once, for 30 minutes.
+          <Alert tone="success" title={t('forgotPassword.checkInbox')}>
+            {t('forgotPassword.sent', { email: sentTo })}
           </Alert>
           <p className="text-sm text-primary-600">
-            Nothing arrived after a few minutes? Check your spam folder, then{' '}
+            {t('forgotPassword.nothing')}{' '}
             <button type="button" className="font-semibold text-primary-700 underline" onClick={() => setSentTo(null)}>
-              try again
+              {t('forgotPassword.retry')}
             </button>
             .
           </p>
@@ -44,8 +46,9 @@ export default function ForgotPassword() {
       ) : (
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <FormError form={form} />
-          <FormInput form={form} name="email" label="Email" type="email" autoComplete="email" required />
-          {challenge.widget}          <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Send me a link</Button>
+          <FormInput form={form} name="email" label={t('resend.email')} type="email" autoComplete="email" required />
+          {challenge.widget}
+          <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>{t('forgotPassword.sendLink')}</Button>
         </form>
       )}
     </AuthShell>

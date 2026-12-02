@@ -12,6 +12,15 @@ test('a 400 field error goes under its field, with no form-level message', () =>
   assert.equal(r.form, null);
 });
 
+test('known server messages can be translated through their stable UI keys', () => {
+  const r = mapServerErrors(
+    { status: 400, details: { email: ['Enter a valid email address, for example name@example.com.'] } },
+    fields,
+    (key) => ({ 'formErrors.invalidEmail': 'بريد إلكتروني غير صالح' })[key] ?? key,
+  );
+  assert.deepEqual(r.fields, { email: 'بريد إلكتروني غير صالح' });
+});
+
 test('only the first message per field is shown', () => {
   const r = mapServerErrors({ status: 400, details: { email: ['First problem.', 'Second problem.'] } }, fields);
   assert.equal(r.fields.email, 'First problem.');
@@ -34,8 +43,8 @@ test('a network failure still gives a helpful message', () => {
 });
 
 test('a nested field error (one traveler of many) goes under that field', () => {
-  const err = { status: 400, message: 'x', details: { 'travelers.1.passportExpiry': ['The passport of Jad expires before the return date.'] } };
+  const err = { status: 400, message: 'x', details: { 'travelers.1.passportExpiry': ['The passport of Test Traveler One expires before the return date.'] } };
   const out = mapServerErrors(err, ['departureId', 'travelers']);
-  assert.deepEqual(out.fields, { 'travelers.1.passportExpiry': 'The passport of Jad expires before the return date.' });
+  assert.deepEqual(out.fields, { 'travelers.1.passportExpiry': 'The passport of Test Traveler One expires before the return date.' });
   assert.equal(out.form, null);
 });

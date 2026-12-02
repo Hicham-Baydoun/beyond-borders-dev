@@ -22,10 +22,24 @@ async function findStaffForSession(id) {
 }
 
 const createCustomer = (data) => prisma.customer.create({ data });
+const updateCustomerLanguage = async (id, language) => {
+  const customer = await prisma.customer.update({ where: { id }, data: { language } });
+  return { language: customer.language };
+};
 
 // ---------- Customer records for staff (FR-CUS-01, FR-CUS-02) ----------
 
-const customerFields = { id: true, fullName: true, email: true, phone: true, whatsappOptIn: true, status: true, passwordHash: true, createdAt: true, createdByStaff: { select: { fullName: true } } };
+const customerFields = {
+  id: true,
+  fullName: true,
+  email: true,
+  phone: true,
+  whatsappOptIn: true,
+  status: true,
+  passwordHash: true,
+  createdAt: true,
+  createdByStaff: { select: { fullName: true } },
+};
 
 const findCustomerRecord = (id) => prisma.customer.findUnique({ where: { id }, select: customerFields });
 const findCustomersByIds = (ids) => prisma.customer.findMany({ where: { id: { in: ids } }, select: customerFields });
@@ -54,7 +68,13 @@ const searchCustomers = ({ term, digits, take = 20, customerIds }) =>
     take,
   });
 
-const recentCustomers = (take = 20, customerIds) => prisma.customer.findMany({ where: customerIds ? { id: { in: customerIds } } : {}, select: customerFields, orderBy: { createdAt: 'desc' }, take });
+const recentCustomers = (take = 20, customerIds) =>
+  prisma.customer.findMany({
+    where: customerIds ? { id: { in: customerIds } } : {},
+    select: customerFields,
+    orderBy: { createdAt: 'desc' },
+    take,
+  });
 
 // kind: 'CUSTOMER' | 'STAFF'
 function updateAccount(kind, id, data) {
@@ -72,11 +92,17 @@ const accounts = (kind) => (kind === 'STAFF' ? prisma.staffUser : prisma.custome
 // The lockout updates below are conditional, so concurrent logins cannot undo each other's lock.
 // Clears an expired lock only if it is still the one we read.
 const clearExpiredLock = (kind, id, expiredLock) =>
-  accounts(kind).updateMany({ where: { id, lockedUntil: expiredLock }, data: { failedLoginCount: 0, lockedUntil: null } });
+  accounts(kind).updateMany({
+    where: { id, lockedUntil: expiredLock },
+    data: { failedLoginCount: 0, lockedUntil: null },
+  });
 
 // Locks the account unless an active lock is already in place.
 const lockUnlessLocked = (kind, id, lockedUntil, now) =>
-  accounts(kind).updateMany({ where: { id, OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] }, data: { lockedUntil } });
+  accounts(kind).updateMany({
+    where: { id, OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] },
+    data: { lockedUntil },
+  });
 
 // After a correct password: reset the counter unless an active lock appeared meanwhile.
 const resetLoginStateUnlessLocked = (kind, id, now) =>
@@ -98,7 +124,10 @@ async function useConfirmToken(tokenId, customerId, now) {
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.authToken.updateMany({ where: { id: tokenId, usedAt: null }, data: { usedAt: now } });
     if (count === 0) return 'used';
-    const activated = await tx.customer.updateMany({ where: { id: customerId, status: 'UNCONFIRMED' }, data: { status: 'ACTIVE' } });
+    const activated = await tx.customer.updateMany({
+      where: { id: customerId, status: 'UNCONFIRMED' },
+      data: { status: 'ACTIVE' },
+    });
     return activated.count === 1 ? 'ok' : 'not_unconfirmed';
   });
 }
@@ -111,25 +140,27 @@ const activateUnconfirmedCustomer = (id) =>
 // Other unused reset links of the same account are spent too, so only the newest email can ever work.
 // Returns 'ok', 'used' or 'deactivated' (nothing is changed unless 'ok').
 async function useResetToken(token, passwordHash, now) {
-  return prisma.$transaction(async (tx) => {
-    const owner = token.staffId ? { staffId: token.staffId } : { customerId: token.customerId };
-    const { count } = await tx.authToken.updateMany({ where: { id: token.id, usedAt: null }, data: { usedAt: now } });
-    if (count === 0) return 'used';
-    const table = token.staffId ? tx.staffUser : tx.customer;
-    const updated = await table.updateMany({
-      where: { id: token.staffId ?? token.customerId, status: { not: 'DEACTIVATED' } },
-      data: { passwordHash, sessionsRevokedAt: now, failedLoginCount: 0, lockedUntil: null },
+  return prisma
+    .$transaction(async (tx) => {
+      const owner = token.staffId ? { staffId: token.staffId } : { customerId: token.customerId };
+      const { count } = await tx.authToken.updateMany({ where: { id: token.id, usedAt: null }, data: { usedAt: now } });
+      if (count === 0) return 'used';
+      const table = token.staffId ? tx.staffUser : tx.customer;
+      const updated = await table.updateMany({
+        where: { id: token.staffId ?? token.customerId, status: { not: 'DEACTIVATED' } },
+        data: { passwordHash, sessionsRevokedAt: now, failedLoginCount: 0, lockedUntil: null },
+      });
+      if (updated.count === 0) throw new DeactivatedDuringReset();
+      await tx.authToken.updateMany({
+        where: { ...owner, purpose: { in: ['RESET_PASSWORD', 'SET_PASSWORD'] }, usedAt: null },
+        data: { usedAt: now },
+      });
+      return 'ok';
+    })
+    .catch((err) => {
+      if (err instanceof DeactivatedDuringReset) return 'deactivated';
+      throw err;
     });
-    if (updated.count === 0) throw new DeactivatedDuringReset();
-    await tx.authToken.updateMany({
-      where: { ...owner, purpose: { in: ['RESET_PASSWORD', 'SET_PASSWORD'] }, usedAt: null },
-      data: { usedAt: now },
-    });
-    return 'ok';
-  }).catch((err) => {
-    if (err instanceof DeactivatedDuringReset) return 'deactivated';
-    throw err;
-  });
 }
 class DeactivatedDuringReset extends Error {}
 
@@ -199,7 +230,10 @@ async function setStaffPassword(id, passwordHash, now) {
       data: { passwordHash, sessionsRevokedAt: now, failedLoginCount: 0, lockedUntil: null },
     });
     if (count === 0) return null;
-    await tx.authToken.updateMany({ where: { staffId: id, purpose: { in: ['RESET_PASSWORD', 'SET_PASSWORD'] }, usedAt: null }, data: { usedAt: now } });
+    await tx.authToken.updateMany({
+      where: { staffId: id, purpose: { in: ['RESET_PASSWORD', 'SET_PASSWORD'] }, usedAt: null },
+      data: { usedAt: now },
+    });
     return tx.staffUser.findUnique({ where: { id }, select: staffFields });
   });
 }
@@ -241,12 +275,14 @@ async function deactivateBranchIfEmpty(id) {
   });
 }
 
-const staffNamesByIds = ids => prisma.staffUser.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
+const staffNamesByIds = (ids) =>
+  prisma.staffUser.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
 
-const reportRecipients = () => prisma.staffUser.findMany({
-  where: { status: 'ACTIVE', role: { in: ['ADMINISTRATOR', 'SUPER_ADMIN'] } },
-  select: { id: true, email: true, role: true, branchId: true },
-});
+const reportRecipients = () =>
+  prisma.staffUser.findMany({
+    where: { status: 'ACTIVE', role: { in: ['ADMINISTRATOR', 'SUPER_ADMIN'] } },
+    select: { id: true, email: true, role: true, branchId: true },
+  });
 module.exports = {
   staffNamesByIds,
   reportRecipients,
@@ -267,6 +303,7 @@ module.exports = {
   findStaffForSession,
   findCustomerById,
   createCustomer,
+  updateCustomerLanguage,
   findCustomerRecord,
   findCustomersByIds,
   updateCustomer,

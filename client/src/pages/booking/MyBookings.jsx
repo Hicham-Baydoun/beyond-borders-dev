@@ -6,12 +6,13 @@ import { MyWaitlist } from './Waitlist.jsx';
 import { api } from '../../lib/api.js';
 import { formatRange } from '../../lib/format.js';
 import { Alert, BookingStatusBadge, Button, EmptyState, Spinner, formatPrice } from '../../components/ui';
+import { useTranslation } from 'react-i18next';
 
 const FILTERS = [
-  { key: 'all', label: 'All' },
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'past', label: 'Past' },
-  { key: 'cancelled', label: 'Cancelled' },
+  { key: 'all' },
+  { key: 'upcoming' },
+  { key: 'past' },
+  { key: 'cancelled' },
 ];
 const today = () => new Date().toISOString().slice(0, 10);
 const matches = {
@@ -21,7 +22,7 @@ const matches = {
   cancelled: (b) => ['CANCELLED', 'REFUNDED', 'EXPIRED'].includes(b.status),
 };
 
-function BookingCard({ b }) {
+function BookingCard({ b, t }) {
   const d = b.departure;
   return (
     <li>
@@ -30,11 +31,11 @@ function BookingCard({ b }) {
         className="flex flex-col gap-3 border border-primary-900/10 bg-surface p-5 transition hover:border-primary-900/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="min-w-0">
-          <p className="eyebrow text-accent-700">Booking {b.reference}</p>
-          <p className="mt-1 truncate font-display text-xl text-primary-900">{d?.package.title ?? 'Trip'}</p>
+          <p className="eyebrow text-accent-700">{t('bookingsPage.booking', { reference: b.reference })}</p>
+          <p className="mt-1 truncate font-display text-xl text-primary-900">{d?.package.title ?? t('bookingsPage.trip')}</p>
           {d && (
             <p className="text-sm text-primary-600">
-              {d.package.destination.name} · {formatRange(d.departureDate, d.returnDate)} · {b.travelers} {b.travelers === 1 ? 'traveler' : 'travelers'}
+              {d.package.destination.name} · {formatRange(d.departureDate, d.returnDate)} · {b.travelers} {t(b.travelers === 1 ? 'bookingsPage.traveler' : 'bookingsPage.travelers')}
             </p>
           )}
         </div>
@@ -48,6 +49,7 @@ function BookingCard({ b }) {
 }
 
 export default function MyBookings() {
+  const { t } = useTranslation();
   const [state, setState] = useState({ loading: true, error: null, bookings: [] });
   const [filter, setFilter] = useState('all');
 
@@ -61,33 +63,33 @@ export default function MyBookings() {
   return (
     <div className="space-y-8">
       <header>
-        <p className="eyebrow text-accent-700">Your trips</p>
-        <h1 className="mt-2 text-4xl">My bookings</h1>
+        <p className="eyebrow text-accent-700">{t('bookingsPage.eyebrow')}</p>
+        <h1 className="mt-2 text-4xl">{t('bookingsPage.title')}</h1>
       </header>
 
       <MyWaitlist />
-      {state.loading && <div className="flex justify-center py-16"><Spinner label="Loading your bookings" /></div>}
-      {state.error && <Alert tone="danger" title="We could not load your bookings">{state.error}</Alert>}
+      {state.loading && <div className="flex justify-center py-16"><Spinner label={t('bookingsPage.loading')} /></div>}
+      {state.error && <Alert tone="danger" title={t('bookingsPage.error')}>{state.error}</Alert>}
 
       {!state.loading && !state.error && state.bookings.length === 0 && (
-        <EmptyState title="No bookings yet" action={<Button to="/search">Explore trips</Button>}>
-          When you book a trip, it appears here with its status, payments and documents.
+        <EmptyState title={t('bookingsPage.none')} action={<Button to="/search">{t('bookingsPage.explore')}</Button>}>
+          {t('bookingsPage.empty')}
         </EmptyState>
       )}
 
       {state.bookings.length > 0 && (
         <>
-          <div role="group" aria-label="Show bookings" className="flex flex-wrap gap-2">
+          <div role="group" aria-label={t('bookingsPage.filterLabel')} className="flex flex-wrap gap-2">
             {FILTERS.map((f) => (
               <Button key={f.key} size="sm" variant={filter === f.key ? 'primary' : 'secondary'} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
-                {f.label}
+                {t(`bookingsPage.${f.key}`)}
               </Button>
             ))}
           </div>
           {shown.length === 0 ? (
-            <p className="text-primary-600">No bookings in this list.</p>
+            <p className="text-primary-600">{t('bookingsPage.noFiltered')}</p>
           ) : (
-            <ul className="space-y-3">{shown.map((b) => <BookingCard key={b.reference} b={b} />)}</ul>
+            <ul className="space-y-3">{shown.map((b) => <BookingCard key={b.reference} b={b} t={t} />)}</ul>
           )}
         </>
       )}

@@ -3,8 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { Alert, Button, Checkbox, Input } from '../../components/ui';
+import { useTranslation } from 'react-i18next';
 
 export default function Profile() {
+  const { t } = useTranslation();
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const [password, setPassword] = useState('');
@@ -42,23 +44,23 @@ export default function Profile() {
     finally { setBusy(false); }
   }
   return <main className="space-y-6">
-    <h1 className="text-4xl">My profile</h1><p>{user.name} · {user.email}</p>
-    {whatsappLoadError && <Alert tone="danger" title="Your WhatsApp setting could not be loaded.">
-      <Button variant="secondary" onClick={loadWhatsapp}>Try again</Button></Alert>}
-    {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">WhatsApp updates</h2>
+    <h1 className="text-4xl">{t('profilePage.title')}</h1><p>{user.name} · {user.email}</p>
+    {whatsappLoadError && <Alert tone="danger" title={t('profilePage.whatsappLoadError')}>
+      <Button variant="secondary" onClick={loadWhatsapp}>{t('tryAgain')}</Button></Alert>}
+    {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">{t('profilePage.whatsappTitle')}</h2>
       <Checkbox checked={whatsapp.optIn} disabled={whatsappSaving} onChange={e => changeWhatsapp(e.target.checked)}
-        label="Send my booking confirmations, payment links, reminders and new travel documents on WhatsApp too, to the phone number on my account." />
-      {whatsappError && <Alert tone="danger" title={whatsappError.message} />}</section>}
-    <section className="space-y-2"><h2 className="text-2xl">Download my data</h2>
-      <Button href="/api/v1/profile/export?format=json" download>Download JSON</Button>{' '}
-      <Button href="/api/v1/profile/export?format=pdf" download>Download PDF</Button></section>
-    <section className="space-y-3"><h2 className="text-2xl">Close my account</h2>
-      <p>Closing your account permanently removes your sign-in and personal profile. The agency keeps past booking and payment records.</p>
-      {!open ? <Button variant="danger" onClick={() => setOpen(true)}>Close my account</Button> :
+        label={t('profilePage.whatsappConsent')} />
+      {whatsappError && <Alert tone="danger" title={t('formErrors.generic')} />}</section>}
+    <section className="space-y-2"><h2 className="text-2xl">{t('profilePage.downloadTitle')}</h2>
+      <Button href="/api/v1/profile/export?format=json" download>{t('profilePage.downloadJson')}</Button>{' '}
+      <Button href="/api/v1/profile/export?format=pdf" download>{t('profilePage.downloadPdf')}</Button></section>
+    <section className="space-y-3"><h2 className="text-2xl">{t('profilePage.closeTitle')}</h2>
+      <p>{t('profilePage.closeInfo')}</p>
+      {!open ? <Button variant="danger" onClick={() => setOpen(true)}>{t('profilePage.closeButton')}</Button> :
         <form onSubmit={close} className="space-y-3">
-                    <Input label="Confirm your password" type="password" autoComplete="current-password" revealable required value={password} onChange={e => setPassword(e.target.value)} />
-          {error && <Alert tone="danger" title={error.message}>{error.details?.code === 'UPCOMING_TRIP' && <Link to="/my-bookings">View my bookings</Link>}</Alert>}
-          <Button variant="danger" type="submit" disabled={busy}>Permanently close account</Button>{' '}
-          <Button variant="secondary" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setError(null); }}>Keep account</Button>
+          <Input label={t('profilePage.confirmPassword')} type="password" autoComplete="current-password" revealable required value={password} onChange={e => setPassword(e.target.value)} />
+          {error && <Alert tone="danger" title={t('formErrors.generic')}>{error.details?.code === 'UPCOMING_TRIP' && <Link to="/my-bookings">{t('profilePage.upcoming')}</Link>}</Alert>}
+          <Button variant="danger" type="submit" disabled={busy}>{t('profilePage.permanently')}</Button>{' '}
+          <Button variant="secondary" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setError(null); }}>{t('profilePage.keep')}</Button>
         </form>}</section></main>;
 }

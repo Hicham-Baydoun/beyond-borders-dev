@@ -89,14 +89,48 @@ test.describe('public pages', () => {
     await expectNoSidewaysScroll(page);
   });
 
+  test('Arabic homepage and search use RTL without overflowing a 360px screen', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('bb-language', 'ar');
+      document.cookie = 'bb-language=ar; Path=/; Max-Age=31536000; SameSite=Lax';
+    });
+    await page.setViewportSize({ width: 360, height: 740 });
+
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('حيث تسافر الأحلام أبعد');
+    await expectNoSidewaysScroll(page);
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expectNoSidewaysScroll(page);
+    await page.goto('/search');
+    await expect(page.getByRole('heading', { level: 1, name: 'استكشف الرحلات' })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  });
+
   test('forgot password answers the same for any email (FR-ACC-05)', async ({ page }) => {
     await page.goto('/forgot-password');
-    await page.getByLabel('Email').fill(`nobody-${Date.now()}@example.com`);
+    await page.getByLabel('Email').fill(`nobody-${Date.now()}@bbtravel.test`);
     await page.getByRole('button', { name: 'Send me a link' }).click();
     await expect(page.getByText('Check your inbox')).toBeVisible();
   });
 });
 
+test('Arabic language selection sets RTL and persists for the visitor', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  await page.locator('#language-select').selectOption('ar');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('heading', { name: 'حيث تسافر الأحلام أبعد.' })).toBeVisible();
+  await expect(page.locator('#language-select')).toHaveValue('ar');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
+});
   test('the show password button makes the typed password readable (UI-05)', async ({ page }) => {
     await page.goto('/login');
     const password = page.locator('input[name="password"]');
@@ -157,9 +191,14 @@ test.describe('staff area', () => {
 });
 
 test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
-  test('a visitor finds a trip, logs in to book it, enters a traveler and reaches the payment step', async ({ page }) => {
+  test('a visitor finds a trip, logs in to book it, enters a traveler and reaches the payment step', async ({
+    page,
+  }) => {
     await page.goto(`/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`);
-    await page.getByRole('link', { name: new RegExp(E2E_TRIP.title) }).first().click();
+    await page
+      .getByRole('link', { name: new RegExp(E2E_TRIP.title) })
+      .first()
+      .click();
     await expect(page.getByRole('heading', { level: 1, name: E2E_TRIP.title })).toBeVisible();
     await expectNoSidewaysScroll(page);
 
@@ -171,16 +210,16 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
 
     await expect(page.getByRole('heading', { level: 1, name: `Book ${E2E_TRIP.title}` })).toBeVisible();
     await expectNoSidewaysScroll(page);
-    await page.getByLabel('Full name, as in the passport').fill('Smoke Traveler');
+    await page.getByLabel('Full name, as in the passport').fill('Test Traveler One');
     await page.getByLabel('Date of birth').fill('1990-05-01');
-    await page.getByLabel('Passport number').fill('SM1234567');
+    await page.getByLabel('Passport number').fill('TEST00001');
     await page.getByLabel('Passport expiry date').fill('2035-01-01');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
 
     await expect(page).toHaveURL(/\/bookings\/[A-Z0-9]{6}$/);
     await expect(page.getByText('Places held for')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Pay by card' })).toBeVisible();
-    await expect(page.getByRole('cell', { name: '**567' })).toBeVisible(); // the customer sees a masked passport
+    await expect(page.getByRole('cell', { name: '**001' })).toBeVisible(); // the customer sees a masked passport
     await expectNoSidewaysScroll(page);
   });
 });
@@ -197,16 +236,19 @@ test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
     await page.getByLabel('Find the customer').fill(E2E_CUSTOMER.email);
     await page.getByRole('button', { name: new RegExp(E2E_CUSTOMER.name) }).click();
     await page.getByLabel('Destination').fill(E2E_TRIP.destination);
-    await page.getByRole('button', { name: new RegExp(E2E_TRIP.title) }).first().click();
+    await page
+      .getByRole('button', { name: new RegExp(E2E_TRIP.title) })
+      .first()
+      .click();
     await page.getByLabel('Full name, as in the passport').fill(walkIn);
     await page.getByLabel('Date of birth').fill('1985-02-03');
-    await page.getByLabel('Passport number').fill('WK7654321');
+    await page.getByLabel('Passport number').fill('TEST00002');
     await page.getByLabel('Passport expiry date').fill('2035-01-01');
     await page.getByRole('button', { name: 'Hold the places' }).click();
 
     await expect(page).toHaveURL(/\/agent\/bookings\/[A-Z0-9]{6}$/);
     const reference = page.url().slice(-6);
-    await expect(page.getByRole('cell', { name: 'WK7654321' })).toBeVisible(); // staff see the full passport
+    await expect(page.getByRole('cell', { name: 'TEST00002' })).toBeVisible(); // staff see the full passport
     await expectNoSidewaysScroll(page);
     await page.getByLabel('Receipt number').fill('R-SMOKE-1');
     await page.getByRole('button', { name: /^Record .* and confirm$/ }).click();
