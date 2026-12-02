@@ -105,6 +105,24 @@ module.exports = {
     return { subject, html, text };
   },
 
+  // ENH-07 (KAN-112): a saved traveler's passport expires within 6 months. Only the last 3 characters of the number.
+  passportExpiring: ({ customer, traveler }) => {
+    const link = `${env.CLIENT_URL}/profile#saved-travelers`;
+    const subject = `${traveler.fullName}'s passport expires on ${date(traveler.passportExpiry)}`;
+    const lines = [
+      `The passport saved for ${traveler.fullName} (number ending in ${traveler.passportLast3}) expires on ${date(traveler.passportExpiry)}.`,
+      'Many countries only let you in with a passport valid for 6 months after you arrive. If you renew it, update the saved traveler so your next booking has the new details.',
+    ];
+    const html = [
+      `<p>Hello ${esc(customer.fullName)},</p>`,
+      ...lines.map((l) => `<p>${esc(l)}</p>`),
+      `<p><a href="${link}">Update my saved travelers</a></p>`,
+      `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+    ].join('');
+    const text = [`Hello ${customer.fullName},`, ...lines, `Update your saved travelers: ${link}`, `${agency.name}, ${agency.phone}, ${agency.email}`].join('\n\n');
+    return { subject, html, text };
+  },
+
   // FR-NOT-01
   confirmed: (b, { attached }) =>
     layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [

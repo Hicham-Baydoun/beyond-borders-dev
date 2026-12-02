@@ -29,6 +29,7 @@ const reviews = () => require('../m09-reviews/service');
 const admin = () => require('../m11-admin/service');
 const accounts = () => require('../m01-accounts/service');
 const catalog = () => require('../m02-catalog/service');
+const customers = () => require('../m07-customers/service');
 
 const RETRY_MINUTES = 10;
 const RETRY_HOURS = 24;
@@ -340,10 +341,34 @@ async function sendDepartureReminders() {
   return { queued };
 }
 
+// ENH-07 (KAN-112), M12 "passport-reminders" (daily): a saved passport expires within 6 months. One email per
+// passport: M7 marks it, and the dedupe key (saved traveler, last 3 characters, expiry) stops a second one even if
+// the job runs twice or the customer types the same passport again. Closed accounts get nothing.
+async function sendPassportReminders() {
+  const due = await customers().passportsToRemind();
+  const contacts = await accounts().customersByIds([...new Set(due.map((p) => p.customerId))]);
+  let queued = 0;
+  for (const traveler of due) {
+    const customer = contacts.get(traveler.customerId);
+    if (customer?.status === 'ACTIVE') { // a closed (deleted) account is DEACTIVATED
+      const sent = await queue({
+        to: customer.email,
+        ...templates.passportExpiring({ customer, traveler }),
+        dedupeKey: `passport-expiry:${traveler.id}:${traveler.passportLast3}:${traveler.passportExpiry}`,
+        customerId: customer.id,
+      });
+      if (sent) queued += 1;
+    }
+    await customers().markPassportReminded(traveler.id);
+  }
+  return { queued };
+}
+
 const countFailed = () => repo.countFailed();
 
 module.exports = {
   sendReviewReminders,
+  sendPassportReminders,
   countFailed,
   queue,
   whatsappPaymentLink,

@@ -23,6 +23,7 @@ const catalog = () => require('../m02-catalog/service');
 const payments = () => require('../m05-payment/service');
 const policy = () => require('../m11-admin/service');
 const documents = () => require('../m06-documents/service');
+const customers = () => require('../m07-customers/service'); // ENH-07 (KAN-112): saved travelers
 
 const HOLD_MINUTES = 15; // BR-02, online bookings
 const AGENT_HOLD_HOURS = 24; // BR-02, agent bookings
@@ -306,9 +307,25 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
   }
 }
 
+// ENH-07 (KAN-112): travelers picked from the customer's saved ones get the saved passport number when none was
+// typed; with "Save these travelers for next time" they are saved (or updated) once the places are held. Saving
+// never fails the booking: the answer says how many were saved.
+async function withSavedTravelers(customerId, { travelers, saveTravelers, ...input }, place) {
+  const filled = await customers().withSavedPassports(customerId, travelers);
+  const booking = await place({ ...input, travelers: filled });
+  if (!saveTravelers) return booking;
+  try {
+    return { ...booking, savedTravelers: await customers().saveTravelersFromBooking(customerId, filled) };
+  } catch (err) {
+    console.error(`Saving the travelers of booking ${booking.reference} failed:`, err.message);
+    return { ...booking, savedTravelers: { saved: 0, notSaved: filled.length } };
+  }
+}
+
 // customer: the logged-in user ({ id, name }). input: validated by bookingCreateSchema.
-const createOnlineBooking = (customer, { departureId, travelers, rooms, extras, promoCode }) =>
-  placeBooking({ customerId: customer.id, departureId, travelers, rooms, extras, promoCode, channel: 'ONLINE' });
+const createOnlineBooking = (customer, input) =>
+  withSavedTravelers(customer.id, input, ({ departureId, travelers, rooms, extras, promoCode }) =>
+    placeBooking({ customerId: customer.id, departureId, travelers, rooms, extras, promoCode, channel: 'ONLINE' }));
 
 // ENH-05: the price the booking form shows before the places are held, with "Have a code?" applied. Travelers may
 // still be half typed: only their dates of birth count. Nothing is reserved.
@@ -326,11 +343,13 @@ async function quote(user, { departureId, travelers, rooms, extras, promoCode, c
 // BRN-01: an agent's booking belongs to the agent's branch, never one sent in the request; a super admin (head
 // office, no branch) must choose one.
 // The customer must be one the agent may see (their branch's; head office: anyone).
-async function createAgentBooking(staff, { customerId, departureId, travelers, rooms, extras, promoCode, branchId }) {
+async function createAgentBooking(staff, { customerId, branchId, ...input }) {
   const customer = await accounts.getCustomerFor(staff, customerId);
   const bookingBranch = await accounts.branchFor(staff, branchId, 'Choose the branch this booking is for.');
   if (customer.status === 'DEACTIVATED') throw conflict(MSG.customerClosed);
-  return placeBooking({ customerId, departureId, travelers, rooms, extras, promoCode, channel: 'AGENT', staff, branchId: bookingBranch });
+  // ENH-07: the chosen customer's saved travelers, as in their own online booking.
+  return withSavedTravelers(customerId, input, ({ departureId, travelers, rooms, extras, promoCode }) =>
+    placeBooking({ customerId, departureId, travelers, rooms, extras, promoCode, channel: 'AGENT', staff, branchId: bookingBranch }));
 }
 
 // BRN-01: which bookings a staff member works with: a super admin, every booking; branch staff, their branch's

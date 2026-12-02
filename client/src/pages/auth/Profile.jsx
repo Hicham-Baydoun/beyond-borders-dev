@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { Alert, Button, Checkbox, Input, Select } from '../../components/ui';
+import SavedTravelers from './SavedTravelers.jsx';
 
 // The customer's branch: its team sees the account and helps with bookings. A closed branch is not in the list, so
 // the customer is asked to choose an open one.
@@ -93,6 +94,7 @@ export default function Profile() {
   return <main className="space-y-6">
     <h1 className="text-4xl">My profile</h1><p>{user.name} · {user.email}</p>
     <MyBranch />
+    <SavedTravelers />
     {whatsappLoadError && <Alert tone="danger" title="Your WhatsApp setting could not be loaded.">
       <Button variant="secondary" onClick={loadWhatsapp}>Try again</Button></Alert>}
     {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">WhatsApp updates</h2>
