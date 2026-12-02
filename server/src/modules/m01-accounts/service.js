@@ -51,7 +51,11 @@ const onDuplicate = (message) => (err) => {
 
 // What changed, for the audit events: { field: { from, to } } for every field whose value is different.
 const changesFrom = (before, data) =>
-  Object.fromEntries(Object.entries(data).filter(([k, v]) => before[k] !== v).map(([k, v]) => [k, { from: before[k], to: v }]));
+  Object.fromEntries(
+    Object.entries(data)
+      .filter(([k, v]) => before[k] !== v)
+      .map(([k, v]) => [k, { from: before[k], to: v }]),
+  );
 
 // Shape returned by /auth/me and set as req.user. role: CUSTOMER | AGENT | ADMINISTRATOR | SUPER_ADMIN.
 // branchId / branchName: the staff member's branch; null for customers (their branch is on the profile, never used
@@ -66,6 +70,7 @@ function sessionUser(kind, account) {
     email: account.email,
     branchId: staff ? (account.branchId ?? null) : null,
     branchName: staff ? (account.branch?.name ?? null) : null,
+    ...(kind === 'CUSTOMER' && { language: account.language ?? 'en' }), // ENH-11 (KAN-116)
   };
 }
 
@@ -109,20 +114,27 @@ const usePaymentLinkTokens = (bookingId) => repo.updateBookingTokens(bookingId, 
 
 async function sendConfirmation(customer) {
   const link = await issueToken('CONFIRM_EMAIL', { customerId: customer.id }, CONFIRM_HOURS * 60, '/confirm');
-  await sendAccountEmail({
-    to: customer.email,
-    subject: 'Confirm your Beyond Borders account',
-    text: `Hello ${customer.fullName},\n\nConfirm your email address to activate your account:\n${link}\n\nThe link works once and expires in ${CONFIRM_HOURS} hours.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>Confirm your email address to activate your account:</p><p><a href="${link}">Confirm my email</a></p><p>The link works once and expires in ${CONFIRM_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  }, CONFIRM_HOURS * 60);
+  const arabic = customer.language === 'ar';
+  await sendAccountEmail(
+    {
+      to: customer.email,
+      subject: arabic ? 'تأكيد حسابك في بيوند بوردرز' : 'Confirm your Beyond Borders account',
+      text: arabic
+        ? `مرحباً ${customer.fullName}،\n\nأكد بريدك الإلكتروني لتفعيل حسابك:\n${link}\n\nالرابط صالح لاستخدام واحد وينتهي بعد ${CONFIRM_HOURS} ساعة.\n\nبيوند بوردرز للسفر`
+        : `Hello ${customer.fullName},\n\nConfirm your email address to activate your account:\n${link}\n\nThe link works once and expires in ${CONFIRM_HOURS} hours.\n\nBeyond Borders Travel`,
+      html: arabic
+        ? `<div dir="rtl" lang="ar"><p>مرحباً ${escapeHtml(customer.fullName)}،</p><p>أكد بريدك الإلكتروني لتفعيل حسابك:</p><p><a href="${link}">تأكيد بريدي الإلكتروني</a></p><p>الرابط صالح لاستخدام واحد وينتهي بعد ${CONFIRM_HOURS} ساعة.</p><p>بيوند بوردرز للسفر</p></div>`
+        : `<p>Hello ${escapeHtml(customer.fullName)},</p><p>Confirm your email address to activate your account:</p><p><a href="${link}">Confirm my email</a></p><p>The link works once and expires in ${CONFIRM_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+    },
+    CONFIRM_HOURS * 60,
+  );
 }
-
 
 // FR-ACC-01. Public registration only ever creates customers.
 // The account waits for the emailed link (FR-ACC-02), unless REQUIRE_EMAIL_CONFIRMATION=false (a site with no mail
 // provider yet): it is then active at once and no email is sent.
 // branchId: the open branch the customer chose; its staff see the customer from now on.
-async function register({ fullName, email, phone, password, whatsappOptIn = false, branchId }) {
+async function register({ fullName, email, phone, password, language = 'en', whatsappOptIn = false, branchId }) {
   if (await findAccountByEmail(email)) throw conflict(MSG.duplicate);
   const branch = await getOpenBranch(branchId);
   const customer = await repo
@@ -131,6 +143,7 @@ async function register({ fullName, email, phone, password, whatsappOptIn = fals
       email,
       phone,
       phoneDigits: phone.replace(/\D/g, ''),
+      language,
       branchId: branch.id,
       whatsappOptIn, // ENH-12 (KAN-117)
       passwordHash: await bcrypt.hash(password, BCRYPT_COST),
@@ -140,6 +153,10 @@ async function register({ fullName, email, phone, password, whatsappOptIn = fals
   if (customer.status === 'UNCONFIRMED') await sendConfirmation(customer);
   emit(Events.CUSTOMER_REGISTERED, { customerId: customer.id });
   return { id: customer.id, email: customer.email, status: customer.status };
+}
+
+async function updateLanguage(customerId, language) {
+  return repo.updateCustomerLanguage(customerId, language);
 }
 
 // FR-ACC-02
@@ -228,7 +245,9 @@ async function login({ email, password }, meta = {}) {
 async function getSessionUser(sessionData) {
   if (!sessionData) return null;
   const account =
-    sessionData.kind === 'STAFF' ? await repo.findStaffForSession(sessionData.id) : await repo.findCustomerById(sessionData.id);
+    sessionData.kind === 'STAFF'
+      ? await repo.findStaffForSession(sessionData.id)
+      : await repo.findCustomerById(sessionData.id);
   if (!account || account.status !== 'ACTIVE') return null;
   if (sessionData.kind === 'STAFF' && (account.enrolled || require('./twoStep').required(account)) && sessionData.mfaVersion !== account.mfaVersion) return null;
   if (account.sessionsRevokedAt && (sessionData.loginAt ?? 0) < account.sessionsRevokedAt.getTime()) return null;
@@ -255,12 +274,15 @@ async function requestPasswordReset(email) {
   const { kind, account } = found;
   const owner = kind === 'STAFF' ? { staffId: account.id } : { customerId: account.id };
   const link = await issueToken('RESET_PASSWORD', owner, RESET_MINUTES, '/reset-password');
-  await sendAccountEmail({
-    to: account.email,
-    subject: 'Reset your Beyond Borders password',
-    text: `Hello ${account.fullName},\n\nSomeone (hopefully you) asked to reset your password. Choose a new one here:\n${link}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Someone (hopefully you) asked to reset your password.</p><p><a href="${link}">Choose a new password</a></p><p>The link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.</p><p>Beyond Borders Travel</p>`,
-  }, RESET_MINUTES);
+  await sendAccountEmail(
+    {
+      to: account.email,
+      subject: 'Reset your Beyond Borders password',
+      text: `Hello ${account.fullName},\n\nSomeone (hopefully you) asked to reset your password. Choose a new one here:\n${link}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.\n\nBeyond Borders Travel`,
+      html: `<p>Hello ${escapeHtml(account.fullName)},</p><p>Someone (hopefully you) asked to reset your password.</p><p><a href="${link}">Choose a new password</a></p><p>The link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.</p><p>Beyond Borders Travel</p>`,
+    },
+    RESET_MINUTES,
+  );
   emit(Events.PASSWORD_RESET_REQUESTED, { kind, id: account.id });
 }
 
@@ -292,7 +314,8 @@ Object.assign(MSG, {
   notYourself: 'You cannot deactivate your own account. Ask another super admin to do it.',
   lastSuperAdmin: 'This is the last active super admin. Make another person a super admin first.',
   alreadyDeactivated: 'This account is already deactivated.',
-  agentsOnly: 'Branch administrators can add and change travel agents only. Ask a super admin to change administrators.',
+  agentsOnly:
+    'Branch administrators can add and change travel agents only. Ask a super admin to change administrators.',
   onlySuperMoves: 'Only a super admin can change a role or move someone to another branch.',
   noBranch: 'Your account is not linked to a branch. Ask a super admin to add you to one.',
   branchClosed: 'This branch is closed or no longer exists. Choose an open branch.',
@@ -316,26 +339,39 @@ function branchScope(user) {
 
 // Never sends the password hash out; only whether a password has been set yet.
 const staffDto = ({ passwordHash, ...s }) => ({ ...s, hasPassword: Boolean(passwordHash) });
-const fieldError = (field, message) => badRequest('Some fields are not valid. Please correct them and try again.', { [field]: [message] });
+const fieldError = (field, message) =>
+  badRequest('Some fields are not valid. Please correct them and try again.', { [field]: [message] });
 
 // filter.branchId: a super admin may narrow the list to one branch.
 async function listStaff(actor, filter = {}) {
-  const where = isSuper(actor) ? (filter.branchId ? { branchId: filter.branchId } : {}) : { branchId: branchScope(actor) };
+  const where = isSuper(actor)
+    ? filter.branchId
+      ? { branchId: filter.branchId }
+      : {}
+    : { branchId: branchScope(actor) };
   return (await repo.listStaff(where)).map(staffDto);
 }
 
 const ROLE_NAMES = { AGENT: 'travel agent', ADMINISTRATOR: 'branch administrator', SUPER_ADMIN: 'super admin' };
 
 async function sendStaffInvitation(staff) {
-  const link = await issueToken('SET_PASSWORD', { staffId: staff.id }, SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
+  const link = await issueToken(
+    'SET_PASSWORD',
+    { staffId: staff.id },
+    SET_PASSWORD_HOURS * 60,
+    '/reset-password?welcome=1',
+  );
   const where = staff.branch ? ` at ${staff.branch.name}` : '';
   const roleName = `${ROLE_NAMES[staff.role]}${where}`;
-  return sendAccountEmail({
-    to: staff.email,
-    subject: 'Your Beyond Borders staff account',
-    text: `Hello ${staff.fullName},\n\nAn account was created for you as ${roleName}. Choose your password here:\n${link}\n\nThe link works once and expires in ${SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An account was created for you as ${escapeHtml(roleName)}.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  }, SET_PASSWORD_HOURS * 60);
+  return sendAccountEmail(
+    {
+      to: staff.email,
+      subject: 'Your Beyond Borders staff account',
+      text: `Hello ${staff.fullName},\n\nAn account was created for you as ${roleName}. Choose your password here:\n${link}\n\nThe link works once and expires in ${SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
+      html: `<p>Hello ${escapeHtml(staff.fullName)},</p><p>An account was created for you as ${escapeHtml(roleName)}.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+    },
+    SET_PASSWORD_HOURS * 60,
+  );
 }
 
 // The branch a new or changed account ends up in. Super admins never have one; everyone else must.
@@ -405,7 +441,9 @@ async function deactivateStaff(id, actor) {
   if (id === actor.id) throw conflict(MSG.notYourself);
   const before = await findManageableStaff(id, actor);
   if (before.status === 'DEACTIVATED') throw conflict(MSG.alreadyDeactivated);
-  const updated = changeResult(await repo.changeStaffKeepingASuperAdmin(id, { status: 'DEACTIVATED', sessionsRevokedAt: clock.now() }));
+  const updated = changeResult(
+    await repo.changeStaffKeepingASuperAdmin(id, { status: 'DEACTIVATED', sessionsRevokedAt: clock.now() }),
+  );
   emit(Events.STAFF_DEACTIVATED, { actor, staffId: id });
   return staffDto(updated);
 }
@@ -416,7 +454,8 @@ async function deactivateStaff(id, actor) {
 async function setStaffPassword(id, newPassword, actor) {
   if (id === actor.id) throw conflict('To change your own password, use "Forgot password?" on the login page.');
   const staff = await findManageableStaff(id, actor);
-  if (staff.status !== 'ACTIVE') throw conflict('This account is deactivated. Reactivate it before setting a password.');
+  if (staff.status !== 'ACTIVE')
+    throw conflict('This account is deactivated. Reactivate it before setting a password.');
   const updated = await repo.setStaffPassword(id, await bcrypt.hash(newPassword, BCRYPT_COST), clock.now());
   if (!updated) throw conflict('This account was deactivated a moment ago. Refresh the list.');
   emit(Events.STAFF_PASSWORD_SET, { actor, staffId: id });
@@ -433,7 +472,8 @@ async function setStaffPassword(id, newPassword, actor) {
 async function resendStaffInvitation(id, actor) {
   const staff = await findManageableStaff(id, actor);
   if (staff.status !== 'ACTIVE') throw conflict('This account is deactivated, so it cannot get an invitation.');
-  if (staff.passwordHash) throw conflict('This person has already set a password. They can use "Forgot password" on the login page.');
+  if (staff.passwordHash)
+    throw conflict('This person has already set a password. They can use "Forgot password" on the login page.');
   const emailSent = await sendStaffInvitation(staff);
   emit(Events.STAFF_INVITED, { actor, staffId: id });
   return { emailSent };
@@ -523,7 +563,11 @@ Object.assign(MSG, {
 });
 
 // passwordHash never leaves M1: only whether the customer can log in online yet.
-const customerDto = ({ passwordHash, createdByStaff, ...c }) => ({ ...c, hasPassword: Boolean(passwordHash), createdBy: createdByStaff?.fullName ?? null });
+const customerDto = ({ passwordHash, createdByStaff, ...c }) => ({
+  ...c,
+  hasPassword: Boolean(passwordHash),
+  createdBy: createdByStaff?.fullName ?? null,
+});
 
 // Customers belong to a branch (null: head office's). Branch staff see their own branch's customers only; a super
 // admin sees every customer. The others look like they do not exist (404), as for bookings.
@@ -543,13 +587,21 @@ async function assertEmailFree(email, exceptCustomerId, actor) {
 }
 
 async function sendCustomerInvitation(customer, staff) {
-  const link = await issueToken('SET_PASSWORD', { customerId: customer.id }, CUSTOMER_SET_PASSWORD_HOURS * 60, '/reset-password?welcome=1');
-  return sendAccountEmail({
-    to: customer.email,
-    subject: 'Your Beyond Borders account',
-    text: `Hello ${customer.fullName},\n\n${staff.name} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online. Choose your password here:\n${link}\n\nThe link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
-    html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>${escapeHtml(staff.name)} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
-  }, CUSTOMER_SET_PASSWORD_HOURS * 60);
+  const link = await issueToken(
+    'SET_PASSWORD',
+    { customerId: customer.id },
+    CUSTOMER_SET_PASSWORD_HOURS * 60,
+    '/reset-password?welcome=1',
+  );
+  return sendAccountEmail(
+    {
+      to: customer.email,
+      subject: 'Your Beyond Borders account',
+      text: `Hello ${customer.fullName},\n\n${staff.name} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online. Choose your password here:\n${link}\n\nThe link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.\n\nBeyond Borders Travel`,
+      html: `<p>Hello ${escapeHtml(customer.fullName)},</p><p>${escapeHtml(staff.name)} at Beyond Borders Travel created an account for you, so you can see your bookings and documents online.</p><p><a href="${link}">Choose my password</a></p><p>The link works once and expires in ${CUSTOMER_SET_PASSWORD_HOURS} hours.</p><p>Beyond Borders Travel</p>`,
+    },
+    CUSTOMER_SET_PASSWORD_HOURS * 60,
+  );
 }
 
 // The new customer belongs to the agent's branch; a super admin may choose an open branch or none (head office).
@@ -731,6 +783,7 @@ module.exports = {
   searchCustomers,
   customersByIds,
   register,
+  updateLanguage,
   confirmEmail,
   resendConfirmation,
   login,
@@ -752,3 +805,4 @@ module.exports = {
   branchTeams,
   MSG,
 };
+

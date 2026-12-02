@@ -131,7 +131,8 @@ async function sendWhatsApp(row, now) {
 
 // Returns the saved email (with its status after the first try), or null when its dedupe key was already used.
 // linkExpiresAt: for an email holding a one-time link (account emails); never put the token in the dedupe key.
-async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null, linkExpiresAt = null, channel = 'EMAIL', customerId = null }) {
+// limitLinks: false for an email that expires but holds no one-time link (a waiting-list offer, ENH-01).
+async function queue({ to, subject, html, text = null, attachments = [], dedupeKey = null, linkExpiresAt = null, channel = 'EMAIL', customerId = null, limitLinks = true }) {
   const now = clock.now();
   const window = retryWindowEnd(now);
   const row = await repo.create({
@@ -147,7 +148,7 @@ async function queue({ to, subject, html, text = null, attachments = [], dedupeK
     nextTryAt: now,
     retryUntil: linkExpiresAt && linkExpiresAt < window ? linkExpiresAt : window,
     createdAt: now,
-  });
+  }, { limitLinks });
   return row ? trySend(row) : null;
 }
 
@@ -266,11 +267,12 @@ const handlers = {
       ...templates.waitlistOffer({ customer, departure, travelers, offerExpiresAt }),
       dedupeKey: `waitlist-offer:${entryId}`,
       linkExpiresAt: new Date(offerExpiresAt),
+      limitLinks: false, // no one-time link inside: never held back by the link limit
     });
   },
 
   // ENH-06 (KAN-111): the payment link an agent asked for (M5 builds it; the token never travels in the event).
-  [Events.PAYMENT_LINK_REQUESTED]: (payload) => require('../m05-payment/paymentLink').emailLink(payload),
+  [Events.PAYMENT_LINK_REQUESTED]: (payload) => require('../m05-payment/service').emailPaymentLink(payload),
 
   // ENH-09 (KAN-114): the day after the return (FR-BKG-09 completes the booking), "How was your trip?" with five
   // star links. Once per booking, even if the completion job runs twice; none when it is already reviewed or an

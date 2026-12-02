@@ -7,16 +7,18 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/lib/",
+    "test": "node --test",
     "lint": "eslint src e2e perf --ext .js,.jsx",
     "e2e": "playwright test"
   },
   "dependencies": {
     "@bb/shared": "0.1.0",
     "@hookform/resolvers": "3.9.1",
+    "i18next": "27.2.10",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-hook-form": "7.92.0",
+    "react-i18next": "18.0.3",
     "react-router-dom": "6.30.6",
     "zod": "3.23.8"
   },
@@ -32,3 +34,4 @@
     "vite": "8.3.8"
   }
 }
+

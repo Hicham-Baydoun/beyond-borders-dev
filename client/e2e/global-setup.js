@@ -4,7 +4,8 @@ import { createCipheriv, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_TRIP } from './accounts.js';
 
-const require = createRequire(import.meta.url);
+// The database client and bcrypt are server workspace dependencies, not client dependencies.
+const require = createRequire(new URL('../../server/package.json', import.meta.url));
 
 export default async function globalSetup() {
   const url = process.env.E2E_DATABASE_URL || 'postgresql://bbtms:bbtms@localhost:5432/bbtms_test';
@@ -56,3 +57,4 @@ export default async function globalSetup() {
     await prisma.$disconnect();
   }
 }
+

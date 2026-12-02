@@ -12,7 +12,15 @@ const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, conflict, forbidden, notFound } = require('../../lib/errors');
 const accounts = require('../m01-accounts/service');
 const { travelerPrices, priceLines, linesTotal, percentOf, day } = require('../m02-catalog/pricing');
-const { BEDS, PRICE_CATEGORY_LABEL, ROOM_TYPE_LABEL, defaultRooms, isInfant, priceCategory, roomProblem } = require('@bb/shared');
+const {
+  BEDS,
+  PRICE_CATEGORY_LABEL,
+  ROOM_TYPE_LABEL,
+  defaultRooms,
+  isInfant,
+  priceCategory,
+  roomProblem,
+} = require('@bb/shared');
 const { assertTransition } = require('./stateMachine');
 const { generateReference } = require('./reference');
 const { calculateRefund, daysBetween } = require('./refund');
@@ -59,9 +67,21 @@ function chosenExtras(offered, ids = [], travelerCount) {
   const byId = new Map(offered.map((e) => [e.id, e]));
   return [...new Set(ids)].map((id) => {
     const e = byId.get(id);
-    if (!e) throw fieldError('extras', 'One of the extras is no longer offered on this trip. Refresh the page and choose the extras again.');
+    if (!e)
+      throw fieldError(
+        'extras',
+        'One of the extras is no longer offered on this trip. Refresh the page and choose the extras again.',
+      );
     const quantity = e.per === 'PERSON' ? travelerCount : 1;
-    return { packageExtraId: e.id, name: e.name, unitPrice: e.price, per: e.per, quantity, amount: new D(e.price).times(quantity).toFixed(2), refundable: e.refundable };
+    return {
+      packageExtraId: e.id,
+      name: e.name,
+      unitPrice: e.price,
+      per: e.per,
+      quantity,
+      amount: new D(e.price).times(quantity).toFixed(2),
+      refundable: e.refundable,
+    };
   });
 }
 
@@ -77,20 +97,53 @@ function linesOf(b) {
   }));
   // ENH-05: what the promo code took off the trip, as a negative line.
   const discount = b.promoDiscount == null ? null : new D(b.promoDiscount);
-  const promo = discount && discount.gt(0) ? [{ category: 'PROMO', label: `Code ${b.promoCode?.code ?? ''}`.trim(), unitPrice: discount.neg().toFixed(2), count: 1, amount: discount.neg().toFixed(2) }] : [];
+  const promo =
+    discount && discount.gt(0)
+      ? [
+          {
+            category: 'PROMO',
+            label: `Code ${b.promoCode?.code ?? ''}`.trim(),
+            unitPrice: discount.neg().toFixed(2),
+            count: 1,
+            amount: discount.neg().toFixed(2),
+          },
+        ]
+      : [];
   return [...priceLines(b.travelers, b.singleSupplement), ...promo, ...extras];
 }
 
 // For the refund (FR-BKG-06): what the extras cost, split by whether they are refunded.
 const extrasSplit = (b) =>
-  (b.extras ?? []).reduce((t, e) => (e.refundable ? { ...t, refundable: t.refundable.plus(e.amount) } : { ...t, nonRefundable: t.nonRefundable.plus(e.amount) }), {
-    refundable: new D(0),
-    nonRefundable: new D(0),
-  });
-const extraDto = (e) => ({ name: e.name, unitPrice: new D(e.unitPrice).toFixed(2), per: e.per, perLabel: PER_LABEL[e.per], quantity: e.quantity, amount: new D(e.amount).toFixed(2), refundable: e.refundable });
+  (b.extras ?? []).reduce(
+    (t, e) =>
+      e.refundable
+        ? { ...t, refundable: t.refundable.plus(e.amount) }
+        : { ...t, nonRefundable: t.nonRefundable.plus(e.amount) },
+    {
+      refundable: new D(0),
+      nonRefundable: new D(0),
+    },
+  );
+const extraDto = (e) => ({
+  name: e.name,
+  unitPrice: new D(e.unitPrice).toFixed(2),
+  per: e.per,
+  perLabel: PER_LABEL[e.per],
+  quantity: e.quantity,
+  amount: new D(e.amount).toFixed(2),
+  refundable: e.refundable,
+});
 const usDate = (iso) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const actorOf = (user) => (user.kind === 'CUSTOMER' ? { kind: 'CUSTOMER', id: user.id, name: user.name } : { kind: 'STAFF', id: user.id, name: user.name, role: user.role });
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+const actorOf = (user) =>
+  user.kind === 'CUSTOMER'
+    ? { kind: 'CUSTOMER', id: user.id, name: user.name }
+    : { kind: 'STAFF', id: user.id, name: user.name, role: user.role };
 const daysBefore = (departure, today = agencyToday()) => daysBetween(today, day(departure.departureDate));
 
 // ---------- Places left (FR-SRC-04) ----------
@@ -105,7 +158,8 @@ const placesLeft = (departureIds, db, opts) => repo.placesLeft(departureIds, clo
 // (TC-BKG-02-02).
 function validateTravelers(departure, travelers, today = agencyToday()) {
   travelers.forEach((t, i) => {
-    if (t.dateOfBirth > today) throw fieldError(`travelers.${i}.dateOfBirth`, `The date of birth of ${t.fullName} can't be in the future.`);
+    if (t.dateOfBirth > today)
+      throw fieldError(`travelers.${i}.dateOfBirth`, `The date of birth of ${t.fullName} can't be in the future.`);
     if (t.passportExpiry < departure.returnDate) {
       throw fieldError(
         `travelers.${i}.passportExpiry`,
@@ -154,7 +208,12 @@ function announce(change, actor = null) {
 function bookableOrFail(departure, today) {
   if (!departure) throw notFound(MSG.departureNotFound);
   const pkg = departure.package;
-  if (departure.status !== 'OPEN' || departure.departureDate <= today || pkg.status !== 'ACTIVE' || pkg.destination.status !== 'ACTIVE') {
+  if (
+    departure.status !== 'OPEN' ||
+    departure.departureDate <= today ||
+    pkg.status !== 'ACTIVE' ||
+    pkg.destination.status !== 'ACTIVE'
+  ) {
     throw conflict(MSG.notBookable);
   }
 }
@@ -192,7 +251,16 @@ async function assertPromoUsesLeft(promo, customerId, db) {
 // a promo code (ENH-05). BR-01 keeps one discount: the code replaces the automatic discount only when it saves
 // more; otherwise the automatic one stays and `promoNotice` says why. The code applies to the trip, not to extras,
 // and never below $0. Used by placeBooking() and by the quote on the booking form.
-async function priceBooking({ customerId, departure, travelers, rooms, extraIds, promoCode, today, lenientRooms = false }) {
+async function priceBooking({
+  customerId,
+  departure,
+  travelers,
+  rooms,
+  extraIds,
+  promoCode,
+  today,
+  lenientRooms = false,
+}) {
   let roomOf;
   try {
     roomOf = roomsFor(departure, travelers, rooms);
@@ -201,8 +269,11 @@ async function priceBooking({ customerId, departure, travelers, rooms, extraIds,
     roomOf = roomsFor(departure, travelers, undefined); // a quote with rooms still being chosen: the default ones
   }
   const singleSupplement = departure.package.singleSupplement; // ENH-03, frozen with the booking
-  const extras = extraIds?.length ? chosenExtras(await catalog().activeExtras(departure.package.id), extraIds, travelers.length) : []; // ENH-04
-  const pricedWith = (prices) => travelerPrices(prices, departure.departureDate, travelers).map((p, i) => ({ ...p, ...roomOf[i] }));
+  const extras = extraIds?.length
+    ? chosenExtras(await catalog().activeExtras(departure.package.id), extraIds, travelers.length)
+    : []; // ENH-04
+  const pricedWith = (prices) =>
+    travelerPrices(prices, departure.departureDate, travelers).map((p, i) => ({ ...p, ...roomOf[i] }));
   const tripOf = (priced) => new D(linesTotal(priceLines(priced, singleSupplement)));
 
   let price = await catalog().priceFor(departure.id, today); // BR-01, frozen on the booking
@@ -212,10 +283,14 @@ async function priceBooking({ customerId, departure, travelers, rooms, extraIds,
   if (promoCode) {
     const code = await catalog().promoCodeFor(promoCode, { packageId: departure.package.id, today });
     await assertPromoUsesLeft(code, customerId); // early answer; checked again under the lock
-    const base = price.discountPercent > 0 ? await catalog().priceFor(departure.id, today, { ignoreDiscounts: true }) : price;
+    const base =
+      price.discountPercent > 0 ? await catalog().priceFor(departure.id, today, { ignoreDiscounts: true }) : price;
     const basePriced = pricedWith(base);
     const baseTrip = tripOf(basePriced);
-    const saving = code.kind === 'PERCENT' ? baseTrip.times(code.value).div(100).toDecimalPlaces(2, D.ROUND_HALF_UP) : D.min(baseTrip, new D(code.value));
+    const saving =
+      code.kind === 'PERCENT'
+        ? baseTrip.times(code.value).div(100).toDecimalPlaces(2, D.ROUND_HALF_UP)
+        : D.min(baseTrip, new D(code.value));
     if (baseTrip.minus(saving).lt(tripOf(priced))) {
       price = base;
       priced = basePriced;
@@ -230,7 +305,17 @@ async function priceBooking({ customerId, departure, travelers, rooms, extraIds,
   return { price, priced, roomOf, singleSupplement, extras, promo, promoNotice, lines, totalPrice: linesTotal(lines) };
 }
 
-async function placeBooking({ customerId, departureId, travelers, rooms, extras: extraIds, promoCode, channel, staff = null, branchId = null }) {
+async function placeBooking({
+  customerId,
+  departureId,
+  travelers,
+  rooms,
+  extras: extraIds,
+  promoCode,
+  channel,
+  staff = null,
+  branchId = null,
+}) {
   const today = agencyToday();
   const before = await catalog().getDeparture(departureId);
   bookableOrFail(before, today);
@@ -255,7 +340,9 @@ async function placeBooking({ customerId, departureId, travelers, rooms, extras:
         const left = (await placesLeft([departureId], tx, { exceptCustomerId: customerId })).get(departureId) ?? 0;
         if (left < travelers.length) {
           throw conflict(
-            left === 0 ? 'This departure is full. Choose another date.' : `Only ${left} ${left === 1 ? 'place is' : 'places are'} left on this departure.`,
+            left === 0
+              ? 'This departure is full. Choose another date.'
+              : `Only ${left} ${left === 1 ? 'place is' : 'places are'} left on this departure.`,
             { code: 'NOT_ENOUGH_PLACES', placesLeft: left },
           );
         }
@@ -512,7 +599,8 @@ async function listForStaff(user, { q, status, customerId, branchId } = {}) {
 const countByCustomer = (customerIds) => repo.countByCustomer(customerIds);
 
 // FR-SRC-02: Map(packageId -> confirmed bookings in the last `days` days).
-const popularityByPackage = (packageIds, days) => repo.popularityByPackage(packageIds, new Date(clock.now().getTime() - days * 86_400_000));
+const popularityByPackage = (packageIds, days) =>
+  repo.popularityByPackage(packageIds, new Date(clock.now().getTime() - days * 86_400_000));
 
 // Map(bookingId -> { reference, status, customerName, tripTitle, departureDate, totalPrice, holdUntil }) for M5's
 // refund list and its cash payments waiting at a branch.
@@ -546,9 +634,16 @@ async function summariesByIds(ids) {
 
 function assertChangeable(b, departure, user) {
   if (!(b.status === 'CONFIRMED' || holdActive(b))) {
-    throw conflict(b.status === 'PENDING' ? 'The time to pay for this booking has ended, so it can no longer change.' : `This booking is ${b.status.toLowerCase()}, so its travelers can no longer change.`);
+    throw conflict(
+      b.status === 'PENDING'
+        ? 'The time to pay for this booking has ended, so it can no longer change.'
+        : `This booking is ${b.status.toLowerCase()}, so its travelers can no longer change.`,
+    );
   }
-  if (daysBefore(departure) < CHANGE_DAYS) throw conflict(MSG.changeWindow + (user.kind === 'CUSTOMER' ? MSG.callAgency : ''), { code: 'CHANGE_WINDOW_CLOSED' });
+  if (daysBefore(departure) < CHANGE_DAYS)
+    throw conflict(MSG.changeWindow + (user.kind === 'CUSTOMER' ? MSG.callAgency : ''), {
+      code: 'CHANGE_WINDOW_CLOSED',
+    });
 }
 
 // ENH-02 (FR-BKG-05): a traveler keeps the price frozen at booking unless a new date of birth moves them to another
@@ -568,11 +663,14 @@ function repriceTravelers(b, departure, travelers, user) {
   let changed = false;
   const priced = travelers.map((t, i) => {
     const before = current.get(t.id);
-    // The category and price frozen at booking stay unless the date of birth changed (rates may have changed since).
+    // Keep the frozen price when the DOB is unchanged, even if catalog rates changed later.
     if (day(before.dateOfBirth) === t.dateOfBirth) return { priceCategory: before.priceCategory, price: before.price.toFixed(2) };
-    if (fresh[i].priceCategory === before.priceCategory) return { priceCategory: before.priceCategory, price: before.price.toFixed(2) };
+    if (fresh[i].priceCategory === before.priceCategory)
+      return { priceCategory: before.priceCategory, price: before.price.toFixed(2) };
     if (user.kind === 'CUSTOMER') {
-      throw conflict(MSG.categoryChange(t.fullName, PRICE_CATEGORY_LABEL[fresh[i].priceCategory]), { code: 'PRICE_CATEGORY_CHANGE' });
+      throw conflict(MSG.categoryChange(t.fullName, PRICE_CATEGORY_LABEL[fresh[i].priceCategory]), {
+        code: 'PRICE_CATEGORY_CHANGE',
+      });
     }
     changed = true;
     return fresh[i];
@@ -610,7 +708,8 @@ async function changeTravelers(reference, user, travelers) {
   assertChangeable(b, departure, user);
   if (travelers.length !== b.travelers.length) throw fieldError('travelers', MSG.sameCount);
   const own = new Set(b.travelers.map((t) => t.id));
-  if (new Set(travelers.map((t) => t.id)).size !== own.size || travelers.some((t) => !own.has(t.id))) throw fieldError('travelers', MSG.notTheseTravelers);
+  if (new Set(travelers.map((t) => t.id)).size !== own.size || travelers.some((t) => !own.has(t.id)))
+    throw fieldError('travelers', MSG.notTheseTravelers);
   validateTravelers(departure, travelers);
   assertRoomsStillFit(b, departure, travelers);
   const priced = repriceTravelers(b, departure, travelers, user);
@@ -618,7 +717,11 @@ async function changeTravelers(reference, user, travelers) {
   await prisma.$transaction(async (tx) => {
     const locked = await repo.lockById(tx, b.id);
     if (locked.status !== b.status) throw conflict(MSG.changedMeanwhile);
-    await repo.updateTravelers(tx, b.id, travelers.map((t, i) => ({ id: t.id, ...travelerRow(t, priced[i]) })));
+    await repo.updateTravelers(
+      tx,
+      b.id,
+      travelers.map((t, i) => ({ id: t.id, ...travelerRow(t, priced[i]) })),
+    );
     if (priced.changed) {
       const rows = b.travelers.map((t) => ({ ...t, ...priced[travelers.findIndex((x) => x.id === t.id)] }));
       // A fixed promo discount can now be more than the trip itself: it is capped at the trip, so the total never
@@ -628,14 +731,20 @@ async function changeTravelers(reference, user, travelers) {
       await repo.setTotalPrice(tx, b.id, linesTotal(linesOf({ ...b, travelers: rows, promoDiscount })), promoDiscount);
     }
   });
-  emit(Events.BOOKING_TRAVELERS_CHANGED, { actor: actorOf(user), bookingId: b.id, reference: b.reference, travelers: travelers.map((t) => t.fullName) });
+  emit(Events.BOOKING_TRAVELERS_CHANGED, {
+    actor: actorOf(user),
+    bookingId: b.id,
+    reference: b.reference,
+    travelers: travelers.map((t) => t.fullName),
+  });
   return getBooking(reference, user);
 }
 
 // ---------- FR-BKG-06: cancel, showing the refund first ----------
 
 function assertCancellable(b, departure) {
-  if (b.status !== 'PENDING' && b.status !== 'CONFIRMED') throw conflict(`This booking is ${b.status.toLowerCase()}, so it cannot be cancelled.`);
+  if (b.status !== 'PENDING' && b.status !== 'CONFIRMED')
+    throw conflict(`This booking is ${b.status.toLowerCase()}, so it cannot be cancelled.`);
   if (daysBefore(departure) < 1) throw conflict(MSG.started);
 }
 
@@ -677,7 +786,9 @@ async function cancel(reference, user, reason) {
   // The cancellation email (FR-NOT-02) states the refund, so the amount travels with the event.
   announce({ ...outcome.change, reason, refundAmount: outcome.quote.refundAmount }, actor);
   const refund =
-    Number(outcome.quote.refundAmount) > 0 ? await payments().startRefund({ booking: outcome.booking, amount: outcome.quote.refundAmount, reason, actor }) : null;
+    Number(outcome.quote.refundAmount) > 0
+      ? await payments().startRefund({ booking: outcome.booking, amount: outcome.quote.refundAmount, reason, actor })
+      : null;
   return { booking: await getBooking(reference, user), quote: outcome.quote, refund };
 }
 
@@ -713,7 +824,9 @@ async function cancelForDeparture(departureId, reason, actor) {
     if (!outcome) continue;
     announce({ ...outcome.change, reason, refundAmount: outcome.refundAmount, byAgency: true }, actor);
     const refund =
-      Number(outcome.refundAmount) > 0 ? await payments().startRefund({ booking: outcome.booking, amount: outcome.refundAmount, reason, actor }) : null;
+      Number(outcome.refundAmount) > 0
+        ? await payments().startRefund({ booking: outcome.booking, amount: outcome.refundAmount, reason, actor })
+        : null;
     results.push({ reference: outcome.booking.reference, refund });
   }
   return results;
@@ -734,7 +847,8 @@ async function completeFinishedTrips() {
   const today = agencyToday();
   const departed = await catalog().markDeparted(today);
   const rows = await repo.completeFinished(today, clock.now());
-  for (const r of rows) announce({ bookingId: r.id, reference: r.reference, from: 'CONFIRMED', to: 'COMPLETED' }, SYSTEM);
+  for (const r of rows)
+    announce({ bookingId: r.id, reference: r.reference, from: 'CONFIRMED', to: 'COMPLETED' }, SYSTEM);
   return { completed: rows.length, departed };
 }
 
@@ -774,8 +888,22 @@ async function documentData(bookingId) {
     priceLines: linesOf(b), // ENH-02, ENH-03, ENH-04
     extras: (b.extras ?? []).map(extraDto),
     currency: b.currency,
-    customer: { id: customer.id, fullName: customer.fullName, email: customer.email, phone: customer.phone, whatsappOptIn: customer.whatsappOptIn }, // ENH-12
-    travelers: b.travelers.map((t) => ({ fullName: t.fullName, dateOfBirth: day(t.dateOfBirth), priceCategory: t.priceCategory, price: t.price.toFixed(2), roomNo: t.roomNo, roomType: t.roomType })),
+    customer: {
+      id: customer.id,
+      fullName: customer.fullName,
+      email: customer.email,
+      phone: customer.phone,
+      language: customer.language ?? 'en',
+      whatsappOptIn: customer.whatsappOptIn, // ENH-12
+    },
+    travelers: b.travelers.map((t) => ({
+      fullName: t.fullName,
+      dateOfBirth: day(t.dateOfBirth),
+      priceCategory: t.priceCategory,
+      price: t.price.toFixed(2),
+      roomNo: t.roomNo,
+      roomType: t.roomType,
+    })),
     departure: { ...departureDto(departure), package: departure.package },
     payments: paymentRows,
   };
@@ -817,8 +945,21 @@ async function roomingList(departureId, user) {
   return {
     departure: departureDto(departure),
     rooms,
-    totals: { travelers: rooms.reduce((n, r) => n + r.travelers.length, 0), double: count('DOUBLE'), twin: count('TWIN'), single: count('SINGLE') },
+    totals: {
+      travelers: rooms.reduce((n, r) => n + r.travelers.length, 0),
+      double: count('DOUBLE'),
+      twin: count('TWIN'),
+      single: count('SINGLE'),
+    },
   };
+}
+
+// For M6's invoice layout: the booking with the columns M6 asks for (select: built from the database schema, never
+// passports or other private columns) and its price lines. Null when the booking does not exist.
+// The select brings what the price lines need (travelers' prices and rooms, extras, single supplement, promo code).
+async function invoiceRecord(bookingId, select) {
+  const row = await repo.selectById(bookingId, select);
+  return row && { ...row, priceLines: linesOf(row) };
 }
 
 // For M11's alerts: of these booking ids, the online bookings of customers of this branch.
@@ -828,7 +969,17 @@ const onlineBookingIdsOfBranch = (ids, branchId) => (ids.length ? repo.onlineBoo
 async function promoStats(ids) {
   if (!ids.length) return new Map();
   const rows = await repo.promoStats(ids, clock.now());
-  return new Map(rows.map((r) => [r.id, { uses: r.uses, paidBookings: r.paidBookings, revenue: new D(r.revenue).toFixed(2), saved: new D(r.saved).toFixed(2) }]));
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      {
+        uses: r.uses,
+        paidBookings: r.paidBookings,
+        revenue: new D(r.revenue).toFixed(2),
+        saved: new D(r.saved).toFixed(2),
+      },
+    ]),
+  );
 }
 
 // ---------- ENH-06 (KAN-111): pay-by-link ----------
@@ -912,7 +1063,17 @@ async function findForReview(reference, customer) {
 const bookingIdsForPackage = (packageId) => repo.idsForPackage(packageId);
 // Map(bookingId -> { reference, customerId, packageId, packageTitle }).
 const reviewContextOf = async (ids) =>
-  new Map((ids.length ? await repo.forReviews(ids) : []).map((b) => [b.id, { reference: b.reference, customerId: b.customerId, packageId: b.departure.package.id, packageTitle: b.departure.package.title }]));
+  new Map(
+    (ids.length ? await repo.forReviews(ids) : []).map((b) => [
+      b.id,
+      {
+        reference: b.reference,
+        customerId: b.customerId,
+        packageId: b.departure.package.id,
+        packageTitle: b.departure.package.title,
+      },
+    ]),
+  );
 
 // ---------- For M5 (payments) ----------
 
@@ -927,7 +1088,8 @@ const setCheckoutSession = (bookingId, sessionId) => repo.setCheckoutSession(boo
 
 // Run fn(tx, booking) with the booking row locked, so M5 can record a payment or refund and change the status in
 // one transaction without touching M4's tables itself. booking is null when it does not exist.
-const withLockedBooking = (reference, fn) => prisma.$transaction(async (tx) => fn(tx, await repo.lockByReference(tx, reference)));
+const withLockedBooking = (reference, fn) =>
+  prisma.$transaction(async (tx) => fn(tx, await repo.lockByReference(tx, reference)));
 const withLockedBookingById = (id, fn) => prisma.$transaction(async (tx) => fn(tx, await repo.lockById(tx, id)));
 
 module.exports = {
@@ -962,6 +1124,7 @@ module.exports = {
   confirmedDepartingOn,
   roomingList,
   onlineBookingIdsOfBranch,
+  invoiceRecord,
   paymentLinkTarget,
   extendHold,
   notePaymentLink,
@@ -981,3 +1144,4 @@ module.exports = {
   CHANGE_DAYS,
   MSG,
 };
+

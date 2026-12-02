@@ -50,6 +50,8 @@ const createBooking = (tx, data, travelers, extras = []) =>
 // customer.branchId: who on the staff may see an online booking (the customer's branch).
 const detailInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, promoCode: { select: { code: true } }, createdByStaff: { select: { id: true, fullName: true } }, branch: { select: { id: true, name: true } }, customer: { select: { branchId: true } } };
 const findByReference = (reference) => prisma.booking.findUnique({ where: { reference }, include: detailInclude });
+// M6's invoice layout: exactly the columns it asks for (select).
+const selectById = (id, select) => prisma.booking.findUnique({ where: { id }, select });
 const findById = (id) => prisma.booking.findUnique({ where: { id }, include: detailInclude });
 
 // FR-NOT-04: CONFIRMED bookings whose departure is on this calendar day ('YYYY-MM-DD').
@@ -246,6 +248,7 @@ module.exports = {
   lockDeparture,
   createBooking,
   findByReference,
+  selectById,
   lockByReference,
   lockById,
   listByCustomer,
