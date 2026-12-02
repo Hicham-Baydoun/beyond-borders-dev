@@ -73,6 +73,14 @@ router.delete('/profile', customer, authLimiter, validate({ body: z.object({ pas
 
 // ENH-12 (KAN-117): booking updates on WhatsApp, chosen by the customer.
 const service = require('./service');
+
+// The open branches a visitor can choose when they register (name and city only).
+router.get('/branches/open', publicRoute, handle(async (_req, res) => res.json({ branches: await service.openBranches() })));
+
+// The customer's branch: its staff see the customer and their online bookings. The customer may change it.
+router.get('/profile/branch', customer, handle(async (req, res) => res.json(await service.ownBranch(req.user.id))));
+router.put('/profile/branch', customer, validate({ body: z.object({ branchId: z.coerce.number({ invalid_type_error: 'Choose a branch.' }).int().positive('Choose a branch.') }) }), handle(async (req, res) =>
+  res.json({ ...(await service.setOwnBranch(req.user, req.body.branchId)), message: 'Your branch is saved.' })));
 router.get('/profile/whatsapp', customer, handle(async (req, res) => res.json(await service.whatsappPreference(req.user.id))));
 router.put('/profile/whatsapp', customer, validate({ body: z.object({ optIn: z.boolean({ required_error: 'Say whether you want WhatsApp updates.' }) }) }), handle(async (req, res) =>
   res.json(await service.setWhatsappOptIn(req.user, req.body.optIn))));

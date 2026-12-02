@@ -47,7 +47,8 @@ const createBooking = (tx, data, travelers, extras = []) =>
   });
 
 // "Created by" on agent bookings (FR-BKG-07) reads the staff member's name.
-const detailInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, promoCode: { select: { code: true } }, createdByStaff: { select: { id: true, fullName: true } }, branch: { select: { id: true, name: true } } };
+// customer.branchId: who on the staff may see an online booking (the customer's branch).
+const detailInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, promoCode: { select: { code: true } }, createdByStaff: { select: { id: true, fullName: true } }, branch: { select: { id: true, name: true } }, customer: { select: { branchId: true } } };
 const findByReference = (reference) => prisma.booking.findUnique({ where: { reference }, include: detailInclude });
 const findById = (id) => prisma.booking.findUnique({ where: { id }, include: detailInclude });
 
@@ -57,7 +58,7 @@ const listConfirmedDepartingOn = (date) =>
 
 // Locks one booking for a status change made together with another write (M5 payment, a cancellation).
 // The branch comes along so the branch rule (BRN-01) can be checked on the locked row itself.
-const lockInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, promoCode: { select: { code: true } }, branch: { select: { id: true, name: true } } };
+const lockInclude = { travelers: { orderBy: { id: 'asc' } }, extras: { orderBy: { id: 'asc' } }, promoCode: { select: { code: true } }, branch: { select: { id: true, name: true } }, customer: { select: { branchId: true } } };
 async function lockByReference(tx, reference) {
   const [row] = await tx.$queryRaw`SELECT id FROM booking WHERE reference = ${reference} FOR UPDATE`;
   return row ? tx.booking.findUnique({ where: { id: row.id }, include: lockInclude }) : null;
@@ -75,13 +76,17 @@ const listInclude = { _count: { select: { travelers: true } }, createdByStaff: {
 const listByCustomer = (customerId) => prisma.booking.findMany({ where: { customerId }, include: listInclude, orderBy: { createdAt: 'desc' } });
 
 // Staff list: optional status, reference and customers; newest first.
-// branch: undefined = every branch; a number = that branch plus online bookings (BRN-01, branch staff);
-// { only: id | null } = exactly that branch, or only online bookings (a super admin's filter).
+// branch: accounts.branchFilter(). undefined = every branch; a number = that branch plus the online bookings of its
+// customers (BRN-01, branch staff); { only: id | null } = exactly that branch, or only online bookings (a super
+// admin's filter).
+const branchWhere = (branch) =>
+  branch === undefined ? {} : typeof branch === 'number' ? { OR: [{ branchId: branch }, { branchId: null, customer: { branchId: branch } }] } : { branchId: branch.only };
+
 function listForStaff({ status, reference, customerIds, customerId, branch, take = 100 }) {
   const who = [];
   if (reference) who.push({ reference });
   if (customerIds) who.push({ customerId: { in: customerIds } });
-  const scope = branch === undefined ? {} : typeof branch === 'number' ? { OR: [{ branchId: branch }, { branchId: null }] } : { branchId: branch.only };
+  const scope = branchWhere(branch);
   return prisma.booking.findMany({
     where: { AND: [{ ...(status && { status }), ...(customerId && { customerId }), ...(who.length && { OR: who }) }, scope] },
     include: listInclude,
@@ -153,9 +158,10 @@ async function changeStatus(tx, id, from, to, extra = {}) {
 }
 
 // ENH-03: the rooming list. CONFIRMED and COMPLETED bookings only (cancelled and expired ones never appear).
-const listForRooming = (departureId) =>
+// branch: accounts.branchFilter() (branch staff list their own bookings only).
+const listForRooming = (departureId, branch) =>
   prisma.booking.findMany({
-    where: { departureId, status: { in: ['CONFIRMED', 'COMPLETED'] } },
+    where: { departureId, status: { in: ['CONFIRMED', 'COMPLETED'] }, ...branchWhere(branch) },
     select: { reference: true, customerId: true, travelers: { orderBy: [{ roomNo: 'asc' }, { id: 'asc' }] } },
     orderBy: { reference: 'asc' },
   });
@@ -261,6 +267,8 @@ module.exports = {
   updateBooking,
   extendHoldIfActive,
   listForRooming,
+  onlineBookingIdsOfBranch: (ids, branchId) =>
+    prisma.booking.findMany({ where: { id: { in: ids }, branchId: null, customer: { branchId } }, select: { id: true } }).then((rows) => rows.map((r) => r.id)),
   createWaitlistEntry,
   findWaitlistEntry,
   moveWaitlistEntry,

@@ -89,6 +89,11 @@ test.describe('public pages', () => {
     await expectNoSidewaysScroll(page);
   });
 
+  test('sign-up asks for the branch nearest to the customer', async ({ page }) => {
+    await page.goto('/register');
+    await expect(page.getByLabel('Your branch')).toContainText(E2E_BRANCH.name);
+  });
+
   test('forgot password answers the same for any email (FR-ACC-05)', async ({ page }) => {
     await page.goto('/forgot-password');
     await page.getByLabel('Email').fill(`nobody-${Date.now()}@example.com`);

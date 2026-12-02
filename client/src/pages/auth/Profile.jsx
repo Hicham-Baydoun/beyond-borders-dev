@@ -2,7 +2,56 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { Alert, Button, Checkbox, Input } from '../../components/ui';
+import { Alert, Button, Checkbox, Input, Select } from '../../components/ui';
+
+// The customer's branch: its team sees the account and helps with bookings. A closed branch is not in the list, so
+// the customer is asked to choose an open one.
+function MyBranch() {
+  const [state, setState] = useState(null); // { branch, branches }
+  const [loadError, setLoadError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState(null); // { tone, message }
+  const load = useCallback(() => {
+    setLoadError(null);
+    api('/profile/branch').then(setState).catch(setLoadError);
+  }, []);
+  useEffect(load, [load]);
+  async function change(branchId) {
+    if (!branchId || saving) return;
+    setSaving(true);
+    setResult(null);
+    try {
+      const r = await api('/profile/branch', { method: 'PUT', body: { branchId: Number(branchId) } });
+      setState(r);
+      setResult({ tone: 'success', message: r.message });
+    } catch (err) {
+      setResult({ tone: 'danger', message: err.message });
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (loadError) {
+    return <Alert tone="danger" title="Your branch could not be loaded."><Button variant="secondary" onClick={load}>Try again</Button></Alert>;
+  }
+  if (!state) return null;
+  const current = state.branch && state.branches.some((b) => b.id === state.branch.id) ? String(state.branch.id) : '';
+  return (
+    <section className="space-y-2">
+      <h2 className="text-2xl">My branch</h2>
+      <p>The team at this branch can see your account and help you with your bookings.</p>
+      <Select
+        label="Branch"
+        className="max-w-sm"
+        value={current}
+        disabled={saving}
+        placeholder="Choose the branch nearest to you"
+        options={state.branches.map((b) => ({ value: String(b.id), label: `${b.name} (${b.city})` }))}
+        onChange={(e) => change(e.target.value)}
+      />
+      {result && <Alert tone={result.tone} title={result.message} />}
+    </section>
+  );
+}
 
 export default function Profile() {
   const { user, setUser } = useAuth();
@@ -43,6 +92,7 @@ export default function Profile() {
   }
   return <main className="space-y-6">
     <h1 className="text-4xl">My profile</h1><p>{user.name} · {user.email}</p>
+    <MyBranch />
     {whatsappLoadError && <Alert tone="danger" title="Your WhatsApp setting could not be loaded.">
       <Button variant="secondary" onClick={loadWhatsapp}>Try again</Button></Alert>}
     {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">WhatsApp updates</h2>

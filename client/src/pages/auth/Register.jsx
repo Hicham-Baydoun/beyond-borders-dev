@@ -2,6 +2,7 @@
 // Built with the shared form pattern (KAN-83): the password rule is the server's own schema from @bb/shared.
 // The new account waits for the emailed link (FR-ACC-02), unless the site has email confirmation switched off
 // (REQUIRE_EMAIL_CONFIRMATION=false, docs/operations/email.md): the customer is then logged in straight away.
+// The customer chooses the branch nearest to them: its team sees the account (other branches don't).
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { PASSWORD_HINT, registerSchema } from '@bb/shared';
@@ -9,8 +10,8 @@ import { useChallenge } from './Turnstile.jsx';
 import { api } from '../../lib/api.js';
 import { roleHome, useAuth } from '../../lib/auth.jsx';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Button, Checkbox } from '../../components/ui';
-import { FormError, FormInput } from '../../components/ui/FormField.jsx';
+import { Alert, Button, Checkbox, Select } from '../../components/ui';
+import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 import AuthShell from './AuthShell.jsx';
 import ResendConfirmation from './ResendConfirmation.jsx';
 
@@ -20,7 +21,11 @@ export default function Register() {
   const navigate = useNavigate();
   // { email, ready }: ready = the account is already active (no confirmation email on this site).
   const [done, setDone] = useState(null);
-  const form = useApiForm(registerSchema, { fullName: '', email: '', phone: '', password: '', whatsappOptIn: false });
+  const form = useApiForm(registerSchema, { fullName: '', email: '', phone: '', password: '', whatsappOptIn: false, branchId: '' });
+  const [branches, setBranches] = useState([]);
+  useEffect(() => {
+    api('/branches/open').then((r) => setBranches(r.branches)).catch(() => setBranches([]));
+  }, []);
   // ENH-12 (KAN-117): WhatsApp updates are offered only when the site has WhatsApp on.
   const [whatsapp, setWhatsapp] = useState(false);
   useEffect(() => {
@@ -85,7 +90,16 @@ export default function Register() {
         <FormInput form={form} name="fullName" label="Full name" autoComplete="name" required />
         <FormInput form={form} name="email" label="Email" type="email" autoComplete="email" required />
         <FormInput form={form} name="phone" label="Phone" type="tel" autoComplete="tel" placeholder="+961 70 123 456" required />
-         <FormInput form={form} name="password" label="Password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
+        <FormInput form={form} name="password" label="Password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
+        <Select
+          label="Your branch"
+          required
+          placeholder="Choose the branch nearest to you"
+          hint="Its team can see your account and help you with your bookings."
+          options={branches.map((b) => ({ value: String(b.id), label: `${b.name} (${b.city})` }))}
+          error={fieldError(form, 'branchId')}
+          {...form.register('branchId')}
+        />
         {whatsapp && (
           <Checkbox
             {...form.register('whatsappOptIn')}

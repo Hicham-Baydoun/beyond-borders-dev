@@ -316,6 +316,7 @@ async function quote(user, { departureId, travelers, rooms, extras, promoCode, c
   const today = agencyToday();
   const departure = await catalog().getDeparture(departureId);
   bookableOrFail(departure, today);
+  if (user.kind !== 'CUSTOMER' && customerId) await accounts.getCustomerFor(user, customerId); // another branch's: 404
   const who = user.kind === 'CUSTOMER' ? user.id : customerId ?? null;
   const r = await priceBooking({ customerId: who, departure, travelers, rooms, extraIds: extras, promoCode, today, lenientRooms: true });
   return { priceLines: r.lines, totalPrice: r.totalPrice, promo: r.promo ? { code: r.promo.code, discount: r.promo.discount } : null, promoNotice: r.promoNotice };
@@ -324,20 +325,27 @@ async function quote(user, { departureId, travelers, rooms, extras, promoCode, c
 // FR-BKG-07: an agent books for a customer they chose; hold 24 hours, "Created by" is the agent.
 // BRN-01: an agent's booking belongs to the agent's branch, never one sent in the request; a super admin (head
 // office, no branch) must choose one.
+// The customer must be one the agent may see (their branch's; head office: anyone).
 async function createAgentBooking(staff, { customerId, departureId, travelers, rooms, extras, promoCode, branchId }) {
+  const customer = await accounts.getCustomerFor(staff, customerId);
   const bookingBranch = await accounts.branchFor(staff, branchId, 'Choose the branch this booking is for.');
-  const customer = await accounts.getCustomer(customerId);
   if (customer.status === 'DEACTIVATED') throw conflict(MSG.customerClosed);
   return placeBooking({ customerId, departureId, travelers, rooms, extras, promoCode, channel: 'AGENT', staff, branchId: bookingBranch });
 }
 
-// BRN-01: branch staff may change their own branch's bookings and online ones; another branch's booking only by
-// head office. Customers are already limited to their own bookings by findAccessible().
-function assertMayChange(b, user) {
-  if (user.kind === 'CUSTOMER') return;
+// BRN-01: which bookings a staff member works with: a super admin, every booking; branch staff, their branch's
+// bookings and the online bookings of their branch's customers. b: a booking with customer.branchId.
+function staffSees(b, user) {
   const scope = accounts.branchScope(user);
-  if (scope === null || b.branchId === null || b.branchId === scope) return;
-  throw forbidden(`This booking belongs to ${b.branch?.name ?? 'another branch'}. Ask that branch or head office to change it.`, { code: 'OTHER_BRANCH' });
+  return scope === null || b.branchId === scope || (b.branchId === null && b.customer?.branchId === scope);
+}
+
+// BRN-01: branch staff may change the bookings they see (staffSees); the others only head office. Customers are
+// already limited to their own bookings by findAccessible().
+function assertMayChange(b, user) {
+  if (user.kind === 'CUSTOMER' || staffSees(b, user)) return;
+  const owner = b.branchId === null ? 'a customer of another branch' : (b.branch?.name ?? 'another branch');
+  throw forbidden(`This booking belongs to ${owner}. Ask that branch or head office to change it.`, { code: 'OTHER_BRANCH' });
 }
 
 // For M5 refunds: the same branch rule, by booking id.
@@ -363,9 +371,9 @@ const summaryDto = (b) => ({
 
 // ---------- Reading bookings ----------
 
-// Customers reach only their own bookings (anything else looks like it does not exist, TC-ACC-04-03);
-// staff reach any booking.
-const canSee = (b, user) => Boolean(b) && ((user.kind === 'CUSTOMER' && b.customerId === user.id) || isStaffRole(user.role));
+// Customers reach only their own bookings; staff the bookings of their branch and of its customers (staffSees). Anything
+// else looks like it does not exist (TC-ACC-04-03).
+const canSee = (b, user) => Boolean(b) && ((user.kind === 'CUSTOMER' && b.customerId === user.id) || (isStaffRole(user.role) && staffSees(b, user)));
 async function findAccessible(reference, user) {
   const b = await repo.findByReference(reference);
   if (!canSee(b, user)) throw notFound(MSG.bookingNotFound);
@@ -715,7 +723,7 @@ async function completeFinishedTrips() {
 
 // Who may open a booking's documents: its customer, or staff. Others get 404, as for the booking itself.
 // The branch comes along for the change rule (assertMayChange) when staff attach a document.
-const docRef = (b) => ({ id: b.id, reference: b.reference, status: b.status, confirmedAt: b.confirmedAt, branchId: b.branchId, branch: b.branch ?? null });
+const docRef = (b) => ({ id: b.id, reference: b.reference, status: b.status, confirmedAt: b.confirmedAt, branchId: b.branchId, branch: b.branch ?? null, customer: b.customer ?? null });
 const findForDocuments = async (reference, user) => docRef(await findAccessible(reference, user));
 async function findForDocumentsById(bookingId, user) {
   const b = await repo.findById(bookingId);
@@ -757,12 +765,13 @@ async function documentData(bookingId) {
 // ---------- ENH-03 (KAN-108): the rooming list for the hotel ----------
 
 // Every traveler of the departure's CONFIRMED (and, after the trip, COMPLETED) bookings, grouped by room. Names,
-// dates of birth and age groups only: no passports and no prices. The whole departure, whatever the branch, because
-// the hotel needs one list. Bookings made before rooms were chosen are listed with "Room not chosen".
-async function roomingList(departureId) {
+// dates of birth and age groups only: no passports and no prices. Head office (a super admin) gets the whole departure,
+// the list the hotel needs; branch staff get the bookings they see (their branch's and its customers'). Bookings made
+// before rooms were chosen are listed with "Room not chosen".
+async function roomingList(departureId, user) {
   const departure = await catalog().getDeparture(departureId);
   if (!departure) throw notFound('We could not find this departure. Refresh the page and try again.');
-  const rows = await repo.listForRooming(departureId);
+  const rows = await repo.listForRooming(departureId, accounts.branchFilter(user));
   const customers = await accounts.customersByIds([...new Set(rows.map((b) => b.customerId))]);
   const rooms = [];
   for (const b of rows) {
@@ -792,6 +801,9 @@ async function roomingList(departureId) {
     totals: { travelers: rooms.reduce((n, r) => n + r.travelers.length, 0), double: count('DOUBLE'), twin: count('TWIN'), single: count('SINGLE') },
   };
 }
+
+// For M11's alerts: of these booking ids, the online bookings of customers of this branch.
+const onlineBookingIdsOfBranch = (ids, branchId) => (ids.length ? repo.onlineBookingIdsOfBranch(ids, branchId) : []);
 
 // ENH-05: for the promo code list (M2): Map(codeId -> { uses, paidBookings, revenue, saved }).
 async function promoStats(ids) {
@@ -930,6 +942,7 @@ module.exports = {
   documentData,
   confirmedDepartingOn,
   roomingList,
+  onlineBookingIdsOfBranch,
   paymentLinkTarget,
   extendHold,
   notePaymentLink,

@@ -26,6 +26,15 @@ const register = z.object({
   password: newPassword,
   // ENH-12 (KAN-117): also send booking updates on WhatsApp (offered only when the site has WhatsApp on).
   whatsappOptIn: z.boolean().optional(),
+  // The branch nearest to the customer: its staff see the customer and their online bookings. A <select> sends a
+  // string; '' means none chosen.
+  branchId: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
+    z
+      .number({ required_error: 'Choose the branch nearest to you.', invalid_type_error: 'Choose the branch nearest to you.' })
+      .int('Choose the branch nearest to you.')
+      .positive('Choose the branch nearest to you.'),
+  ),
 });
 
 const login = z.object({

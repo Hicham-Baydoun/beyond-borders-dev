@@ -160,6 +160,10 @@ model Customer {
   sessionsRevokedAt DateTime?
   createdByStaffId  Int?
   createdByStaff    StaffUser?    @relation("CustomerCreatedBy", fields: [createdByStaffId], references: [id])
+  // The branch whose staff see this customer and their online bookings. Null: head office's (super admins only).
+  // Chosen at registration (or on the profile); an agent's new customer gets the agent's branch.
+  branchId          Int?
+  branch            Branch?       @relation(fields: [branchId], references: [id])
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
@@ -168,6 +172,7 @@ model Customer {
   waitlist WaitlistEntry[]
 
   @@index([phoneDigits])
+  @@index([branchId])
   @@map("customer")
 }
 
@@ -209,8 +214,8 @@ model StaffUser {
   @@map("staff_user")
 }
 
-// Agency branches (offices). Customers, packages and departures are shared by all branches;
-// staff belong to one branch. Owned by M1.
+// Agency branches (offices). Packages and departures are shared by all branches; staff belong to one branch, and
+// so do customers (a customer with no branch is head office's). Owned by M1.
 model Branch {
   id        Int      @id @default(autoincrement())
   name      String   @unique @db.VarChar(80)
@@ -220,6 +225,7 @@ model Branch {
   updatedAt DateTime @updatedAt
 
   staff        StaffUser[]
+  customers    Customer[]
   bookings     Booking[]
   expenses     BranchExpense[]
   cashRequests CashRequest[]

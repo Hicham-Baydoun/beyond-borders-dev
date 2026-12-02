@@ -49,12 +49,15 @@ function listen() {
   on(Events.REFUND_COMPLETED, (p) => closeForRefund(p.paymentId).catch(log('refund.completed')));
 }
 
-// BRN-02: branch administrators see their branch's and online bookings' alerts; a super admin sees all.
-function visibleTo(user) {
+// BRN-02: branch administrators see the alerts of their branch's bookings and of their customers' online bookings; a
+// super admin sees all, including those with no booking (the daily email usage).
+async function visibleTo(user) {
   const branch = accounts().branchFilter(user);
   if (branch === undefined) return {};
-  if (typeof branch === 'number') return { OR: [{ branchId: branch }, { branchId: null }] };
-  return { branchId: branch.only };
+  if (typeof branch !== 'number') return { branchId: branch.only };
+  const online = await prisma.adminAlert.findMany({ where: { branchId: null, bookingId: { not: null } }, select: { bookingId: true }, distinct: ['bookingId'] });
+  const mine = await bookings().onlineBookingIdsOfBranch(online.map((a) => a.bookingId), branch);
+  return { OR: [{ branchId: branch }, { branchId: null, bookingId: { in: mine } }] };
 }
 
 const alertDto = (a, retryable) => ({
@@ -72,7 +75,7 @@ const alertDto = (a, retryable) => ({
 
 // status: 'open' (default) | 'handled' | 'all'. Open alerts oldest first (handle in order); handled newest first.
 async function listAlerts(user, { status = 'open' } = {}) {
-  const where = { ...visibleTo(user), ...(status === 'open' && { handledAt: null }), ...(status === 'handled' && { handledAt: { not: null } }) };
+  const where = { ...(await visibleTo(user)), ...(status === 'open' && { handledAt: null }), ...(status === 'handled' && { handledAt: { not: null } }) };
   const rows = await prisma.adminAlert.findMany({ where, orderBy: status === 'open' ? [{ createdAt: 'asc' }, { id: 'asc' }] : [{ handledAt: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }], take: 200 });
   const refundIds = rows.filter((a) => a.kind === 'REFUND_FAILED' && !a.handledAt).map((a) => a.paymentId);
   const retryable = await payments().retryableRefunds(refundIds);
@@ -80,7 +83,7 @@ async function listAlerts(user, { status = 'open' } = {}) {
 }
 
 async function markHandled(id, user) {
-  const alert = await prisma.adminAlert.findFirst({ where: { id, ...visibleTo(user) } });
+  const alert = await prisma.adminAlert.findFirst({ where: { id, ...(await visibleTo(user)) } });
   if (!alert) throw notFound(MSG.notFound);
   const { count } = await prisma.adminAlert.updateMany({ where: { id, handledAt: null }, data: { handledAt: clock.now(), handledById: user.id, handledByName: user.name } });
   if (!count) throw conflict(MSG.handled);
@@ -93,7 +96,7 @@ async function markHandled(id, user) {
 async function summary(user) {
   const headOffice = accounts().branchScope(user) === null;
   const [openAlerts, failedEmails] = await Promise.all([
-    prisma.adminAlert.count({ where: { ...visibleTo(user), handledAt: null } }),
+    prisma.adminAlert.count({ where: { ...(await visibleTo(user)), handledAt: null } }),
     headOffice ? notifications().countFailed() : 0,
   ]);
   return { openAlerts, failedEmails };
