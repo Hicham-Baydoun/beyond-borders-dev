@@ -8,13 +8,14 @@ const controller = require('./controller');
 
 const router = express.Router();
 const customer = requireRole(Roles.CUSTOMER);
-const admin = requireRole(Roles.ADMINISTRATOR);
+// Reviews show on the public trip pages, which every branch shares, so head office moderates them.
+const admin = requireRole(Roles.SUPER_ADMIN);
 
 // FR-REV-01: a customer reviews their own Completed booking, once.
 router.post('/reviews', customer, validate({ body: reviewCreateSchema }), controller.create);
 router.get('/bookings/:ref/review', customer, validate({ params: z.object({ ref: bookingReferenceSchema }) }), controller.forBooking);
 
-// FR-REV-02: administrators moderate (agents get 403). Hidden, never deleted.
+// FR-REV-02: super admins moderate (branch administrators and agents get 403). Hidden, never deleted.
 router.get('/admin/reviews', admin, validate({ query: reviewListQuerySchema }), controller.moderation);
 router.patch('/reviews/:id', admin, validate.id, validate({ body: reviewVisibilitySchema }), controller.setHidden);
 // ENH-10 (KAN-115): the agency's public reply (PUT: the first reply and every edit).

@@ -6,16 +6,19 @@ const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
 const clock = require('../../../lib/clock');
 const mailer = require('../../../lib/mailer');
+const { registrationBranchId } = require('../../../../tests/fixtures');
 
 const app = createApp();
 const DOMAIN = '@m01.test';
 const PW = 'Travel2027';
 
+let branchId; // the open branch new customers choose
 const valid = (over = {}) => ({
   fullName: 'Test Customer',
   email: `user${Math.random().toString(36).slice(2, 8)}${DOMAIN}`,
   phone: '+961 70 123 456',
   password: PW,
+  branchId,
   ...over,
 });
 
@@ -39,7 +42,10 @@ async function activeCustomer(over = {}) {
   });
 }
 
-beforeAll(cleanup);
+beforeAll(async () => {
+  await cleanup();
+  branchId = await registrationBranchId();
+});
 afterEach(() => clock.reset());
 afterAll(async () => {
   await cleanup();

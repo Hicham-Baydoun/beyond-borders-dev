@@ -4,7 +4,8 @@ import { createCipheriv, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_TRIP } from './accounts.js';
 
-const require = createRequire(import.meta.url);
+// The database client and bcrypt are server workspace dependencies, not client dependencies.
+const require = createRequire(new URL('../../server/package.json', import.meta.url));
 
 export default async function globalSetup() {
   const url = process.env.E2E_DATABASE_URL || 'postgresql://bbtms:bbtms@localhost:5432/bbtms_test';
@@ -33,8 +34,9 @@ export default async function globalSetup() {
     const customerHash = await bcrypt.hash(E2E_CUSTOMER.password, 4);
     const customer = await prisma.customer.upsert({
       where: { email: E2E_CUSTOMER.email },
-      update: { passwordHash: customerHash, status: 'ACTIVE', failedLoginCount: 0, lockedUntil: null, sessionsRevokedAt: null },
-      create: { fullName: E2E_CUSTOMER.name, email: E2E_CUSTOMER.email, phone: '+961 70 000 000', phoneDigits: '96170000000', passwordHash: customerHash, status: 'ACTIVE' },
+      // A customer of the smoke branch, so its agent sees them.
+      update: { passwordHash: customerHash, status: 'ACTIVE', failedLoginCount: 0, lockedUntil: null, sessionsRevokedAt: null, branchId: branch.id },
+      create: { fullName: E2E_CUSTOMER.name, email: E2E_CUSTOMER.email, phone: '+961 70 000 000', phoneDigits: '96170000000', passwordHash: customerHash, status: 'ACTIVE', branchId: branch.id },
     });
     await prisma.payment.deleteMany({ where: { booking: { customerId: customer.id } } });
     await prisma.booking.deleteMany({ where: { customerId: customer.id } });
@@ -55,3 +57,4 @@ export default async function globalSetup() {
     await prisma.$disconnect();
   }
 }
+

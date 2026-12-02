@@ -8,6 +8,7 @@ const { protectPassport, toTravelerDto } = require('../src/lib/passport');
 const { redact } = require('../src/lib/redact');
 const { httpsOnly } = require('../src/middleware/httpsOnly');
 const { createApp } = require('../src/app');
+const { registrationBranchId } = require('./fixtures');
 
 const DOMAIN = '@sec.test';
 
@@ -24,7 +25,7 @@ describe('NFR-SEC-02 passwords are stored only as salted bcrypt hashes', () => {
     for (const email of emails) {
       await request(app)
         .post('/api/v1/auth/register')
-        .send({ fullName: 'Same Password', email, phone: '+961 70 123 456', password: 'Travel2027' })
+        .send({ fullName: 'Same Password', email, phone: '+961 70 123 456', password: 'Travel2027', branchId: await registrationBranchId() })
         .expect(201);
     }
     const [a, b] = await Promise.all(emails.map((email) => prisma.customer.findUnique({ where: { email } })));

@@ -71,6 +71,8 @@ async function emailLink({ bookingId, reference, holdUntil, actor }) {
     linkExpiresAt: until,
   });
   if (!row) return null; // not queued (for example, too many link emails to this address this hour)
+  // ENH-12 (KAN-117): the same link on WhatsApp for a customer who opted in; it stops when the link expires.
+  await notifications().whatsappPaymentLink({ customer: data.customer, reference, amount: data.totalPrice, until: when, link, expiresAt: until });
   await bookings.notePaymentLink(bookingId, 'sent');
   emit(Events.PAYMENT_LINK_SENT, { actor, bookingId, reference });
   return row;
@@ -113,9 +115,17 @@ async function checkout(token) {
   });
 }
 
+// CARD_PAYMENTS=demo: the card form on the link's page. The booking's customer is the one paying.
+async function payByCard(token, card) {
+  const view = await bookingFor(token);
+  const b = await bookings.getBookingForPaymentById(view.id);
+  const r = await payments().chargeDemoCard(b, card, { kind: 'CUSTOMER', id: b.customerId, name: view.customerName });
+  return { ...r, reference: b.reference };
+}
+
 // Once paid (by the link or any other way), the booking's links are used up.
 function listen() {
   on(Events.BOOKING_CONFIRMED, ({ bookingId }) => accounts.usePaymentLinkTokens(bookingId));
 }
 
-module.exports = { send, emailLink, open, checkout, listen, MSG };
+module.exports = { send, emailLink, open, checkout, payByCard, listen, MSG };

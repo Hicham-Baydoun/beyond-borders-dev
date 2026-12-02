@@ -27,6 +27,7 @@ const Events = Object.freeze({
   BRANCH_REACTIVATED: 'branch.reactivated',
   MAINTENANCE_SCHEDULED: 'maintenance.scheduled',
   POLICY_CHANGED: 'policy.changed',
+  INVOICE_FORM_CHANGED: 'invoice_form.changed',
   EXPENSE_ADDED: 'expense.added',
   EXPENSE_CHANGED: 'expense.changed',
   EXPENSE_DELETED: 'expense.deleted',
@@ -55,6 +56,9 @@ const Events = Object.freeze({
   PAYMENT_LINK_REQUESTED: 'payment.link_requested', // M8 creates the token and emails it; never carries the token
   PAYMENT_LINK_SENT: 'payment.link_sent', // never carries the token
   PAYMENT_LINK_OPENED: 'payment.link_opened',
+  CASH_REQUESTED: 'payment.cash_requested', // the customer will pay cash at a branch
+  CASH_CODE_ISSUED: 'payment.cash_code_issued', // a staff member took the cash; never carries the code
+  CASH_REQUEST_CANCELLED: 'payment.cash_cancelled',
   WAITLIST_JOINED: 'waitlist.joined', // ENH-01 (KAN-106)
   WAITLIST_OFFERED: 'waitlist.offered', // places held for 12 hours; the customer is emailed
   WAITLIST_EXPIRED: 'waitlist.expired',

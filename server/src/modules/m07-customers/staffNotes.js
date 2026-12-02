@@ -43,17 +43,18 @@ module.exports = function staffNotes(router, staff, admin) {
     res.sendStatus(204);
   }));
   router.get('/customers/:id/notes', staff, validate.id, handle(async (req, res) => {
-    await accounts.getCustomer(req.params.id);
+    await accounts.getCustomerFor(req.user, req.params.id);
     const notes = await prisma.customerNote.findMany({ where: { customerId: req.params.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] });
     res.json({ notes: await withAuthors(notes) });
   }));
   router.post('/customers/:id/notes', staff, validate.id, note, handle(async (req, res) => {
-    await accounts.getCustomer(req.params.id);
+    await accounts.getCustomerFor(req.user, req.params.id);
     const entry = await prisma.customerNote.create({ data: { customerId: req.params.id, authorId: req.user.id, text: req.body.text, createdAt: clock.now() } });
     audit(req, 'note added');
     res.status(201).json({ note: (await withAuthors([entry]))[0] });
   }));
   router.patch('/customers/:id/notes/:noteId', staff, params(['id', 'noteId']), note, handle(async (req, res) => {
+    await accounts.getCustomerFor(req.user, req.params.id);
     const entry = await prisma.customerNote.findFirst({ where: { id: req.params.noteId, customerId: req.params.id } });
     if (!entry) throw notFound();
     if (req.user.role === 'AGENT' && entry.authorId !== req.user.id) throw forbidden();
@@ -63,6 +64,7 @@ module.exports = function staffNotes(router, staff, admin) {
   }));
   const link = params(['id', 'tagId']);
   router.put('/customers/:id/tags/:tagId', staff, link, handle(async (req, res) => {
+    await accounts.getCustomerFor(req.user, req.params.id);
     const data = { customerId: req.params.id, tagId: req.params.tagId };
     try { await prisma.customerTagLink.createMany({ data: [data], skipDuplicates: true }); }
     catch (err) { if (err.code === 'P2003') throw notFound(); throw err; }
@@ -70,6 +72,7 @@ module.exports = function staffNotes(router, staff, admin) {
     res.sendStatus(204);
   }));
   router.delete('/customers/:id/tags/:tagId', staff, link, handle(async (req, res) => {
+    await accounts.getCustomerFor(req.user, req.params.id);
     await prisma.customerTagLink.deleteMany({ where: { customerId: req.params.id, tagId: req.params.tagId } });
     audit(req, 'tag removed');
     res.sendStatus(204);

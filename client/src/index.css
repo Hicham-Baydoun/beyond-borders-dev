@@ -101,26 +101,77 @@
 }
 
 @layer base {
-  html { -webkit-text-size-adjust: 100%; }
-  body { @apply bg-paper font-sans text-primary-800 antialiased transition-colors duration-300; }
-  h1, h2, h3 { @apply text-primary-900; }
-  h1, h2 { @apply font-display font-normal tracking-tight; }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  html[dir='rtl'] body {
+    direction: rtl;
+  }
+  html[dir='rtl'] .text-left {
+    text-align: right;
+  }
+  html[dir='rtl'] .ml-auto {
+    margin-left: 0;
+    margin-inline-start: auto;
+  }
+  html[dir='rtl'] .mr-auto {
+    margin-right: 0;
+    margin-inline-end: auto;
+  }
+  body {
+    @apply bg-paper font-sans text-primary-800 antialiased transition-colors duration-300;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply text-primary-900;
+  }
+  h1,
+  h2 {
+    @apply font-display font-normal tracking-tight;
+  }
   /* Visible focus for keyboard users on every interactive element (accessibility rule in KAN-81). */
-  :focus-visible { @apply outline-none ring-2 ring-accent-500 ring-offset-2 ring-offset-paper; }
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent-500 ring-offset-2 ring-offset-paper;
+  }
 }
 
 @layer components {
-  .container-page { @apply mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-12 2xl:px-20; }
+  .container-page {
+    @apply mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-12 2xl:px-20;
+  }
   /* Spaced capitals, like the logo tagline. */
-  .eyebrow { @apply text-xs font-medium uppercase tracking-[0.28em]; }
+  .eyebrow {
+    @apply text-xs font-medium uppercase tracking-[0.28em];
+  }
   /* Hairline rule, like the line under BORDERS in the logo. */
-  .rule { @apply h-px w-full bg-primary-900/15; }
+  .rule {
+    @apply h-px w-full bg-primary-900/15;
+  }
   /* Gentle entrance when a section scrolls into view (see hooks/useReveal.js). */
-  .reveal { opacity: 0; transform: translateY(14px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
-  .reveal.is-visible { opacity: 1; transform: none; }
+  .reveal {
+    opacity: 0;
+    transform: translateY(14px);
+    transition:
+      opacity 0.7s ease,
+      transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-  .reveal { opacity: 1; transform: none; }
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
 }
+

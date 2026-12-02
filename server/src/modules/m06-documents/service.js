@@ -133,12 +133,19 @@ function build(kind, data) {
   }
 }
 
+// The invoice prints with the form head office gave the booking's branch (/admin/invoice-forms), or the default form;
+// otherwise the built-in invoice. data: bookings.documentData(), when the caller already has it.
+async function make(kind, bookingId, data = null) {
+  const withForm = kind === 'invoice' ? await invoiceForms().invoiceWithForm(bookingId) : null;
+  return withForm ?? build(kind, data ?? (await bookings.documentData(bookingId)));
+}
+const invoiceForms = () => require('./invoiceForms');
+
 // GET /documents/invoice/:ref and /documents/itinerary/:ref: the owner or staff, confirmed bookings only.
 async function generated(kind, reference, user) {
   const b = await bookings.findForDocuments(reference, user);
   if (!b.confirmedAt) throw GENERATED[kind].notYet();
-  const data = await bookings.documentData(b.id);
-  return { filename: GENERATED[kind].file(b.reference), buffer: build(kind, data) };
+  return { filename: GENERATED[kind].file(b.reference), buffer: await make(kind, b.id) };
 }
 
 // For the confirmation email (M8): writes both PDFs and returns them as attachments ([{ filename, path }]).
@@ -150,7 +157,7 @@ async function ensureBookingDocuments(bookingId, data = null) {
   const files = [];
   for (const kind of ['invoice', 'itinerary']) {
     const filename = GENERATED[kind].file(data.reference);
-    files.push({ filename, path: await storage.write(`documents/${data.reference}/${filename}`, build(kind, data)) });
+    files.push({ filename, path: await storage.write(`documents/${data.reference}/${filename}`, await make(kind, bookingId, data)) });
   }
   return files;
 }

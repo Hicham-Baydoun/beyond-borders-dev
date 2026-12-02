@@ -102,6 +102,7 @@ API and Vite itself, against the local test database, never the shared one.
 - [docs/operations/https.md](docs/operations/https.md) and [deploy/nginx.conf](deploy/nginx.conf): HTTPS on the pilot server.
 - [docs/operations/monitoring.md](docs/operations/monitoring.md): Uptime Kuma and planned-maintenance notices.
 - [docs/operations/email.md](docs/operations/email.md): email on the live site (the Gmail relay, Render's blocked ports, other providers).
+- [docs/operations/whatsapp.md](docs/operations/whatsapp.md): WhatsApp booking messages (Meta account, the four templates, Render settings).
 - [docs/usability/](docs/usability/README.md): kit for the usability sessions.
 - [docs/test-results/](docs/test-results/browser-checklist.md): browser checklist and test records.
 

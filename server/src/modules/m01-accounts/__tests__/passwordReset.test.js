@@ -6,6 +6,7 @@ const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
 const clock = require('../../../lib/clock');
 const mailer = require('../../../lib/mailer');
+const { registrationBranchId } = require('../../../../tests/fixtures');
 
 const app = createApp();
 const DOMAIN = '@m01reset.test';
@@ -135,7 +136,7 @@ describe('FR-ACC-05 forgotten password', () => {
     const email = uniqueEmail('reg');
     await request(app)
       .post('/api/v1/auth/register')
-      .send({ fullName: 'New Person', email, phone: '+961 70 123 456', password: OLD_PW })
+      .send({ fullName: 'New Person', email, phone: '+961 70 123 456', password: OLD_PW, branchId: await registrationBranchId() })
       .expect(201);
     const { token } = lastLinkTo(email);
     await reset(token).expect(400);

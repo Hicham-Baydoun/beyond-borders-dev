@@ -14,7 +14,7 @@ let reviews;
 beforeAll(async () => {
   await f.cleanup();
   trip = await f.trip({ name: 'Istanbul' });
-  asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   asNour = await f.loggedIn(app, await f.staff('AGENT', { fullName: 'Nour Agent' }));
   const rana = await f.customer({ fullName: 'Rana Khoury' });
   const asRana = await f.loggedIn(app, rana);
@@ -47,9 +47,12 @@ describe('FR-REV-02 hiding reviews', () => {
     expect(await prisma.review.count({ where: { id: reviews.bad.id } })).toBe(1); // never deleted
   });
 
-  test('TC-REV-02-02: an agent gets 403 and the review stays visible', async () => {
+  test('TC-REV-02-02: an agent or a branch administrator gets 403 and the review stays visible', async () => {
     await asNour.patch(`/api/v1/reviews/${reviews.bad.id}`).send({ hidden: true }).expect(403);
     await asNour.get('/api/v1/admin/reviews').expect(403);
+    const asBranchAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+    await asBranchAdmin.patch(`/api/v1/reviews/${reviews.bad.id}`).send({ hidden: true }).expect(403);
+    await asBranchAdmin.get('/api/v1/admin/reviews').expect(403);
     expect((await prisma.review.findUnique({ where: { id: reviews.bad.id } })).hidden).toBe(false);
   });
 

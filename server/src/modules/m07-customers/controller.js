@@ -4,7 +4,7 @@ const service = require('./service');
 
 module.exports = {
   search: handle(async (req, res) => {
-    const customers = await service.search(req.query.search, req.query.tagId);
+    const customers = await service.search(req.user, req.query.search, req.query.tagId);
     res.json({ customers, message: customers.length ? undefined : 'No customer found.' });
   }),
 
@@ -20,7 +20,12 @@ module.exports = {
   }),
 
   get: handle(async (req, res) => {
-    res.json({ customer: await service.get(req.params.id) });
+    res.json({ customer: await service.get(req.user, req.params.id) });
+  }),
+
+  setBranch: handle(async (req, res) => {
+    const customer = await service.setBranch(req.params.id, req.body.branchId, actor(req));
+    res.json({ customer, message: customer.branch ? `${customer.fullName} now belongs to ${customer.branch.name}.` : `${customer.fullName} is now head office's only.` });
   }),
 
   update: handle(async (req, res) => {

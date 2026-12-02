@@ -4,10 +4,18 @@ const env = require('../../config/env');
 const agency = require('../../config/agency');
 
 const { escapeHtml: esc, formatUsd: usd, formatLongDate: date } = require('../../lib/format');
-const METHOD = { CARD: 'to the card used for payment', CASH: 'in cash at the agency', BANK_TRANSFER: 'by bank transfer' };
+const METHOD = {
+  CARD: 'to the card used for payment',
+  CASH: 'in cash at the agency',
+  BANK_TRANSFER: 'by bank transfer',
+};
 
 const bookingUrl = (b) => `${env.CLIENT_URL}/bookings/${b.reference}`;
-const trip = (b) => `${b.departure.package.title}, ${date(b.departure.departureDate)} to ${date(b.departure.returnDate)}`;
+// "Istanbul in spring, Sat, Jun 12, 2027 to Wed, Jun 16, 2027"; in Arabic the range reads "من ... إلى ...".
+const trip = (b, locale = 'en-US') => {
+  const [from, to] = [date(b.departure.departureDate, locale), date(b.departure.returnDate, locale)];
+  return locale.startsWith('ar') ? `${b.departure.package.title}، من ${from} إلى ${to}` : `${b.departure.package.title}, ${from} to ${to}`;
+};
 
 // lines: plain-text paragraphs; the same content builds the HTML and the text part.
 function layout(b, subject, lines, { link = true } = {}) {
@@ -17,7 +25,12 @@ function layout(b, subject, lines, { link = true } = {}) {
     link ? `<p><a href="${bookingUrl(b)}">Open booking ${esc(b.reference)}</a></p>` : '',
     `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
   ].join('');
-  const text = [`Hello ${b.customer.fullName},`, ...lines, link ? `Open your booking: ${bookingUrl(b)}` : '', `${agency.name}, ${agency.phone}, ${agency.email}`]
+  const text = [
+    `Hello ${b.customer.fullName},`,
+    ...lines,
+    link ? `Open your booking: ${bookingUrl(b)}` : '',
+    `${agency.name}, ${agency.phone}, ${agency.email}`,
+  ]
     .filter(Boolean)
     .join('\n\n');
   return { subject, html, text };
@@ -67,7 +80,26 @@ function waitlistOffer({ customer, departure, travelers, offerExpiresAt }) {
   return { subject, html, text };
 }
 
+// ENH-12 (KAN-117): the WhatsApp copies. WhatsApp only delivers templates approved by Meta, so each returns the
+// template's name and its parameters ({{1}}, {{2}}...) in order, plus a readable copy for the admin outbox. The
+// approved texts are in docs/operations/whatsapp.md. Parameters are names, references, dates, amounts and links:
+// never a passport number, a traveler's date of birth or a file.
+const whatsappMessage = (template, params) => ({ template, params, preview: `WhatsApp ${template}: ${params.join(' | ')}` });
+const whatsapp = {
+  // {{1}} name, {{2}} reference, {{3}} trip, {{4}} booking page
+  bookingConfirmed: (b) => whatsappMessage('booking_confirmed', [b.customer.fullName, b.reference, trip(b), bookingUrl(b)]),
+  // {{1}} name, {{2}} reference, {{3}} amount, {{4}} pay before, {{5}} payment link
+  paymentLink: ({ customer, reference, amount, until, link }) =>
+    whatsappMessage('payment_link', [customer.fullName, reference, usd(amount), until, link]),
+  // {{1}} name, {{2}} trip title, {{3}} departure date, {{4}} booking page
+  departureReminder: (b) =>
+    whatsappMessage('departure_reminder', [b.customer.fullName, b.departure.package.title, date(b.departure.departureDate), bookingUrl(b)]),
+  // {{1}} name, {{2}} document type, {{3}} reference, {{4}} booking page (the file itself is never sent)
+  travelDocuments: (b, { typeLabel }) => whatsappMessage('travel_documents', [b.customer.fullName, typeLabel, b.reference, bookingUrl(b)]),
+};
+
 module.exports = {
+  whatsapp,
   waitlistOffer,
   reviewRequest,
 
@@ -87,12 +119,21 @@ module.exports = {
   },
 
   // FR-NOT-01
-  confirmed: (b, { attached }) =>
-    layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [
+  confirmed: (b, { attached }) => {
+    if (b.customer.language === 'ar') {
+      const text = `تم تأكيد حجزك ${b.reference}: ${trip(b, 'ar-LB')}. المسافرون: ${b.travelers.map((t) => t.fullName).join('، ')}. المبلغ الإجمالي: ${usd(b.totalPrice, 'ar-LB')}. ${attached ? 'الفاتورة وخطة الرحلة مرفقتان.' : 'الفاتورة وخطة الرحلة متاحتان في صفحة الحجز.'}`;
+      return {
+        subject: `تم تأكيد حجز بيوند بوردرز ${b.reference}`,
+        html: `<div dir="rtl" lang="ar"><p>مرحباً ${esc(b.customer.fullName)}،</p><p>${esc(text)}</p><p><a href="${bookingUrl(b)}">افتح الحجز ${esc(b.reference)}</a></p><p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p></div>`,
+        text: `مرحباً ${b.customer.fullName}،\n\n${text}\n\nافتح الحجز: ${bookingUrl(b)}\n\n${agency.name}، ${agency.phone}، ${agency.email}`,
+      };
+    }
+    return layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [
       `Your booking ${b.reference} is confirmed: ${trip(b)}.`,
       `Travelers: ${b.travelers.map((t) => t.fullName).join(', ')}. Total paid: ${usd(b.totalPrice)}.`,
       attached ? 'Your invoice and itinerary are attached.' : 'Your invoice and itinerary are on your booking page.',
-    ]),
+    ]);
+  },
 
   // FR-NOT-02
   receipt: (b, p) =>
@@ -115,7 +156,10 @@ module.exports = {
 
   refunded: (b, refund) =>
     layout(b, `Your refund of ${usd(refund.amount)} has been processed.`, [
-      `Your refund of ${usd(refund.amount)} for booking ${b.reference} has been processed ${METHOD[refund.method] ?? ''}.`.replace(/ \.$/, '.'),
+      `Your refund of ${usd(refund.amount)} for booking ${b.reference} has been processed ${METHOD[refund.method] ?? ''}.`.replace(
+        / \.$/,
+        '.',
+      ),
     ]),
 
   // FR-NOT-03: a link only; personal travel documents are never attached to an email.
@@ -132,3 +176,4 @@ module.exports = {
       'Your itinerary and travel documents are on your booking page. Have a wonderful trip!',
     ]),
 };
+

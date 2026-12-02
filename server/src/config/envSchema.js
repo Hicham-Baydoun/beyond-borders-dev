@@ -45,12 +45,21 @@ const envSchema = z.object({
   // FR-ACC-02: new customers confirm their email before they can log in. 'false' only while the site has no mail
   // provider (docs/operations/email.md): new accounts are then active at once.
   REQUIRE_EMAIL_CONFIRMATION: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  // ENH-12 (KAN-117): WhatsApp messages through Meta's WhatsApp Cloud API (docs/operations/whatsapp.md). Off unless
+  // switched on with both keys; customers also opt in one by one.
+  WHATSAPP_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  WHATSAPP_TOKEN: blankIsUnset(z.string().optional()),
+  WHATSAPP_PHONE_NUMBER_ID: blankIsUnset(z.string().regex(/^\d+$/, 'must be the numeric phone number ID from Meta').optional()),
+  WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('en'),
   // KAN-122: super admins and administrators must give an authenticator code after their password. 'false' until every
   // administrator can enrol a phone (shared test accounts cannot); staff already enrolled are always asked.
   REQUIRE_TWO_STEP_FOR_ADMINS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   // Stripe test mode (FR-PAY-01). Optional: without them, card checkout answers 'not set up' and the webhook refuses.
   STRIPE_SECRET_KEY: blankIsUnset(z.string().startsWith('sk_', 'must start with sk_').optional()),
   STRIPE_WEBHOOK_SECRET: blankIsUnset(z.string().startsWith('whsec_', 'must start with whsec_').optional()),
+  // How customers pay by card. 'demo' (the default): a card form on our own page that checks the card and records
+  // the payment, with no money taken (a university project). 'stripe': Stripe Checkout, which needs the two keys above.
+  CARD_PAYMENTS: z.enum(['demo', 'stripe']).default('demo'),
   // FR-ADM-03 backups: the folder on the backup storage (another disk or a mounted bucket). Unset: no backups.
   BACKUP_DIR: blankIsUnset(z.string().optional()),
   // Folder holding pg_dump and pg_restore when they are not on PATH (Windows: C:Program FilesPostgreSQLin).

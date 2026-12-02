@@ -2,12 +2,15 @@
 const prisma = require('../../lib/prisma');
 
 // Null when an email with the same dedupe key already exists (the event was handled before).
-async function create(data) {
-  if (data.linkExpiresAt) {
+// limitLinks: false for an email that expires but holds no one-time link (a waiting-list offer, ENH-01): it is
+// neither held back by the link limit nor counted in it.
+const NOT_A_LINK = [{ dedupeKey: null }, { NOT: { dedupeKey: { startsWith: 'waitlist-offer:' } } }];
+async function create(data, { limitLinks = true } = {}) {
+  if (data.linkExpiresAt && limitLinks) {
     const since = new Date(data.createdAt.getTime() - 3600000);
     return prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${data.recipient.toLowerCase()}, 123))`;
-      const count = await tx.emailMessage.count({ where: { recipient: { equals: data.recipient, mode: 'insensitive' }, linkExpiresAt: { not: null }, createdAt: { gt: since } } });
+      const count = await tx.emailMessage.count({ where: { recipient: { equals: data.recipient, mode: 'insensitive' }, linkExpiresAt: { not: null }, createdAt: { gt: since }, OR: NOT_A_LINK } });
       if (count >= 3) return null;
       return tx.emailMessage.create({ data });
     });
@@ -35,15 +38,26 @@ async function claim(id, now, leaseUntil) {
   return count === 1;
 }
 
-const list = ({ status, take = 100 }) =>
+const list = ({ status, channel, take = 100 }) =>
   prisma.emailMessage.findMany({
-    where: status ? { status } : {},
-    select: { id: true, recipient: true, subject: true, status: true, attempts: true, lastError: true, nextTryAt: true, retryUntil: true, sentAt: true, createdAt: true },
+    where: { ...(status && { status }), ...(channel && { channel }) }, // channel: ENH-12
+    select: { id: true, channel: true, recipient: true, subject: true, status: true, attempts: true, lastError: true, nextTryAt: true, retryUntil: true, sentAt: true, createdAt: true },
     orderBy: { createdAt: 'desc' },
     take,
   });
 
 const countFailed = () => prisma.emailMessage.count({ where: { status: 'FAILED' } });
+
+// ENH-12: stops a customer's WhatsApp messages not sent yet (waiting, or failed and so resendable). The status is part
+// of each update's condition, so a message sent while this runs keeps SENT. `wiped`: the body of one-time-link rows.
+async function stopUnsentWhatsApp(customerId, data, wiped) {
+  const unsent = { channel: 'WHATSAPP', customerId, status: { in: ['WAITING', 'FAILED'] } };
+  const [links, others] = await prisma.$transaction([
+    prisma.emailMessage.updateMany({ where: { ...unsent, linkExpiresAt: { not: null } }, data: { ...data, ...wiped } }),
+    prisma.emailMessage.updateMany({ where: { ...unsent, linkExpiresAt: null }, data }),
+  ]);
+  return links.count + others.count;
+}
 
 // ENH-09 (KAN-114): review requests SENT between `from` and `to` (by sentAt: a request that never reached the
 // customer gets no reminder), without a reminder yet (one reminder, never more).
@@ -62,4 +76,4 @@ async function reserve(day, limit) {
   return rows[0]?.reserved ?? null;
 }
 const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
-module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, create, findById, update, findDue, claim, list };
+module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, findDue, claim, list };

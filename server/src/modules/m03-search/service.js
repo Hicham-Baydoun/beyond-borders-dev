@@ -98,12 +98,17 @@ async function packageDetails(id, { seeStaffView = false } = {}) {
 
 // One bookable departure, for the booking page: dates, today's price and places left.
 // 404 when it can't be booked any more (past, closed, or its package or destination archived).
-async function departureDetails(id) {
+// customerId (ENH-01): the signed-in customer, whose own waiting-list offer is free for them to book.
+async function departureDetails(id, { customerId = null } = {}) {
   const d = await catalog.getDeparture(id);
   const today = agencyToday();
   const bookable = d && d.status === 'OPEN' && d.departureDate > today && d.package.status === 'ACTIVE' && d.package.destination.status === 'ACTIVE';
   if (!bookable) throw notFound('This departure can no longer be booked. Choose another date.');
-  const [left, prices, extras] = await Promise.all([bookings.placesLeft([id]), catalog.pricesFor([id], today), catalog.activeExtras(d.package.id)]);
+  const [left, prices, extras] = await Promise.all([
+    bookings.placesLeft([id], undefined, { exceptCustomerId: customerId }),
+    catalog.pricesFor([id], today),
+    catalog.activeExtras(d.package.id),
+  ]);
   const { id: packageId, title, durationDays, destination, photos } = d.package;
   return {
     id: d.id,
