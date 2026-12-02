@@ -82,7 +82,15 @@ function NewCodeDialog({ packages, onClose, onSaved }) {
             className={`max-h-48 overflow-y-auto border px-3 ${packagesError ? 'border-danger-600' : 'border-primary-900/10'}`}
           >
             {packages.map((p) => (
-              <Checkbox key={p.id} checked={chosen.includes(p.id)} onChange={() => togglePackage(p.id)} label={p.title} />
+              // With an error, each box is marked invalid and points to the message (CodeRabbit, #69).
+              <Checkbox
+                key={p.id}
+                checked={chosen.includes(p.id)}
+                onChange={() => togglePackage(p.id)}
+                label={p.title}
+                aria-invalid={packagesError ? true : undefined}
+                aria-describedby={packagesError ? 'packages-error' : undefined}
+              />
             ))}
           </div>
           {packagesError && (
