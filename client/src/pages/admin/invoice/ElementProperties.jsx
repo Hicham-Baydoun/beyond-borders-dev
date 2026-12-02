@@ -107,7 +107,7 @@ export default function ElementProperties({ el, entities, onChange, onRemove, on
       {el.type === 'field' && (
         <Input label="Label before the value" hint="For example “Invoice number:”. Leave empty for the value alone." maxLength={80} value={el.label} onChange={(e) => onChange({ label: e.target.value })} />
       )}
-      {el.type !== 'line' && (
+      {el.type !== 'line' && el.type !== 'logo' && (
         <div className="grid grid-cols-2 gap-2">
           <Select label="Font size" value={String(el.size)} options={SIZES} onChange={(e) => onChange({ size: Number(e.target.value) })} />
           {el.type !== 'table' && <Select label="Align" value={el.align} options={ALIGNS} onChange={(e) => onChange({ align: e.target.value })} />}
@@ -115,6 +115,7 @@ export default function ElementProperties({ el, entities, onChange, onRemove, on
       )}
       {(el.type === 'text' || el.type === 'field') && <Checkbox label="Bold" checked={el.bold} onChange={(e) => onChange({ bold: e.target.checked })} />}
       {el.type === 'table' && <Columns el={el} entity={entity} onChange={onChange} />}
+      {el.type === 'logo' && <p className="text-xs text-primary-600">The logo keeps its proportions: its width sets its height.</p>}
       <div className="flex flex-wrap gap-2 border-t border-primary-900/10 pt-4">
         <Button variant="secondary" size="sm" onClick={onDuplicate}>Duplicate</Button>
         <Button variant="danger" size="sm" onClick={onRemove}>Delete element</Button>
