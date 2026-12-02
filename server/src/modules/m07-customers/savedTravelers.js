@@ -146,9 +146,11 @@ async function passportsToRemind(today = agencyToday()) {
     fullName: row.fullName,
     passportLast3: row.passportLast3,
     passportExpiry: iso(row.passportExpiry),
+    updatedAt: row.updatedAt, // for markPassportReminded
   }));
 }
-const markPassportReminded = (id) => repo.markReminded(id, clock.now());
+// traveler: as passportsToRemind returned it. A passport changed since then is not marked: its reminder can still go.
+const markPassportReminded = ({ id, updatedAt }) => repo.markReminded(id, updatedAt, clock.now());
 
 // db: M1's transaction when the customer closes their account.
 const removeAllFor = (customerId, db) => repo.deleteAllSaved(customerId, db);

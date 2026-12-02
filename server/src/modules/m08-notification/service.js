@@ -359,7 +359,7 @@ async function sendPassportReminders() {
       });
       if (sent) queued += 1;
     }
-    await customers().markPassportReminded(traveler.id);
+    await customers().markPassportReminded(traveler);
   }
   return { queued };
 }

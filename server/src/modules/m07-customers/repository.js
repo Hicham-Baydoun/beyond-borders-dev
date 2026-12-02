@@ -33,7 +33,9 @@ const passportsToRemind = (from, until, take = 500) =>
     orderBy: { id: 'asc' },
     take,
   });
-const markReminded = (id, at) => prisma.savedTraveler.updateMany({ where: { id, expiryReminderSentAt: null }, data: { expiryReminderSentAt: at } });
+// Only the version the job read (seenUpdatedAt): a passport changed meanwhile stays unmarked for the next run.
+const markReminded = (id, seenUpdatedAt, at) =>
+  prisma.savedTraveler.updateMany({ where: { id, updatedAt: seenUpdatedAt, expiryReminderSentAt: null }, data: { expiryReminderSentAt: at } });
 
 module.exports = {
   listSaved,

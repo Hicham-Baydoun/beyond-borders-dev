@@ -19,13 +19,17 @@ let trip;
 let rana;
 let asRana;
 let asAgent;
+// A fixed day, so the passport dates below stay in the future whenever the tests run.
+const TODAY = new Date('2026-12-02T09:00:00Z');
 beforeAll(async () => {
+  clock.setNow(TODAY);
   await f.cleanup();
   trip = await f.trip({ name: 'Petra', departures: [['2027-06-12', '2027-06-16']] });
   rana = await f.customer({ fullName: 'Rana Saved' });
   asRana = await f.loggedIn(app, rana);
   asAgent = await f.loggedIn(app, await f.staff('AGENT'));
 });
+beforeEach(() => clock.setNow(TODAY));
 afterEach(() => clock.reset());
 afterAll(async () => {
   await prisma.emailMessage.deleteMany({ where: { recipient: { endsWith: f.domain } } });
@@ -233,6 +237,18 @@ describe('ENH-07 passport reminder (M12 "passport-reminders")', () => {
     sent = await emailsFor();
     expect(sent).toHaveLength(2);
     expect(sent[1].bodyText).toContain('ending in 444');
+  });
+
+  test('a passport renewed while its reminder is being sent is not marked as reminded: its own reminder still goes', async () => {
+    const customers = require('../service');
+    const zoe = await f.customer({ fullName: 'Zoe Race' });
+    const asZoe = await f.loggedIn(app, zoe);
+    const t = (await save(asZoe, person('Zoe Race', { passportNo: 'ZR1110555', passportExpiry: '2027-03-01' })).expect(201)).body.traveler;
+    const seen = (await customers.passportsToRemind()).find((p) => p.id === t.id); // the job reads it...
+    clock.setNow(new Date('2026-12-02T09:05:00Z'));
+    await asZoe.patch(`/api/v1/profile/travelers/${t.id}`).send({ ...t, passportNo: 'ZR2220666', passportExpiry: '2027-04-01' }).expect(200); // ...the customer renews it...
+    await customers.markPassportReminded(seen); // ...and the job marks what it read
+    expect((await prisma.savedTraveler.findUnique({ where: { id: t.id } })).expiryReminderSentAt).toBeNull();
   });
 
   test('TC-ENH-07-12: a deactivated customer gets no reminder', async () => {
