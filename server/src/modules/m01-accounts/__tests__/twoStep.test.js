@@ -104,6 +104,38 @@ test('5 wrong codes lock the account, as 5 wrong passwords do', async () => {
   await agent.post(CODE).send({ code: codeAt(key) }).expect(423);
 });
 
+test('once the lock is over, the count starts again: one wrong code does not lock the account at once', async () => {
+  const admin = await f.staff('ADMINISTRATOR');
+  const { key } = await enrol(admin);
+  const { agent } = await signIn(admin);
+  for (let i = 1; i <= 4; i += 1) await agent.post(CODE).send({ code: '000000' }).expect(401);
+  await agent.post(CODE).send({ code: '000000' }).expect(423);
+
+  clock.setNow(new Date(clock.now().getTime() + 16 * 60000)); // the 15-minute lock has run out
+  const later = await signIn(admin); // the correct password clears the old lock, not the count of wrong codes
+  await later.agent.post(CODE).send({ code: '000000' }).expect(401);
+  await later.agent.post(CODE).send({ code: codeAt(key) }).expect(200);
+});
+
+// Two pending sign-ins send the same code together: the row lock in verify lets exactly one through.
+test('a recovery code sent by two sign-ins at the same moment works only once', async () => {
+  const admin = await f.staff('ADMINISTRATOR');
+  const { recoveryCodes } = await enrol(admin);
+  const both = await Promise.all([signIn(admin), signIn(admin)]);
+  const answers = await Promise.all(both.map(({ agent }) => agent.post(CODE).send({ code: recoveryCodes[0] })));
+  expect(answers.map((r) => r.status).sort()).toEqual([200, 401]);
+});
+
+test('an authenticator code sent by two sign-ins at the same moment works only once', async () => {
+  const admin = await f.staff('ADMINISTRATOR');
+  const { key } = await enrol(admin);
+  clock.setNow(new Date(clock.now().getTime() + 30000)); // the next step: the code used at setup is spent
+  const both = await Promise.all([signIn(admin), signIn(admin)]);
+  const code = codeAt(key);
+  const answers = await Promise.all(both.map(({ agent }) => agent.post(CODE).send({ code })));
+  expect(answers.map((r) => r.status).sort()).toEqual([200, 401]);
+});
+
 test('a super admin resets a lost authenticator: the staff member sets it up again at the next sign-in', async () => {
   const admin = await f.staff('ADMINISTRATOR');
   await enrol(admin);

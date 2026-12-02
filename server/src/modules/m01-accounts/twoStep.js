@@ -18,6 +18,7 @@ const adminRole = (role) => role === 'SUPER_ADMIN' || role === 'ADMINISTRATOR';
 const required = (staff) =>
   Boolean(staff) && ((env.REQUIRE_TWO_STEP_FOR_ADMINS && adminRole(staff.role)) || staff.mfaRequired || Boolean(staff.mfaSecret));
 const expired = () => unauthorized('This sign-in expired. Enter your password again.');
+const MAX_CODE_FAILURES = 5; // wrong codes in a row before a 15-minute lock, as for passwords
 
 async function begin(id) {
   const staff = await prisma.staffUser.findUnique({ where: { id } });
@@ -51,8 +52,11 @@ async function verify(pending, input) {
     const hash = hashToken(code);
     const recovery = !pending.seed && staff.mfaRecovery.includes(hash);
     if (step === null && !recovery) {
-      const failures = (staff.lockedUntil && staff.lockedUntil <= now ? 0 : staff.mfaFailures) + 1;
-      const until = failures >= 5 ? new Date(+now + 900000) : null;
+      // A count that already locked the account starts again once that lock is over: run out, or cleared by a
+      // correct password (which does not touch this count). Otherwise one wrong code would lock it again at once.
+      const lockOver = staff.mfaFailures >= MAX_CODE_FAILURES || (staff.lockedUntil && staff.lockedUntil <= now);
+      const failures = (lockOver ? 0 : staff.mfaFailures) + 1;
+      const until = failures >= MAX_CODE_FAILURES ? new Date(+now + 900000) : null;
       await tx.staffUser.update({ where: { id: staff.id }, data: { mfaFailures: failures, lockedUntil: until } });
       return { failed: true, until };
     }
