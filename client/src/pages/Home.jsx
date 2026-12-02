@@ -309,7 +309,7 @@ function DeparturesBoard() {
                 aria-label={t('home.boardLabel', {
                   city: d.city,
                   country: d.country,
-                  days: d.days,
+                  days: formatNumber(d.days, i18n.language),
                   price: formatPrice(d.price),
                   date: new Intl.DateTimeFormat(dateLocale(i18n.language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d.date}T00:00:00Z`)),
                 })}
@@ -406,17 +406,18 @@ function DeparturesBoard() {
 
 /* ---------- Route chart ---------- */
 function WhereWeFly() {
+  const { t } = useTranslation();
   return (
     <section className="container-page py-20 sm:py-28" aria-labelledby="map-title">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
-          <p className="eyebrow text-accent-700">№ 02 · Where we fly</p>
+          <p className="eyebrow text-accent-700">№ 02 · {t('home.whereWeFly')}</p>
           <h2 id="map-title" className="mt-4 text-4xl sm:text-6xl">
-            Every route starts <em className="text-accent-700">at home</em>
+            <Trans i18nKey="home.routeStarts" components={{ em: <em className="text-accent-700" /> }} />
           </h2>
         </div>
         <p className="max-w-xs text-sm text-primary-600">
-          Hover a city to see its route, its next departure and the price from Beirut.
+          {t('home.hoverCity')}
         </p>
       </div>
       <div className="mt-12">
@@ -434,9 +435,9 @@ function FlightPath() {
   useEffect(() => setMotion(!window.matchMedia('(prefers-reduced-motion: reduce)').matches), []);
   return (
     <section ref={ref} className="container-page py-20 sm:py-28" aria-labelledby="route-title">
-      <p className="eyebrow text-accent-700">№ 04 · How booking works</p>
+      <p className="eyebrow text-accent-700">№ 04 · {t('home.howBookingWorks')}</p>
       <h2 id="route-title" className="mt-4 max-w-xl text-4xl sm:text-5xl">
-        Three stops from <em>here</em> to <em>there</em>
+        <Trans i18nKey="home.threeStops" components={{ em: <em /> }} />
       </h2>
 
       <div className="relative mt-14">

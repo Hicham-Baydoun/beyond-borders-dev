@@ -82,7 +82,8 @@ export default function Layout() {
     if (user?.role === 'CUSTOMER') {
       try {
         await api('/profile/language', { method: 'PATCH', body: { language } });
-        setUser({ ...user, language });
+        // Only the customer who asked, if still logged in: a late answer must never bring back a logged-out user.
+        setUser((current) => (current && current.kind === user.kind && current.id === user.id ? { ...current, language } : current));
       } catch (err) {
         toast.error(t('languageNotSaved'), err.message);
         return;

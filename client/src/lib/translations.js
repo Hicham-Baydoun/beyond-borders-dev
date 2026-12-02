@@ -50,6 +50,11 @@ export const en = {
   bookingsPage: { eyebrow: 'Your trips', title: 'My bookings', loading: 'Loading your bookings', error: 'We could not load your bookings', none: 'No bookings yet', explore: 'Explore trips', empty: 'When you book a trip, it appears here with its status, payments and documents.', filterLabel: 'Show bookings', all: 'All', upcoming: 'Upcoming', past: 'Past', cancelled: 'Cancelled', noFiltered: 'No bookings in this list.', booking: 'Booking {{reference}}', trip: 'Trip', traveler: 'traveler', travelers: 'travelers' },
   waitlist: { join: 'Join the waiting list', title: 'Join the waiting list', fullNotice: '{{range}} is full. If places come back, the first person on the list they fit is emailed, and the places are held for them for 12 hours.', travelers: 'Travelers', cancel: 'Cancel', joinList: 'Join the list', loadedError: 'We could not load your waiting lists', retry: 'Try again', unchanged: 'Not changed', heading: 'Waiting lists', traveler: 'traveler', travelersPlural: 'travelers', heldUntil: 'Places are held for you until {{date}}.', position: 'You are number {{position}} on the list.', bookNow: 'Book now', leave: 'Leave the list', changed: 'You are on the waiting list', staffHeading: 'Waiting list', staffIntro: 'Places that come back are offered automatically in this order. You can also offer them by hand, for example to a phone customer.', staffError: 'We could not load the waiting list', nobody: 'Nobody is waiting for this departure.', loading: 'Loading…', customer: 'Customer', status: 'Status', actions: 'Actions', offer: 'Offer the places', offered: 'Places offered', notOffered: 'Not offered', waiting: 'Waiting', offeredStatus: 'Offered', booked: 'Booked', expired: 'Offer expired', left: 'Left', until: 'until {{date}}' },
   home: {
+    whereWeFly: 'Where we fly',
+    routeStarts: 'Every route starts <em>at home</em>',
+    hoverCity: 'Hover a city to see its route, its next departure and the price from Beirut.',
+    howBookingWorks: 'How booking works',
+    threeStops: 'Three stops from <em>here</em> to <em>there</em>',
     destinationPlaceholder: 'Anywhere you dream of',
     gate: 'Gate',
     stepFind: 'Find',
@@ -202,6 +207,11 @@ export const ar = {
   bookingsPage: { eyebrow: 'رحلاتك', title: 'حجوزاتي', loading: 'جارٍ تحميل حجوزاتك', error: 'تعذّر تحميل حجوزاتك', none: 'لا توجد حجوزات بعد', explore: 'استكشف الرحلات', empty: 'عند حجز رحلة ستظهر هنا مع حالتها ومدفوعاتها ووثائقها.', filterLabel: 'عرض الحجوزات', all: 'الكل', upcoming: 'القادمة', past: 'السابقة', cancelled: 'الملغاة', noFiltered: 'لا توجد حجوزات ضمن هذه القائمة.', booking: 'الحجز {{reference}}', trip: 'رحلة', traveler: 'مسافر', travelers: 'مسافرين' },
   waitlist: { join: 'انضم إلى قائمة الانتظار', title: 'الانضمام إلى قائمة الانتظار', fullNotice: 'اكتمل الحجز في {{range}}. إذا توفرت مقاعد، سنرسل بريداً إلى أول شخص تناسبه المقاعد ونحتفظ بها له لمدة ١٢ ساعة.', travelers: 'المسافرون', cancel: 'إلغاء', joinList: 'انضم إلى القائمة', loadedError: 'تعذّر تحميل قوائم الانتظار', retry: 'حاول مجدداً', unchanged: 'لم يتغير شيء', heading: 'قوائم الانتظار', traveler: 'مسافر', travelersPlural: 'مسافرين', heldUntil: 'نحتفظ بالمقاعد لك حتى {{date}}.', position: 'ترتيبك {{position}} في القائمة.', bookNow: 'احجز الآن', leave: 'غادر القائمة', changed: 'انضممت إلى قائمة الانتظار', staffHeading: 'قائمة الانتظار', staffIntro: 'تُعرض المقاعد المتاحة تلقائياً حسب ترتيب القائمة. يمكنك أيضاً عرضها يدوياً، مثلاً لمن يتصل هاتفياً.', staffError: 'تعذّر تحميل قائمة الانتظار', nobody: 'لا ينتظر أحد موعد المغادرة هذا.', loading: 'جارٍ التحميل…', customer: 'العميل', status: 'الحالة', actions: 'الإجراءات', offer: 'اعرض المقاعد', offered: 'تم عرض المقاعد', notOffered: 'لم يتم العرض', waiting: 'ينتظر', offeredStatus: 'معروض', booked: 'محجوز', expired: 'انتهى العرض', left: 'غادر', until: 'حتى {{date}}' },
   home: {
+    whereWeFly: 'وجهاتنا',
+    routeStarts: 'كل رحلة تبدأ <em>من هنا</em>',
+    hoverCity: 'مرّر المؤشر فوق مدينة لترى مسارها وموعد المغادرة التالي والسعر من بيروت.',
+    howBookingWorks: 'كيف يتم الحجز',
+    threeStops: 'ثلاث محطات من <em>هنا</em> إلى <em>هناك</em>',
     destinationPlaceholder: 'أي مكان تحلم به',
     gate: 'البوابة',
     stepFind: 'ابحث',
