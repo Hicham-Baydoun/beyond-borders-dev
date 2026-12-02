@@ -9,7 +9,7 @@ import { useChallenge } from './Turnstile.jsx';
 import { api } from '../../lib/api.js';
 import { roleHome, useAuth } from '../../lib/auth.jsx';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Button } from '../../components/ui';
+import { Alert, Button, Checkbox } from '../../components/ui';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 import AuthShell from './AuthShell.jsx';
 import ResendConfirmation from './ResendConfirmation.jsx';
@@ -87,10 +87,10 @@ export default function Register() {
         <FormInput form={form} name="phone" label="Phone" type="tel" autoComplete="tel" placeholder="+961 70 123 456" required />
          <FormInput form={form} name="password" label="Password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
         {whatsapp && (
-          <label className="flex items-start gap-3 text-sm text-slate-700">
-            <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" {...form.register('whatsappOptIn')} />
-            <span>Also send my booking confirmations, payment links, reminders and new travel documents to this number on WhatsApp.</span>
-          </label>
+          <Checkbox
+            {...form.register('whatsappOptIn')}
+            label="Also send my booking confirmations, payment links, reminders and new travel documents to this number on WhatsApp."
+          />
         )}
         {challenge.widget}        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Create account</Button>
       </form>

@@ -45,9 +45,16 @@ const list = ({ status, channel, take = 100 }) =>
 
 const countFailed = () => prisma.emailMessage.count({ where: { status: 'FAILED' } });
 
-// ENH-12: a customer's WhatsApp messages not sent yet (waiting, or failed and so resendable).
-const unsentWhatsApp = (customerId) =>
-  prisma.emailMessage.findMany({ where: { channel: 'WHATSAPP', customerId, status: { in: ['WAITING', 'FAILED'] } }, select: { id: true, linkExpiresAt: true } });
+// ENH-12: stops a customer's WhatsApp messages not sent yet (waiting, or failed and so resendable). The status is part
+// of each update's condition, so a message sent while this runs keeps SENT. `wiped`: the body of one-time-link rows.
+async function stopUnsentWhatsApp(customerId, data, wiped) {
+  const unsent = { channel: 'WHATSAPP', customerId, status: { in: ['WAITING', 'FAILED'] } };
+  const [links, others] = await prisma.$transaction([
+    prisma.emailMessage.updateMany({ where: { ...unsent, linkExpiresAt: { not: null } }, data: { ...data, ...wiped } }),
+    prisma.emailMessage.updateMany({ where: { ...unsent, linkExpiresAt: null }, data }),
+  ]);
+  return links.count + others.count;
+}
 
 // ENH-09 (KAN-114): review requests SENT between `from` and `to` (by sentAt: a request that never reached the
 // customer gets no reminder), without a reminder yet (one reminder, never more).
@@ -66,4 +73,4 @@ async function reserve(day, limit) {
   return rows[0]?.reserved ?? null;
 }
 const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
-module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, unsentWhatsApp, create, findById, update, findDue, claim, list };
+module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, findDue, claim, list };

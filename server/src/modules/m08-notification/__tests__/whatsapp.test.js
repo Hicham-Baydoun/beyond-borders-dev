@@ -14,7 +14,7 @@ const app = createApp();
 const f = fixtures('m08wa');
 const KEYS = ['WHATSAPP_ENABLED', 'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID'];
 const saved = {};
-const NUMBERS = Array.from({ length: 14 }, (_, i) => `961705550${String(i + 1).padStart(2, '0')}`);
+const NUMBERS = Array.from({ length: 17 }, (_, i) => `961705550${String(i + 1).padStart(2, '0')}`);
 const sentTo = (number) => whatsapp.sent.filter((m) => m.to === number);
 
 let trip;
@@ -148,8 +148,36 @@ test('a new phone number needs a new opt-in: staff changing it turns WhatsApp of
 
   // The same number written another way is not a new number.
   await prisma.customer.update({ where: { id: customer.id }, data: { whatsappOptIn: true } });
-  await asAgent.patch(`/api/v1/customers/${customer.id}`).send({ phone: '+96170555013' }).expect(200);
-  expect((await prisma.customer.findUnique({ where: { id: customer.id } })).whatsappOptIn).toBe(true);
+  for (const phone of ['+96170555013', '00961 70 555 013']) {
+    await asAgent.patch(`/api/v1/customers/${customer.id}`).send({ phone }).expect(200);
+    expect((await prisma.customer.findUnique({ where: { id: customer.id } })).whatsappOptIn).toBe(true);
+  }
+});
+
+test('a message is never redirected: after a new number, an old message fails and cannot be resent', async () => {
+  const { customer, booking } = await confirmedBooking({ phone: '+961 70 555 015', whatsappOptIn: true });
+  jest.spyOn(whatsapp, 'send').mockResolvedValueOnce(false);
+  await notification.handlers[Events.BOOKING_CONFIRMED]({ bookingId: booking.id });
+  // While it waits for its retry, the number changes and the customer opts in again for the new one.
+  await prisma.customer.update({ where: { id: customer.id }, data: { phone: '+961 70 555 016', whatsappOptIn: true } });
+
+  clock.setNow(new Date(Date.now() + 11 * 60_000));
+  await notification.sendDue();
+  const row = await prisma.emailMessage.findFirst({ where: { channel: 'WHATSAPP', customerId: customer.id } });
+  expect(row).toMatchObject({ status: 'FAILED', recipient: '96170555015', lastError: "Not sent: the customer's phone number changed after this message was queued." });
+  const asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  const refused = await asAdmin.post(`/api/v1/admin/emails/${row.id}/resend`).expect(409);
+  expect(refused.body.error).toMatch(/phone number changed/);
+  expect(sentTo('96170555016')).toHaveLength(0);
+});
+
+test('turning WhatsApp off leaves the messages already sent as Sent', async () => {
+  const customer = await f.customer({ phone: '+961 70 555 017', whatsappOptIn: true });
+  const link = { customer, reference: 'KEEPIT', amount: '10.00', until: 'Fri 11 Jun, 10:00', link: 'https://bbtravel.example/pay/keep' };
+  const sent = await notification.whatsappPaymentLink({ ...link, expiresAt: new Date(Date.now() + 3_600_000) });
+  expect(sent.status).toBe('SENT');
+  expect(await notification.stopWhatsApp(customer.id)).toBe(0);
+  expect(await prisma.emailMessage.findUnique({ where: { id: sent.id } })).toMatchObject({ status: 'SENT', lastError: null });
 });
 
 test('a WhatsApp problem never stops the departure reminders of the other customers', async () => {

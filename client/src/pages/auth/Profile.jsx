@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { Alert, Button, Input } from '../../components/ui';
+import { Alert, Button, Checkbox, Input } from '../../components/ui';
 
 export default function Profile() {
   const { user, setUser } = useAuth();
@@ -41,10 +41,8 @@ export default function Profile() {
     {whatsappLoadError && <Alert tone="danger" title="Your WhatsApp setting could not be loaded.">
       <Button variant="secondary" onClick={loadWhatsapp}>Try again</Button></Alert>}
     {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">WhatsApp updates</h2>
-      <label className="flex items-start gap-3">
-        <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={whatsapp.optIn} onChange={e => changeWhatsapp(e.target.checked)} />
-        <span>Send my booking confirmations, payment links, reminders and new travel documents on WhatsApp too, to the phone number on my account.</span>
-      </label>
+      <Checkbox checked={whatsapp.optIn} onChange={e => changeWhatsapp(e.target.checked)}
+        label="Send my booking confirmations, payment links, reminders and new travel documents on WhatsApp too, to the phone number on my account." />
       {whatsappError && <Alert tone="danger" title={whatsappError.message} />}</section>}
     <section className="space-y-2"><h2 className="text-2xl">Download my data</h2>
       <Button href="/api/v1/profile/export?format=json" download>Download JSON</Button>{' '}

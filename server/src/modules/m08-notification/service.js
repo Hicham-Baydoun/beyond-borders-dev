@@ -47,7 +47,9 @@ const MSG = {
   whatsappOff: 'Not sent: WhatsApp was switched off on the site.',
   whatsappOptOut: 'Not sent: the customer turned WhatsApp updates off.',
   whatsappNumber: 'Not sent: the customer has no phone number WhatsApp can use.',
+  whatsappNewNumber: "Not sent: the customer's phone number changed after this message was queued.",
   optedOut: 'The customer has WhatsApp updates turned off, so this message cannot be sent again.',
+  newNumber: "The customer's phone number changed after this message was queued, so it cannot be sent again.",
   whatsappOffResend: 'WhatsApp is switched off on the site. Switch it on before sending this message again.',
 };
 
@@ -115,7 +117,8 @@ async function sendWhatsApp(row, now) {
     if (!contact?.optIn) return stop(MSG.whatsappOptOut);
     const to = whatsapp.internationalNumber(contact.phone);
     if (!to) return stop(MSG.whatsappNumber);
-    if (to !== row.recipient) await repo.update(row.id, { recipient: to }); // the number changed after queuing
+    // A message is only ever sent to the number it was written for: never redirected to a new one.
+    if (to !== row.recipient) return stop(MSG.whatsappNewNumber);
     ok = await whatsapp.send({ to, template: row.subject, params: JSON.parse(row.bodyText ?? '[]') });
   } catch (err) {
     console.error(`WhatsApp message ${row.id} could not be prepared:`, err.message);
@@ -189,9 +192,8 @@ const whatsappPaymentLink = ({ customer, reference, amount, until, link, expires
 // ENH-12: a customer who turns WhatsApp updates off (or whose number changes) gets nothing more there. Their messages
 // not sent yet, waiting or failed, show why at once; sending and Resend check the consent again anyway.
 async function stopWhatsApp(customerId) {
-  const rows = await repo.unsentWhatsApp(customerId);
-  for (const row of rows) await repo.update(row.id, { status: 'FAILED', lastError: MSG.whatsappOptOut, ...wipe(row) });
-  return rows.length;
+  // Only rows still unsent when the update runs: a message Meta accepted a moment ago stays SENT.
+  return repo.stopUnsentWhatsApp(customerId, { status: 'FAILED', lastError: MSG.whatsappOptOut }, { bodyHtml: WIPED, bodyText: null });
 }
 
 // An admin's "Resend" (FR-NOT-01): a FAILED email goes back to WAITING with a new 24-hour window.
@@ -204,6 +206,7 @@ async function resend(id) {
     if (!whatsapp.isConfigured()) throw conflict(MSG.whatsappOffResend);
     const contact = row.customerId ? await accounts().whatsappContact(row.customerId) : null;
     if (!contact?.optIn) throw conflict(MSG.optedOut);
+    if (whatsapp.internationalNumber(contact.phone) !== row.recipient) throw conflict(MSG.newNumber);
   }
   const now = clock.now();
   const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) });

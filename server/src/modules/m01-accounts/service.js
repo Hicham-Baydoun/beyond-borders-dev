@@ -17,6 +17,7 @@ const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, unauthorized, forbidden, notFound, conflict, gone, locked } = require('../../lib/errors');
 const { NEEDS_BRANCH } = require('@bb/shared');
 const { escapeHtml } = require('../../lib/format');
+const { internationalNumber } = require('../../adapters/whatsapp');
 const repo = require('./repository');
 
 const BCRYPT_COST = 12;
@@ -555,12 +556,15 @@ async function updateCustomer(id, changes, staff) {
   const before = await getCustomer(id);
   if (changes.email && changes.email !== before.email) await assertEmailFree(changes.email, id);
   // ENH-12: WhatsApp consent was given for the old number. A new number needs the customer's own new opt-in, so a
-  // mistyped number never gets booking details.
-  const newNumber = changes.phone !== undefined && changes.phone.replace(/\D/g, '') !== before.phone.replace(/\D/g, '');
-  const effective = { ...changes, ...(newNumber && before.whatsappOptIn && { whatsappOptIn: false }) };
+  // mistyped number never gets booking details. Numbers are compared as WhatsApp sees them ("+961 70..." and
+  // "00961 70..." are the same; an unusable one matches nothing). The reset goes in the same write as the number, so
+  // an opt-in saved meanwhile cannot survive it.
+  const sameNumber = (a, b) => internationalNumber(a) !== null && internationalNumber(a) === internationalNumber(b);
+  const newNumber = changes.phone !== undefined && !sameNumber(changes.phone, before.phone);
+  const effective = { ...changes, ...(newNumber && { whatsappOptIn: false }) };
   const data = { ...effective, ...(changes.phone && { phoneDigits: changes.phone.replace(/\D/g, '') }) };
   const updated = await repo.updateCustomer(id, data).catch(onDuplicate(MSG.customerDuplicate));
-  if (effective.whatsappOptIn === false) await notifications().stopWhatsApp(id);
+  if (newNumber) await notifications().stopWhatsApp(id);
   emit(Events.CUSTOMER_CHANGED, { actor: staff, customerId: id, changes: changesFrom(before, effective) });
   return customerDto(updated);
 }

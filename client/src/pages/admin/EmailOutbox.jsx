@@ -25,6 +25,8 @@ export default function EmailOutbox() {
   const [state, setState] = useState({ loading: true, error: null, emails: [] });
   const [busy, setBusy] = useState(null);
   const latest = useRef(0);
+  // Bumped after a resend: the effect then reloads with the filters shown at that moment, not those of the click.
+  const [reloads, setReloads] = useState(0);
 
   const load = useCallback(() => {
     // Only the answer to the latest request is shown: after a quick switch from All to WhatsApp, a slower answer
@@ -35,14 +37,14 @@ export default function EmailOutbox() {
       .then((r) => request === latest.current && setState({ loading: false, error: null, emails: r.emails }))
       .catch((err) => request === latest.current && setState({ loading: false, error: err.message, emails: [] }));
   }, [tab, channel]);
-  useEffect(load, [load]);
+  useEffect(load, [load, reloads]);
 
   const resend = async (email) => {
     setBusy(email.id);
     try {
       const r = await api(`/admin/emails/${email.id}/resend`, { method: 'POST' });
       toast.success('Resent', r.message);
-      load();
+      setReloads((n) => n + 1);
     } catch (err) {
       toast.error('Not resent', err.message);
     } finally {

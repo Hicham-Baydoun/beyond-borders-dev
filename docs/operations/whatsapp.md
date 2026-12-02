@@ -29,6 +29,7 @@ old number).
 | Not sent: WhatsApp was switched off on the site. | Once it is back on, **Resend** if the message still matters. |
 | Not sent: the customer turned WhatsApp updates off. | Nothing: it is the customer's choice, and it cannot be resent. The email was sent. |
 | Not sent: the customer has no phone number WhatsApp can use. | Correct the number with the customer; they then tick the box again on their profile. |
+| Not sent: the customer's phone number changed after this message was queued. | Nothing: it was written for the old number and is never redirected. It cannot be resent; the email was sent. |
 | (a payment link, whatever the reason) | It cannot be resent, as its link is used up: the agent sends a new payment link. |
 
 Nothing is sent until the site has the three settings below **and** the customer has opted in. Without them the
