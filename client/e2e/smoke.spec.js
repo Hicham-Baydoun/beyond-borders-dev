@@ -30,6 +30,8 @@ const STAFF_PAGES = [
   { path: '/agent/payments', heading: 'Refunds' },
   { path: '/admin/audit', heading: 'Audit log' },
   { path: '/admin/emails', heading: 'Email outbox' },
+  { path: '/admin/invoice-forms', heading: 'Invoice forms' },
+  { path: '/admin/invoice-forms/new', heading: 'New invoice form' },
   { path: '/admin/cancellation-policy', heading: 'Cancellation rules' },
   { path: '/admin/expenses', heading: 'Expenses' },
   { path: '/admin/reports', heading: 'Reports' },
@@ -171,6 +173,24 @@ test.describe('staff area', () => {
     await expect(page.getByRole('cell', { name: new RegExp(E2E_ADMIN.email) })).toBeVisible();
   });
 
+  test('a super admin designs an invoice form from the database fields and sees which branch prints it', async ({ page }) => {
+    await logIn(page, E2E_ADMIN);
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto('/admin/invoice-forms');
+    await expect(page.getByRole('heading', { level: 1, name: 'Invoice forms' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: `Invoice form for ${E2E_BRANCH.name}` })).toBeVisible();
+    await page.getByRole('link', { name: 'New form' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'New invoice form' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Text: Invoice number' })).toBeVisible(); // starts from the standard layout
+    await page.locator('summary').filter({ hasText: /^Customer$/ }).click(); // open the Customer entity in the field list
+    await page.getByRole('button', { name: /^Full name/ }).first().click();
+    await expect(page.getByRole('button', { name: 'Field: Customer › Full name' }).last()).toBeVisible();
+    await page.getByRole('button', { name: 'Preview PDF' }).click();
+    await expect(page.getByRole('dialog', { name: 'Invoice preview' })).toBeVisible();
+    await expect(page.locator('iframe[title="Invoice preview"]')).toHaveAttribute('src', /\/api\/v1\/admin\/invoice-forms\/preview/);
+    await expectNoSidewaysScroll(page);
+  });
+
   test('a branch administrator sees only their branch and none of the head-office pages', async ({ page }) => {
     await logIn(page, E2E_BRANCH_ADMIN);
     await expect(page).toHaveURL(/\/admin$/);
@@ -180,7 +200,7 @@ test.describe('staff area', () => {
     await expect(page.getByRole('table', { name: 'Branches compared' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Branches' })).toHaveCount(0);
     // What every branch shares is head office's: no menu item, and the address shows the 403 page.
-    for (const name of ['Catalog', 'Maintenance', 'Promo codes', 'Reviews', 'Audit log', 'Email outbox', 'Settings']) {
+    for (const name of ['Catalog', 'Maintenance', 'Promo codes', 'Reviews', 'Audit log', 'Email outbox', 'Settings', 'Invoice forms']) {
       await expect(page.getByRole('link', { name })).toHaveCount(0);
     }
     await page.goto('/admin/maintenance');

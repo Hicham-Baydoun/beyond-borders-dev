@@ -2,7 +2,8 @@
 //
 // A small writer for text documents on A4 with the 14 standard PDF fonts (Helvetica, Helvetica-Bold), so no
 // dependency is needed. It covers what our documents use: headings, paragraphs that wrap, table rows with
-// right-aligned amounts, horizontal rules and page breaks. To get images or other alphabets later, swap this file
+// right-aligned amounts, horizontal rules and page breaks. Laid-out documents (the invoice layout head office
+// designs) draw at exact positions instead, with drawText() and drawLine(). To get images or other alphabets later, swap this file
 // for one built on PDFKit; callers only use createPdf().
 //
 // Text is encoded as WinAnsi (Latin-1): letters outside it (for example Arabic names) print as "?".
@@ -18,11 +19,20 @@ const textWidth = (s, size, bold) => s.length * size * (bold ? 0.56 : 0.52);
 const latin1 = (s) => String(s).replace(/[^\x20-\x7e\xa0-\xff]/g, (c) => (c === '–' || c === '—' ? '-' : c === '’' ? "'" : '?'));
 const escape = (s) => latin1(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 
+// A word wider than a whole line (a long email address, a reference) is cut into pieces that fit: no letter is lost.
+function pieces(word, size, bold, maxWidth) {
+  const perLine = Math.max(1, Math.floor(maxWidth / textWidth('x', size, bold)));
+  if (word.length <= perLine) return [word];
+  const out = [];
+  for (let i = 0; i < word.length; i += perLine) out.push(word.slice(i, i + perLine));
+  return out;
+}
+
 function wrap(text, size, bold, maxWidth) {
   const lines = [];
   for (const paragraph of String(text).split('\n')) {
     let line = '';
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+    for (const word of paragraph.split(/\s+/).filter(Boolean).flatMap((w) => pieces(w, size, bold, maxWidth))) {
       const next = line ? `${line} ${word}` : word;
       if (line && textWidth(next, size, bold) > maxWidth) {
         lines.push(line);
@@ -32,6 +42,16 @@ function wrap(text, size, bold, maxWidth) {
     lines.push(line);
   }
   return lines;
+}
+
+// Text longer than width is shortened with "..." so it never runs into the next column. In a box too narrow even
+// for "...", nothing is printed rather than text outside the box.
+function shorten(s, size, bold, width) {
+  if (!width || textWidth(s, size, bold) <= width) return s;
+  let out = s;
+  while (out.length > 0 && textWidth(`${out}...`, size, bold) > width) out = out.slice(0, -1);
+  const cut = `${out.trimEnd()}...`;
+  return textWidth(cut, size, bold) <= width ? cut : '';
 }
 
 function createPdf({ title = 'Document' } = {}) {
@@ -45,6 +65,11 @@ function createPdf({ title = 'Document' } = {}) {
     y = PAGE.height - MARGIN;
   }
   newPage();
+
+  const pageAt = (index) => {
+    while (pages.length <= index) pages.push([]);
+    return pages[index];
+  };
 
   const ensure = (height) => {
     if (y - height < MARGIN) newPage();
@@ -71,11 +96,7 @@ function createPdf({ title = 'Document' } = {}) {
       y -= size * LINE;
       for (const c of cells) {
         const b = c.bold ?? bold;
-        let s = latin1(c.text ?? '');
-        if (c.width && textWidth(s, size, b) > c.width) {
-          while (s.length > 1 && textWidth(`${s}...`, size, b) > c.width) s = s.slice(0, -1);
-          s = `${s.trimEnd()}...`;
-        }
+        const s = shorten(latin1(c.text ?? ''), size, b, c.width);
         put(c.align === 'right' ? c.x - textWidth(s, size, b) : c.x, s, size, b);
       }
       return doc;
@@ -94,6 +115,30 @@ function createPdf({ title = 'Document' } = {}) {
     },
     right: PAGE.width - MARGIN,
     left: MARGIN,
+
+    // ---------- Laid-out documents ----------
+    // page: 0 for the first page; pages are added as needed. top: points from the top of the page to the top of the
+    // line. One line inside [x, x + width], aligned left, center or right, shortened with "..." when too long.
+    drawText(page, { x, top, text, size = 10, bold = false, align = 'left', width, gray = false }) {
+      const ops = pageAt(page);
+      const s = shorten(latin1(text ?? ''), size, bold, width);
+      const w = textWidth(s, size, bold);
+      const left = align === 'right' ? x + width - w : align === 'center' ? x + (width - w) / 2 : x;
+      if (gray) ops.push('0.35 0.35 0.35 rg');
+      ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${left.toFixed(2)} ${(PAGE.height - top - size).toFixed(2)} Td (${escape(s)}) Tj ET`);
+      if (gray) ops.push('0 0 0 rg');
+      return doc;
+    },
+    drawLine(page, { x, top, width }) {
+      const y0 = (PAGE.height - top).toFixed(2);
+      pageAt(page).push(`0.6 w ${x.toFixed(2)} ${y0} m ${(x + width).toFixed(2)} ${y0} l S`);
+      return doc;
+    },
+    // The lines a text takes inside a width (for laying out before drawing).
+    wrapText: (text, size, bold, width) => wrap(latin1(text ?? ''), size, bold, width),
+    get pageCount() {
+      return pages.length;
+    },
 
     toBuffer() {
       const objects = [];
