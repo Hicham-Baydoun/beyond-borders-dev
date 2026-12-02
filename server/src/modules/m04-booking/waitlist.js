@@ -181,23 +181,34 @@ async function expireOffers() {
 
 // ---------- Staff ----------
 
-async function forDeparture(departureId) {
+// Branch staff see their branch's customers only (a super admin: everyone); the positions stay those of the whole
+// list.
+async function forDeparture(departureId, user) {
   const rows = await repo.waitlistForDeparture(departureId);
   const customers = await accounts().customersByIds([...new Set(rows.map((e) => e.customerId))]);
   let position = 0;
-  return rows.map((e) => {
-    const c = customers.get(e.customerId);
-    return entryDto(e, {
-      position: e.status === 'WAITING' ? (position += 1) : null,
-      customer: c ? { id: c.id, fullName: c.fullName, email: c.email, phone: c.phone } : null,
-    });
-  });
+  return rows
+    .map((e) => {
+      const c = customers.get(e.customerId);
+      return {
+        c,
+        entry: entryDto(e, {
+          position: e.status === 'WAITING' ? (position += 1) : null,
+          customer: c ? { id: c.id, fullName: c.fullName, email: c.email, phone: c.phone } : null,
+        }),
+      };
+    })
+    .filter(({ c }) => (c ? accounts().seesCustomer(user, c) : accounts().branchScope(user) === null))
+    .map(({ entry }) => entry);
 }
 
-// An agent offers the places by hand (for example to a phone customer), in any order, if they are free.
+// An agent offers the places by hand (for example to a phone customer), in any order, if they are free. Only to a
+// customer of their branch (another branch's entry is 404).
 async function offerByHand(staff, id) {
   const e = await repo.findWaitlistEntry(id);
   if (!e) throw notFound(MSG.notFound);
+  const c = (await accounts().customersByIds([e.customerId])).get(e.customerId);
+  if (c ? !accounts().seesCustomer(staff, c) : accounts().branchScope(staff) !== null) throw notFound(MSG.notFound);
   if (e.status !== 'WAITING') throw conflict(MSG.notWaiting);
   await openDepartureOrFail(e.departureId); // never invite to a cancelled, departed or archived trip
   const offer = await prisma.$transaction(async (tx) => {

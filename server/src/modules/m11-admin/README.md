@@ -6,6 +6,9 @@
 
 **API resources:** /admin, /maintenance/upcoming (public, read by the site-wide banner)
 
+**Who:** maintenance, settings and the audit log concern the whole agency, so only super admins use them; branch
+administrators get 403. Branch administrators keep their branch's expenses and alerts, and read the cancellation rules.
+
 **Maintenance rules (NFR-AVA-01):** announced at least 24 h ahead; start and end between 00:00 and 06:00
 agency time (`TIME_ZONE`, default Asia/Beirut) on the same night; actual times are recorded afterwards.
 
@@ -15,7 +18,7 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
 
 - `audit.js` listens to every event on the bus and writes one entry: actor (staff, customer, visitor or System),
   action (the event name), record (booking reference, staff, customer...) and details. Modules only emit events.
-- `GET /admin/audit` (administrators): filters actor, action prefix, entity, entityId, from/to (agency days), page
+- `GET /admin/audit` (super admins; the log records every branch): filters actor, action prefix, entity, entityId, from/to (agency days), page
   of 50. Every write route answers 405, and the database refuses UPDATE, DELETE and TRUNCATE on audit_log_entry
   (trigger in migration 20261130150000).
 

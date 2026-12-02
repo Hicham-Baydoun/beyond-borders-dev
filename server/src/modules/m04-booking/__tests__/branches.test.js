@@ -1,5 +1,5 @@
-// BRN-01 (KAN-95) every booking records its branch, staff see their branch and online bookings;
-// BRN-02 (KAN-96) payments and refunds follow the booking's branch.
+// BRN-01 (KAN-95) every booking records its branch; staff see their branch's bookings and the online bookings of
+// their branch's customers. BRN-02 (KAN-96) payments and refunds follow the same rule.
 const { createApp } = require('../../../app');
 const prisma = require('../../../lib/prisma');
 const clock = require('../../../lib/clock');
@@ -22,7 +22,8 @@ let hamra;
 let omar; // Tripoli agent
 let nour; // Hamra agent
 let hicham; // super admin
-let karim;
+let karim; // a Tripoli customer
+let lina; // a Hamra customer
 beforeAll(async () => {
   await f.cleanup();
   tripoli = await f.branch(`Tripoli ${f.label}`);
@@ -30,7 +31,8 @@ beforeAll(async () => {
   omar = await f.staff('AGENT', { fullName: 'Omar Itani', branchId: tripoli.id });
   nour = await f.staff('AGENT', { fullName: 'Nour Saleh', branchId: hamra.id });
   hicham = await f.staff('SUPER_ADMIN', { fullName: 'Hicham Baydoun' });
-  karim = await f.customer({ fullName: 'Karim Haddad' });
+  karim = await f.customer({ fullName: 'Karim Haddad', branchId: tripoli.id });
+  lina = await f.customer({ fullName: 'Lina Haddad', branchId: hamra.id });
   trip = await f.trip({ price: 890, places: 40, departures: [['2027-07-03', '2027-07-08']] });
 });
 beforeEach(() => clock.setNow('2027-03-01T09:00:00Z'));
@@ -75,39 +77,63 @@ describe('BRN-01 the branch on every booking', () => {
     );
   });
 
-  test('Hamra staff see Hamra and online bookings, not Tripoli ones, but can open any booking by reference', async () => {
-    const tri = await f.booking({ departure: trip.departure, customerId: karim.id, holdUntil: HELD });
-    await prisma.booking.update({ where: { id: tri.id }, data: { branchId: tripoli.id } });
-    const onl = await f.booking({ departure: trip.departure, customerId: karim.id, holdUntil: HELD });
+  test("Hamra staff see Hamra's bookings and their own customers' online bookings; nothing else, even by reference", async () => {
+    const at = async (customerId, branchId) => {
+      const b = await f.booking({ departure: trip.departure, customerId, holdUntil: HELD });
+      return branchId ? prisma.booking.update({ where: { id: b.id }, data: { branchId } }) : b;
+    };
+    const tri = await at(karim.id, tripoli.id); // made in Tripoli
+    const ham = await at(karim.id, hamra.id); // a Tripoli customer who walked into Hamra
+    const karimOnline = await at(karim.id, null); // online, Tripoli's customer
+    const linaOnline = await at(lina.id, null); // online, Hamra's customer
     const asNour = await f.loggedIn(app, nour);
-    const refs = (await asNour.get(`/api/v1/bookings?customerId=${karim.id}`).expect(200)).body.bookings.map(
-      (b) => b.reference,
-    );
-    expect(refs).toContain(onl.reference);
-    expect(refs).not.toContain(tri.reference);
-    expect(
-      (
-        await asNour.get(`/api/v1/bookings?customerId=${karim.id}&branchId=${tripoli.id}`).expect(200)
-      ).body.bookings.map((b) => b.reference),
-    ).not.toContain(tri.reference); // the filter can't widen their view
-    await asNour.get(`/api/v1/bookings/${tri.reference}`).expect(200);
+    const refsOf = async (as, query) => (await as.get(`/api/v1/bookings?${query}`).expect(200)).body.bookings.map((b) => b.reference);
+
+    const karims = await refsOf(asNour, `customerId=${karim.id}`);
+    expect(karims).toContain(ham.reference);
+    expect(karims).not.toContain(tri.reference);
+    expect(karims).not.toContain(karimOnline.reference);
+    expect(await refsOf(asNour, `customerId=${lina.id}`)).toContain(linaOnline.reference);
+    expect(await refsOf(asNour, `customerId=${karim.id}&branchId=${tripoli.id}`)).not.toContain(tri.reference); // the filter can't widen it
+
+    await asNour.get(`/api/v1/bookings/${ham.reference}`).expect(200);
+    await asNour.get(`/api/v1/bookings/${linaOnline.reference}`).expect(200);
+    await asNour.get(`/api/v1/bookings/${tri.reference}`).expect(404);
+    await asNour.get(`/api/v1/bookings/${karimOnline.reference}`).expect(404);
+    await asNour.get(`/api/v1/documents/invoice/${karimOnline.reference}`).expect(404);
+
+    // Tripoli sees its own and its customer's online booking, not the one made in Hamra.
+    const asOmar = await f.loggedIn(app, omar);
+    const omars = await refsOf(asOmar, `customerId=${karim.id}`);
+    expect(omars).toEqual(expect.arrayContaining([tri.reference, karimOnline.reference]));
+    expect(omars).not.toContain(ham.reference);
   });
 
-  test("another branch's booking can't be changed or cancelled by branch staff (403); head office can", async () => {
+  test("an online booking of a customer with no branch is head office's only", async () => {
+    const walkIn = await f.customer({ fullName: 'Head Office Customer', branchId: null });
+    const b = await f.booking({ departure: trip.departure, customerId: walkIn.id, holdUntil: HELD });
+    await (await f.loggedIn(app, nour)).get(`/api/v1/bookings/${b.reference}`).expect(404);
+    await (await f.loggedIn(app, omar)).get(`/api/v1/bookings/${b.reference}`).expect(404);
+    await (await f.loggedIn(app, hicham)).get(`/api/v1/bookings/${b.reference}`).expect(200);
+  });
+
+  test("an agent books only for their branch's customers; head office for anyone", async () => {
+    const asNour = await f.loggedIn(app, nour);
+    await book(asNour).expect(404); // Karim is Tripoli's
+    await book(asNour, { customerId: lina.id, travelers: [traveler('Lina Haddad')] }).expect(201);
+    await book(await f.loggedIn(app, hicham), { branchId: hamra.id }).expect(201);
+  });
+
+  test("another branch's booking can't be changed or cancelled by branch staff; head office can", async () => {
     const tri = await f.booking({ departure: trip.departure, customerId: karim.id, holdUntil: HELD });
     await prisma.booking.update({ where: { id: tri.id }, data: { branchId: tripoli.id } });
     const asNour = await f.loggedIn(app, nour);
+    await asNour.post(`/api/v1/bookings/${tri.reference}/cancel`).send({ reason: 'Wrong branch' }).expect(404); // she can't see it
     const res = await asNour
-      .post(`/api/v1/bookings/${tri.reference}/cancel`)
-      .send({ reason: 'Wrong branch' })
-      .expect(403);
-    expect(res.body.error).toBe(
-      `This booking belongs to ${tripoli.name}. Ask that branch or head office to change it.`,
-    );
-    await asNour
       .post('/api/v1/payments/office')
       .send({ reference: tri.reference, amount: '890', method: 'CASH', paidOn: '2027-03-01', receiptNo: 'R-X' })
       .expect(403);
+    expect(res.body.error).toBe(`This booking belongs to ${tripoli.name}. Ask that branch or head office to change it.`);
     await (
       await f.loggedIn(app, hicham)
     )
@@ -150,7 +176,7 @@ describe('BRN-02 payments and refunds by branch', () => {
     return { booking: b, refund };
   }
 
-  test("a Tripoli agent's refund list has Tripoli and online refunds only; a Hamra agent can't pay back a Tripoli refund", async () => {
+  test("a Tripoli agent's refund list has Tripoli's and its customers' online refunds only; a Hamra agent can't pay back a Tripoli refund", async () => {
     const tri = await cashRefund(tripoli.id);
     const ham = await cashRefund(hamra.id);
     const onl = await cashRefund(null);
@@ -160,6 +186,9 @@ describe('BRN-02 payments and refunds by branch', () => {
     expect(ids).not.toContain(ham.refund.id);
 
     const asNour = await f.loggedIn(app, nour);
+    const nours = (await asNour.get('/api/v1/payments/refunds?status=PENDING').expect(200)).body.refunds.map((r) => r.id);
+    expect(nours).toContain(ham.refund.id);
+    expect(nours).not.toContain(onl.refund.id); // Karim's online booking is Tripoli's
     await asNour
       .post(`/api/v1/payments/refunds/${tri.refund.id}/complete`)
       .send({ paidOn: '2027-03-01', receiptNo: 'RF-1' })

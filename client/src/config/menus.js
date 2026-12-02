@@ -4,6 +4,9 @@
 // Public header (Layout.jsx): VISITOR and CUSTOMER.
 // Staff side menu (StaffLayout.jsx): AGENT gets the front desk; ADMINISTRATOR (one branch) and SUPER_ADMIN
 // (head office, every branch) also get administration. An item with `roles` shows only to those roles.
+// A branch administrator runs one branch (its staff, expenses, alerts and reports). What every branch shares
+// (branches, catalog, promo codes, reviews, maintenance, settings, the audit log and the email outbox) is head
+// office's: those items are SUPER_ADMIN only, and the server answers 403 to anyone else.
 
 import { STAFF_ROLES } from '@bb/shared';
 
@@ -35,18 +38,18 @@ const administration = {
   title: 'Administration',
   items: [
     { to: '/admin/branches', label: 'Branches', icon: 'branch', ticket: 'Branches', built: true, roles: ['SUPER_ADMIN'] },
-    { to: '/admin/catalog', label: 'Catalog', icon: 'globe', ticket: 'M2 Catalog (KAN-7)', built: true },
+    { to: '/admin/catalog', label: 'Catalog', icon: 'globe', ticket: 'M2 Catalog (KAN-7)', built: true, roles: ['SUPER_ADMIN'] },
     { to: '/admin/staff', label: 'Staff', icon: 'badge', ticket: 'FR-ACC-06 (KAN-25)', built: true },
-    { to: '/admin/maintenance', label: 'Maintenance', icon: 'moon', ticket: 'NFR-AVA-01 (KAN-72)', built: true },
+    { to: '/admin/maintenance', label: 'Maintenance', icon: 'moon', ticket: 'NFR-AVA-01 (KAN-72)', built: true, roles: ['SUPER_ADMIN'] },
     { to: '/admin/expenses', label: 'Expenses', icon: 'tag', ticket: 'BRN-05 (KAN-98)', built: true },
     { to: '/admin/cancellation-policy', label: 'Cancellation rules', icon: 'scale', ticket: 'FR-ADM-04 (KAN-67)', built: true },
     { to: '/admin/alerts', label: 'Alerts', icon: 'card', ticket: 'ALERT-01 (KAN-101)', built: true },
-    { to: '/admin/reviews', label: 'Reviews', icon: 'star', ticket: 'FR-REV-02 (KAN-61)', built: true },
-    { to: '/admin/promo-codes', label: 'Promo codes', icon: 'tag', ticket: 'ENH-05 (KAN-110)', built: true },
+    { to: '/admin/reviews', label: 'Reviews', icon: 'star', ticket: 'FR-REV-02 (KAN-61)', built: true, roles: ['SUPER_ADMIN'] },
+    { to: '/admin/promo-codes', label: 'Promo codes', icon: 'tag', ticket: 'ENH-05 (KAN-110)', built: true, roles: ['SUPER_ADMIN'] },
     { to: '/admin/reports', label: 'Reports', icon: 'chart', ticket: 'M10 Reports (KAN-15)', built: true },
-    { to: '/admin/audit', label: 'Audit log', icon: 'list', ticket: 'FR-ADM-02 (KAN-66)', built: true },
-    { to: '/admin/emails', label: 'Email outbox', icon: 'mail', ticket: 'FR-NOT-01 (KAN-56)', built: true },
-    { to: '/admin/settings', label: 'Settings', icon: 'cog', ticket: 'M11 Admin (KAN-16)', built: true },
+    { to: '/admin/audit', label: 'Audit log', icon: 'list', ticket: 'FR-ADM-02 (KAN-66)', built: true, roles: ['SUPER_ADMIN'] },
+    { to: '/admin/emails', label: 'Email outbox', icon: 'mail', ticket: 'FR-NOT-01 (KAN-56)', built: true, roles: ['SUPER_ADMIN'] },
+    { to: '/admin/settings', label: 'Settings', icon: 'cog', ticket: 'M11 Admin (KAN-16)', built: true, roles: ['SUPER_ADMIN'] },
   ],
 };
 

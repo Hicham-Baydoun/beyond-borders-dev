@@ -2,9 +2,59 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { Alert, Button, Checkbox, Input } from '../../components/ui';
+import { Alert, Button, Checkbox, Input, Select } from '../../components/ui';
 import { useTranslation } from 'react-i18next';
 import { localizeError } from '../../lib/formErrors.js';
+
+// The customer's branch: its team sees the account and helps with bookings. A closed branch is not in the list, so
+// the customer is asked to choose an open one.
+function MyBranch() {
+  const { t } = useTranslation();
+  const [state, setState] = useState(null); // { branch, branches }
+  const [loadError, setLoadError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [result, setResult] = useState(null); // { tone, message }
+  const load = useCallback(() => {
+    setLoadError(null);
+    api('/profile/branch').then(setState).catch(setLoadError);
+  }, []);
+  useEffect(load, [load]);
+  async function change(branchId) {
+    if (!branchId || saving) return;
+    setSaving(true);
+    setResult(null);
+    try {
+      const r = await api('/profile/branch', { method: 'PUT', body: { branchId: Number(branchId) } });
+      setState(r);
+      setResult({ tone: 'success', message: localizeError(r.message, t) });
+    } catch (err) {
+      setResult({ tone: 'danger', message: localizeError(err.message, t) });
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (loadError) {
+    return <Alert tone="danger" title={t('profilePage.branchLoadError')}><Button variant="secondary" onClick={load}>{t('profilePage.retry')}</Button></Alert>;
+  }
+  if (!state) return null;
+  const current = state.branch && state.branches.some((b) => b.id === state.branch.id) ? String(state.branch.id) : '';
+  return (
+    <section className="space-y-2">
+      <h2 className="text-2xl">{t('profilePage.branchTitle')}</h2>
+      <p>{t('profilePage.branchInfo')}</p>
+      <Select
+        label={t('profilePage.branchLabel')}
+        className="max-w-sm"
+        value={current}
+        disabled={saving}
+        placeholder={t('profilePage.branchPlaceholder')}
+        options={state.branches.map((b) => ({ value: String(b.id), label: `${b.name} (${b.city})` }))}
+        onChange={(e) => change(e.target.value)}
+      />
+      {result && <Alert tone={result.tone} title={result.message} />}
+    </section>
+  );
+}
 
 export default function Profile() {
   const { t } = useTranslation();
@@ -46,6 +96,7 @@ export default function Profile() {
   }
   return <main className="space-y-6">
     <h1 className="text-4xl">{t('profilePage.title')}</h1><p>{user.name} · {user.email}</p>
+    <MyBranch />
     {whatsappLoadError && <Alert tone="danger" title={t('profilePage.whatsappLoadError')}>
       <Button variant="secondary" onClick={loadWhatsapp}>{t('profilePage.retry')}</Button></Alert>}
     {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">{t('profilePage.whatsappTitle')}</h2>
