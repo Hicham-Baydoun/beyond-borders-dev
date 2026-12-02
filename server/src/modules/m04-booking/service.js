@@ -898,6 +898,7 @@ async function documentData(bookingId) {
       email: customer.email,
       phone: customer.phone,
       language: customer.language ?? 'en',
+      whatsappOptIn: customer.whatsappOptIn, // ENH-12
     },
     travelers: b.travelers.map((t) => ({
       fullName: t.fullName,

@@ -120,6 +120,12 @@ enum TokenPurpose {
   PAYMENT_LINK // ENH-06: pay one booking by card without logging in; ends with the booking's hold
 }
 
+// ENH-12 (KAN-117): how an outbox message is sent.
+enum MessageChannel {
+  EMAIL
+  WHATSAPP
+}
+
 enum EmailStatus {
   WAITING
   SENT
@@ -132,6 +138,7 @@ model Customer {
   staffNotes CustomerNote[]
   staffTags CustomerTagLink[]
   deletedAt         DateTime?
+  whatsappOptIn     Boolean       @default(false) // ENH-12 (KAN-117): ticked at sign-up or on the profile
   id                Int           @id @default(autoincrement())
   fullName          String
   email             String        @unique
@@ -574,6 +581,12 @@ model EmailMessage {
   bodyText    String?
   attachments Json? // [{ filename, path }]
   status      EmailStatus @default(WAITING)
+  // ENH-12 (KAN-117): WHATSAPP rows hold the template name in subject, its parameters (JSON) in bodyText and a
+  // readable copy in bodyHtml; recipient is the phone number in international format.
+  channel     MessageChannel @default(EMAIL)
+  // WHATSAPP rows: the customer, whose consent and phone number are read again just before sending (no relation:
+  // M8 asks M1 through its service).
+  customerId  Int?
   attempts    Int         @default(0)
   lastError   String?
   nextTryAt   DateTime    @default(now())
@@ -588,6 +601,8 @@ model EmailMessage {
   createdAt   DateTime    @default(now())
 
   @@index([status, nextTryAt])
+  @@index([channel])
+  @@index([customerId])
   @@map("email_message")
 }
 

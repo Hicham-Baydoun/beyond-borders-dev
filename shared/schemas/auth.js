@@ -28,6 +28,8 @@ const register = z.object({
     ),
   language: z.enum(['en', 'ar']).default('en'),
   password: newPassword,
+  // ENH-12 (KAN-117): also send booking updates on WhatsApp (offered only when the site has WhatsApp on).
+  whatsappOptIn: z.boolean().optional(),
 });
 
 const login = z.object({
