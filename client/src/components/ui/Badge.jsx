@@ -1,5 +1,6 @@
 // A badge always shows text and an icon next to its color, so color is never the only signal.
 import { cx } from './cx.js';
+import { useTranslation } from 'react-i18next';
 
 const tones = {
   neutral: 'bg-slate-100 text-slate-700 ring-slate-200',
@@ -36,10 +37,12 @@ const bookingStatus = {
 };
 
 export function BookingStatusBadge({ status }) {
+  const { t } = useTranslation();
   const s = bookingStatus[status] ?? { label: status, tone: 'neutral' };
   return (
     <Badge tone={s.tone} icon={s.icon}>
-      {s.label}
+      {t(`bookingStatus.${status}`, { defaultValue: s.label })}
     </Badge>
   );
 }
+

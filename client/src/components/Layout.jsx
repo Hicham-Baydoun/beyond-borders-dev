@@ -12,6 +12,10 @@ import SettingsMenu, { PinIcon } from './SettingsMenu.jsx';
 import { useLocationPref } from '../lib/location.jsx';
 import { useSavedTrips } from '../lib/savedTrips.jsx';
 import { Button, cx, useToast } from './ui';
+import { useTranslation } from 'react-i18next';
+import i18n, { persistLanguage } from '../lib/i18n.js';
+
+const NAV_KEYS = { '/search': 'exploreTrips', '/my-bookings': 'myBookings', '/saved-trips': 'savedTrips', '/profile': 'profile' };
 
 // The public menu for visitors and customers comes from config/menus.js (FR-ACC-04, TC-ACC-04-01).
 // Staff who visit the public site keep the visitor menu plus a link back to their dashboard (their name).
@@ -43,25 +47,28 @@ function NavItem({ to, label, onClick, large = false, count = 0 }) {
 }
 
 function ApiStatus() {
-  const [state, setState] = useState({ tone: 'checking', text: 'Checking system status' });
+  const { t } = useTranslation();
+  const [state, setState] = useState('checking');
   useEffect(() => {
     api('/health')
       .then((h) =>
-        setState(h.database === 'up' ? { tone: 'up', text: 'All systems operational' } : { tone: 'down', text: 'Database unavailable' }),
+        setState(h.database === 'up' ? 'up' : 'databaseDown'),
       )
-      .catch(() => setState({ tone: 'down', text: 'API not reachable' }));
+      .catch(() => setState('apiDown'));
   }, []);
-  const dot = { checking: 'bg-primary-400', up: 'bg-success-600', down: 'bg-danger-600' }[state.tone];
+  const dot = { checking: 'bg-primary-400', up: 'bg-success-600', databaseDown: 'bg-danger-600', apiDown: 'bg-danger-600' }[state];
+  const label = { checking: 'checkingStatus', up: 'allSystemsOperational', databaseDown: 'databaseUnavailable', apiDown: 'apiNotReachable' }[state];
   return (
     <span className="inline-flex items-center gap-2">
       <span className={cx('h-1.5 w-1.5 rounded-full', dot)} aria-hidden="true" />
-      {state.text}
+      {t(label)}
     </span>
   );
 }
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, setUser } = useAuth();
+  const { t } = useTranslation();
   const { city } = useLocationPref();
   const toast = useToast();
   const navigate = useNavigate();
@@ -70,6 +77,8 @@ export default function Layout() {
   const isHome = location.pathname === '/';
   const links = publicMenus[user?.role] ?? publicMenus.VISITOR;
   const counts = { savedTrips: useSavedTrips().count }; // menus.js `count`
+  // The menu labels in the chosen language (menus.js keeps the English ones).
+  const navLabel = (l) => (NAV_KEYS[l.to] ? t(NAV_KEYS[l.to]) : l.label);
 
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
@@ -78,28 +87,57 @@ export default function Layout() {
       await logout();
       navigate('/', { replace: true });
     } catch (err) {
-      toast.error('You are still logged in', `${err.message} Try logging out again.`);
+      toast.error(t('stillLoggedIn'), `${err.message} ${t('retryLogout')}`);
     }
   };
 
+  async function changeLanguage(event) {
+    const language = event.target.value;
+    if (user?.role === 'CUSTOMER') {
+      try {
+        await api('/profile/language', { method: 'PATCH', body: { language } });
+        // Only the customer who asked, if still logged in: a late answer must never bring back a logged-out user.
+        setUser((current) => (current && current.kind === user.kind && current.id === user.id ? { ...current, language } : current));
+      } catch (err) {
+        toast.error(t('languageNotSaved'), err.message);
+        return;
+      }
+    }
+    persistLanguage(language);
+    i18n.changeLanguage(language);
+  }
+
   const account = user ? (
     <>
-      <Link to={roleHome[user.role] ?? '/'} className="min-w-0 max-w-[11rem] truncate text-[0.72rem] font-medium uppercase tracking-[0.2em] hover:text-accent-700" title={user.name}>
+      <Link
+        to={roleHome[user.role] ?? '/'}
+        className="min-w-0 max-w-[11rem] truncate text-[0.72rem] font-medium uppercase tracking-[0.2em] hover:text-accent-700"
+        title={user.name}
+      >
         {user.name}
       </Link>
-      <Button variant="secondary" size="sm" onClick={signOut}>Log out</Button>
+      <Button variant="secondary" size="sm" onClick={signOut}>
+        {t('logOut')}
+      </Button>
     </>
   ) : (
     <>
-      <Link to="/login" className="text-[0.72rem] font-medium uppercase tracking-[0.2em] hover:text-accent-700">Log in</Link>
-      <Button to="/register" size="sm">Create account</Button>
+      <Link to="/login" className="text-[0.72rem] font-medium uppercase tracking-[0.2em] hover:text-accent-700">
+        {t('login')}
+      </Link>
+      <Button to="/register" size="sm">
+        {t('createAccount')}
+      </Button>
     </>
   );
 
   return (
     <div className="flex min-h-screen flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-paper focus:px-4 focus:py-2">
-        Skip to content
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-paper focus:px-4 focus:py-2"
+      >
+        {t('skipToContent')}
       </a>
 
       {/* Planned maintenance notice for everyone (NFR-AVA-01); renders nothing when none is announced */}
@@ -108,33 +146,42 @@ export default function Layout() {
       {/* Announcement strip: the visitor's location on the left */}
       <div className="on-night bg-night text-paper">
         <div className="container-page flex h-8 items-center justify-between gap-3 text-[0.65rem] uppercase tracking-[0.28em]">
-          <span className="inline-flex items-center gap-1.5" title="Your location. Change it in Settings.">
+          <span className="inline-flex items-center gap-1.5" title={t('locationTitle')}>
             <PinIcon className="h-3.5 w-3.5 text-accent-300" />
-            <span className="sr-only">Your location:</span>
+            <span className="sr-only">{t('locationLabel')}</span>
             {city}
           </span>
-          <span className="hidden text-accent-300 sm:inline">Season 2027 · Departures from Beirut</span>
+          <span className="hidden text-accent-300 sm:inline">{t('departuresFromBeirut')}</span>
         </div>
       </div>
 
       <header className="sticky top-0 z-40 border-b border-primary-900/15 bg-paper/95 backdrop-blur">
-        <nav className="container-page flex h-[4.5rem] items-center gap-3 md:gap-10" aria-label="Main">
+        <nav className="container-page flex h-[4.5rem] items-center gap-3 md:gap-10" aria-label={t('mainNavigation')}>
           <Logo />
           <div className="hidden items-center gap-7 md:flex">
-            {links.map((l) => <NavItem key={l.to} {...l} count={counts[l.count]} />)}
+            {links.map((l) => (
+              <NavItem key={l.to} {...l} count={counts[l.count]} label={navLabel(l)} />
+            ))}
           </div>
-          <div className="ml-auto flex items-center gap-1 md:gap-5">
+          <div className="ms-auto flex items-center gap-1 md:gap-5">
             <div className="hidden items-center gap-5 md:flex">{account}</div>
-            <SettingsMenu />
+            <SettingsMenu language={{ value: i18n.language, onChange: changeLanguage }} />
             <button
               type="button"
-              className="-mr-2 flex h-11 w-11 items-center justify-center md:hidden"
+              className="-me-2 flex h-11 w-11 items-center justify-center md:hidden"
               aria-expanded={menuOpen}
               aria-controls="mobile-menu"
-              aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-label={t(menuOpen ? 'closeMenu' : 'openMenu')}
               onClick={() => setMenuOpen((o) => !o)}
             >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-6 w-6"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+              >
                 {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M3 8h18M3 16h18" />}
               </svg>
             </button>
@@ -143,7 +190,9 @@ export default function Layout() {
         {menuOpen && (
           <div id="mobile-menu" className="animate-fade-in border-t border-primary-900/15 bg-paper md:hidden">
             <div className="container-page flex flex-col py-4">
-              {links.map((l) => <NavItem key={l.to} {...l} count={counts[l.count]} large />)}
+              {links.map((l) => (
+                <NavItem key={l.to} {...l} count={counts[l.count]} label={navLabel(l)} large />
+              ))}
               <div className="rule my-4" />
               <div className="flex items-center justify-between gap-4">{account}</div>
             </div>
@@ -160,21 +209,41 @@ export default function Layout() {
         <div className="container-page pt-16">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
             <div className="max-w-sm space-y-4">
-              <p className="font-display text-2xl italic text-paper">“The world is a book, and those who do not travel read only one page.”</p>
-              <p className="text-sm text-primary-300">Hand-picked packages from Beirut, with real people behind every booking.</p>
+              <p className="font-display text-2xl italic text-paper">
+                {t('footerQuote')}
+              </p>
+              <p className="text-sm text-primary-300">
+                {t('footerIntro')}
+              </p>
             </div>
             <div>
-              <h2 className="eyebrow font-sans text-accent-300">Travel</h2>
+              <h2 className="eyebrow font-sans text-accent-300">{t('travel')}</h2>
               <ul className="mt-4 space-y-2.5 text-sm">
-                <li><Link to="/search" className="hover:text-paper">Explore trips</Link></li>
-                <li><Link to="/my-bookings" className="hover:text-paper">My bookings</Link></li>
+                <li>
+                  <Link to="/search" className="hover:text-paper">
+                    {t('exploreTrips')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/my-bookings" className="hover:text-paper">
+                    {t('myBookings')}
+                  </Link>
+                </li>
               </ul>
             </div>
             <div>
-              <h2 className="eyebrow font-sans text-accent-300">Account</h2>
+              <h2 className="eyebrow font-sans text-accent-300">{t('account')}</h2>
               <ul className="mt-4 space-y-2.5 text-sm">
-                <li><Link to="/login" className="hover:text-paper">Log in</Link></li>
-                <li><Link to="/register" className="hover:text-paper">Create account</Link></li>
+                <li>
+                  <Link to="/login" className="hover:text-paper">
+                    {t('login')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/register" className="hover:text-paper">
+                    {t('createAccount')}
+                  </Link>
+                </li>
               </ul>
             </div>
           </div>
@@ -182,19 +251,24 @@ export default function Layout() {
           {/* Oversized wordmark */}
           <div className="mt-16 flex items-end gap-4 border-t border-white/10 pt-8 sm:gap-6">
             <LogoMark className="h-14 w-14 shrink-0 text-accent-300 sm:h-24 sm:w-24" />
-            <p aria-hidden="true" className="font-display text-[13vw] uppercase leading-[0.8] tracking-tight text-paper lg:text-[9.5rem]">
+            <p
+              aria-hidden="true"
+              className="font-display text-[13vw] uppercase leading-[0.8] tracking-tight text-paper lg:text-[9.5rem]"
+            >
               Beyond
               <br />
               Borders
             </p>
           </div>
-          <p className="eyebrow mt-4 text-primary-300">Where dreams travel further</p>
+          <p className="eyebrow mt-4 text-primary-300">{t('tagline')}</p>
         </div>
         <div className="mt-10 border-t border-white/10">
           <div className="container-page flex flex-col gap-2 py-5 text-[0.7rem] uppercase tracking-[0.2em] text-primary-400 sm:flex-row sm:items-center sm:justify-between">
             <span>
               © {new Date().getFullYear()} Beyond Borders Travel · CSC 490 ·{' '}
-              <Link to="/credits" className="hover:text-paper">Photo credits</Link>
+              <Link to="/credits" className="hover:text-paper">
+                {t('photoCredits')}
+              </Link>
             </span>
             <ApiStatus />
           </div>
@@ -203,3 +277,4 @@ export default function Layout() {
     </div>
   );
 }
+

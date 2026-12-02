@@ -14,4 +14,5 @@ module.exports = {
   ...require('./schemas/review'),
   ...require('./priceCategory'),
   ...require('./rooms'),
+  ...require('./invoiceLayout'),
 };

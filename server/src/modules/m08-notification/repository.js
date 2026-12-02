@@ -2,12 +2,15 @@
 const prisma = require('../../lib/prisma');
 
 // Null when an email with the same dedupe key already exists (the event was handled before).
-async function create(data) {
-  if (data.linkExpiresAt) {
+// limitLinks: false for an email that expires but holds no one-time link (a waiting-list offer, ENH-01): it is
+// neither held back by the link limit nor counted in it.
+const NOT_A_LINK = [{ dedupeKey: null }, { NOT: { dedupeKey: { startsWith: 'waitlist-offer:' } } }];
+async function create(data, { limitLinks = true } = {}) {
+  if (data.linkExpiresAt && limitLinks) {
     const since = new Date(data.createdAt.getTime() - 3600000);
     return prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${data.recipient.toLowerCase()}, 123))`;
-      const count = await tx.emailMessage.count({ where: { recipient: { equals: data.recipient, mode: 'insensitive' }, linkExpiresAt: { not: null }, createdAt: { gt: since } } });
+      const count = await tx.emailMessage.count({ where: { recipient: { equals: data.recipient, mode: 'insensitive' }, linkExpiresAt: { not: null }, createdAt: { gt: since }, OR: NOT_A_LINK } });
       if (count >= 3) return null;
       return tx.emailMessage.create({ data });
     });

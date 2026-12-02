@@ -2,11 +2,12 @@
 // value / onChange use "YYYY-MM-DD" (same as <input type="date">), or '' for any date.
 // Past days are disabled, today is outlined, and `marked` dates (e.g. departures) get a gold dot.
 // Keyboard: arrow keys move between days, PageUp / PageDown change month, Escape closes.
+import { dateLocale } from '../../lib/format.js';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cx } from './cx.js';
+import { useTranslation } from 'react-i18next';
+import { formatNumber } from '../../lib/price.js';
 
-const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MAX_MONTHS_AHEAD = 24;
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -14,9 +15,13 @@ const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 const parse = (v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? { y: +v.slice(0, 4), m: +v.slice(5, 7) - 1, d: +v.slice(8) } : null);
 const daysIn = (y, m) => new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
 const mondayIndex = (y, m) => (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7;
-const label = (p) => new Date(Date.UTC(p.y, p.m, p.d)).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+// "Wed, 15 September 2027" in English, as before.
+const calendarDateLabel = (p, locale) => new Date(Date.UTC(p.y, p.m, p.d)).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-export default function DateCalendar({ id, value, onChange, marked = [], placeholder = 'Any date', buttonClassName, className }) {
+export default function DateCalendar({ id, value, onChange, marked = [], placeholder, buttonClassName, className }) {
+  const { t, i18n } = useTranslation();
   const autoId = useId();
   const btnId = id || autoId;
   const popId = `${btnId}-popup`;
@@ -25,9 +30,16 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
   const todayIso = iso(today.y, today.m, today.d);
   const selected = parse(value);
   const markedSet = useMemo(() => new Set(marked), [marked]);
+  // English as before (Mo Tu We..., "September 2027" with the year greyed); Arabic from Intl.
+  const arabic = dateLocale(i18n.language) === 'ar';
+  const weekdays = arabic
+    ? Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat('ar', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + i))))
+    : WEEKDAYS_EN;
 
   const [open, setOpen] = useState(false);
   const [view, setView] = useState({ y: today.y, m: today.m });
+  // After `view` exists: reading it above its declaration threw on every render and blanked the home page.
+  const monthLabel = new Intl.DateTimeFormat(dateLocale(i18n.language), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(view.y, view.m, 1)));
   const [focusIso, setFocusIso] = useState(null);
   const root = useRef(null);
   const btn = useRef(null);
@@ -103,9 +115,9 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
         aria-expanded={open}
         aria-controls={open ? popId : undefined}
         onClick={toggle}
-        className={cx('flex w-full items-center justify-between gap-3 text-left', buttonClassName)}
+        className={cx('flex w-full items-center justify-between gap-3 text-start', buttonClassName)}
       >
-        <span className={selected ? '' : 'text-primary-400'}>{selected ? label(selected) : placeholder}</span>
+        <span className={selected ? '' : 'text-primary-400'}>{selected ? calendarDateLabel(selected, dateLocale(i18n.language)) : (placeholder ?? t('calendar.anyDate'))}</span>
         <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0 text-primary-400" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <rect x="3.5" y="5" width="17" height="15" rx="1" />
           <path d="M3.5 10h17M8 3v4M16 3v4" />
@@ -116,39 +128,39 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
         <div
           id={popId}
           role="dialog"
-          aria-label="Choose a departure date"
+          aria-label={t('calendar.chooseDate')}
           onKeyDown={onKeyDown}
-          className="absolute left-0 top-full z-50 mt-3 w-[19.5rem] origin-top animate-pop-in border border-primary-900/10 bg-surface p-4 font-sans shadow-pop"
+          className="absolute start-0 top-full z-50 mt-3 w-[19.5rem] origin-top animate-pop-in border border-primary-900/10 bg-surface p-4 font-sans shadow-pop"
         >
           <div className="flex items-center justify-between">
             <button
               type="button"
-              aria-label="Previous month"
+              aria-label={t('calendar.previousMonth')}
               disabled={monthOffset <= 0}
               onClick={() => shiftMonth(-1)}
               className="flex h-8 w-8 items-center justify-center rounded-full text-lg text-primary-600 transition-colors hover:bg-primary-900/5 disabled:opacity-25"
             >
-              ‹
+              <span className="rtl:rotate-180">‹</span>
             </button>
             <p className="font-display text-xl text-primary-900" aria-live="polite">
-              {MONTHS[view.m]} <span className="text-primary-500">{view.y}</span>
+              {arabic ? monthLabel : <>{MONTHS_EN[view.m]} <span className="text-primary-500">{view.y}</span></>}
             </p>
             <button
               type="button"
-              aria-label="Next month"
+              aria-label={t('calendar.nextMonth')}
               disabled={monthOffset >= MAX_MONTHS_AHEAD}
               onClick={() => shiftMonth(1)}
               className="flex h-8 w-8 items-center justify-center rounded-full text-lg text-primary-600 transition-colors hover:bg-primary-900/5 disabled:opacity-25"
             >
-              ›
+              <span className="rtl:rotate-180">›</span>
             </button>
           </div>
 
           <div className="mt-3 grid grid-cols-7 text-center text-[0.6rem] font-medium uppercase tracking-[0.16em] text-primary-500" aria-hidden="true">
-            {WEEKDAYS.map((w) => <span key={w} className="py-1.5">{w}</span>)}
+            {weekdays.map((w, i) => <span key={i} className="py-1.5">{w}</span>)}
           </div>
 
-          <div ref={grid} role="grid" aria-label={`${MONTHS[view.m]} ${view.y}`} className="grid grid-cols-7 gap-y-0.5">
+          <div ref={grid} role="grid" aria-label={monthLabel} className="grid grid-cols-7 gap-y-0.5">
             {cells.map((d, i) => {
               if (!d) return <span key={`e${i}`} />;
               const dayIso = iso(view.y, view.m, d);
@@ -165,7 +177,7 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
                   disabled={past}
                   tabIndex={tabbable ? 0 : -1}
                   aria-pressed={isSel}
-                  aria-label={`${label({ y: view.y, m: view.m, d })}${hasTrip ? ', departure available' : ''}`}
+                  aria-label={`${calendarDateLabel({ y: view.y, m: view.m, d }, dateLocale(i18n.language))}${hasTrip ? `, ${t('calendar.departureAvailable')}` : ''}`}
                   onClick={() => pick(dayIso)}
                   onFocus={() => setFocusIso(dayIso)}
                   className={cx(
@@ -177,7 +189,7 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
                         : cx('text-primary-800 hover:bg-accent-500/15', isToday && 'ring-1 ring-inset ring-primary-900/40'),
                   )}
                 >
-                  {d}
+                  {formatNumber(d, i18n.language)}
                   {hasTrip && !past && (
                     <span className={cx('absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full', isSel ? 'bg-accent-300' : 'bg-accent-600')} aria-hidden="true" />
                   )}
@@ -187,16 +199,17 @@ export default function DateCalendar({ id, value, onChange, marked = [], placeho
           </div>
 
           <div className="mt-3 flex items-center justify-between border-t border-primary-900/10 pt-3 text-[0.65rem] font-medium uppercase tracking-[0.2em]">
-            <button type="button" onClick={() => pick('')} className="text-primary-500 hover:text-primary-900">Any date</button>
+            <button type="button" onClick={() => pick('')} className="text-primary-500 hover:text-primary-900">{t('calendar.anyDate')}</button>
             {marked.length > 0 && (
               <span className="flex items-center gap-1.5 normal-case tracking-normal text-primary-500">
-                <span className="h-1 w-1 rounded-full bg-accent-600" aria-hidden="true" /> Departure
+                <span className="h-1 w-1 rounded-full bg-accent-600" aria-hidden="true" /> {t('calendar.departure')}
               </span>
             )}
-            <button type="button" onClick={() => pick(todayIso)} className="text-accent-700 hover:text-accent-800">Today</button>
+            <button type="button" onClick={() => pick(todayIso)} className="text-accent-700 hover:text-accent-800">{t('calendar.today')}</button>
           </div>
         </div>
       )}
     </div>
   );
 }
+
