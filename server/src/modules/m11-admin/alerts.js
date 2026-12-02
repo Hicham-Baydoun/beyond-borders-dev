@@ -88,9 +88,14 @@ async function markHandled(id, user) {
   return alertDto(await prisma.adminAlert.findUnique({ where: { id } }), new Set());
 }
 
-// The staff dashboard's badge: open alerts and FAILED emails.
+// The staff dashboard's badge: open alerts, and FAILED emails for super admins (the outbox is theirs; branch
+// administrators get 0).
 async function summary(user) {
-  const [openAlerts, failedEmails] = await Promise.all([prisma.adminAlert.count({ where: { ...visibleTo(user), handledAt: null } }), notifications().countFailed()]);
+  const headOffice = accounts().branchScope(user) === null;
+  const [openAlerts, failedEmails] = await Promise.all([
+    prisma.adminAlert.count({ where: { ...visibleTo(user), handledAt: null } }),
+    headOffice ? notifications().countFailed() : 0,
+  ]);
   return { openAlerts, failedEmails };
 }
 

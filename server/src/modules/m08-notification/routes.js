@@ -1,5 +1,6 @@
-// M8 Notification routes. Mounted under /api/v1. M8 mostly listens to events; these let administrators see the
-// email outbox and send a FAILED email again (FR-NOT-01, Table 27).
+// M8 Notification routes. Mounted under /api/v1. M8 mostly listens to events; these let head office (super admins)
+// see the email outbox and send a FAILED email again (FR-NOT-01, Table 27). The outbox holds the emails of every
+// branch's customers, so branch administrators get 403.
 const express = require('express');
 const { z } = require('zod');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
@@ -7,7 +8,7 @@ const validate = require('../../middleware/validate');
 const controller = require('./controller');
 
 const router = express.Router();
-const admin = requireRole(Roles.ADMINISTRATOR);
+const admin = requireRole(Roles.SUPER_ADMIN);
 
 router.get(
   '/admin/emails',

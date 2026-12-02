@@ -12,12 +12,13 @@
 
 | Role | Branch | Can do |
 | --- | --- | --- |
-| SUPER_ADMIN | none (head office) | Everything an administrator can, in every branch. Opens and closes branches, manages every staff account. |
-| ADMINISTRATOR | one | Administration pages. Staff: only the travel agents of their own branch. |
+| SUPER_ADMIN | none (head office) | Everything an administrator can, in every branch. Opens and closes branches, manages every staff account. Runs what every branch shares: catalog, promo codes, reviews, cancellation rules, settings, maintenance, the audit log, the email outbox and the customer tag list. |
+| ADMINISTRATOR | one | Their own branch only: its travel agents, bookings, payments, cash, expenses, alerts and reports. Reads the cancellation rules. Gets 403 on head office's functions. |
 | AGENT | one | Front desk. |
 
 Routes keep using `requireRole(Roles.ADMINISTRATOR)`: a super admin passes it too. Use `requireRole(Roles.SUPER_ADMIN)`
-for head-office-only functions.
+for head-office-only functions: anything that changes or shows every branch's data (the catalog, settings, the outbox).
+The staff menu marks the same pages `roles: ['SUPER_ADMIN']` (client/src/config/menus.js).
 
 **Showing branch data (bookings, payments, reports):** never filter by hand. Ask M1:
 

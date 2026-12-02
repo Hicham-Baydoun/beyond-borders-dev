@@ -17,7 +17,7 @@ let bad;
 beforeAll(async () => {
   await f.cleanup();
   trip = await f.trip({ name: 'Istanbul' });
-  asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   asAgent = await f.loggedIn(app, await f.staff('AGENT'));
   const rana = await f.customer({ fullName: 'Rana Khoury' });
   const asRana = await f.loggedIn(app, rana);
@@ -93,8 +93,10 @@ describe('ENH-10 agency replies to reviews', () => {
     await asAdmin.patch(`/api/v1/reviews/${good.id}`).send({ hidden: false }).expect(200);
   });
 
-  test('only administrators reply; the reply has at most 1,000 characters', async () => {
+  test('only super admins reply; the reply has at most 1,000 characters', async () => {
     await asAgent.put(`/api/v1/reviews/${good.id}/reply`).send({ reply: 'Hi' }).expect(403);
+    const asBranchAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+    await asBranchAdmin.put(`/api/v1/reviews/${good.id}/reply`).send({ reply: 'Hi' }).expect(403);
     const long = await asAdmin
       .put(`/api/v1/reviews/${good.id}/reply`)
       .send({ reply: 'x'.repeat(1001) })

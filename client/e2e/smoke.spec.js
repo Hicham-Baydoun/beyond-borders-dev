@@ -130,7 +130,7 @@ test.describe('staff area', () => {
     await expect(page.getByRole('cell', { name: new RegExp(E2E_ADMIN.email) })).toBeVisible();
   });
 
-  test('a branch administrator sees only their branch and cannot open Branches', async ({ page }) => {
+  test('a branch administrator sees only their branch and none of the head-office pages', async ({ page }) => {
     await logIn(page, E2E_BRANCH_ADMIN);
     await expect(page).toHaveURL(/\/admin$/);
     // Their branch only: its own money and profit (BRN-04), but no table comparing branches.
@@ -138,6 +138,13 @@ test.describe('staff area', () => {
     await expect(page.getByText('Sales minus refunds')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Branches compared' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Branches' })).toHaveCount(0);
+    // What every branch shares is head office's: no menu item, and the address shows the 403 page.
+    for (const name of ['Catalog', 'Maintenance', 'Promo codes', 'Reviews', 'Audit log', 'Email outbox', 'Settings']) {
+      await expect(page.getByRole('link', { name })).toHaveCount(0);
+    }
+    await page.goto('/admin/maintenance');
+    await expect(page.getByRole('heading', { level: 1, name: /isn.t on your itinerary/ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Planned maintenance' })).toHaveCount(0);
     await page.goto('/admin/staff');
     await expect(page.getByText(`The team at ${E2E_BRANCH.name}`)).toBeVisible();
     await expect(page.getByRole('cell', { name: new RegExp(E2E_AGENT.email) })).toBeVisible();

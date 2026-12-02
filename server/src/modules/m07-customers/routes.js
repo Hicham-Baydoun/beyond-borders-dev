@@ -13,6 +13,7 @@ router.post('/customers', staff, validate({ body: customerCreateSchema }), contr
 router.get('/customers/:id', staff, validate.id, controller.get);
 router.patch('/customers/:id', staff, validate.id, validate({ body: customerUpdateSchema }), controller.update);
 
-require('./staffNotes')(router, staff, requireRole(Roles.ADMINISTRATOR));
+// The tag list is shared by every branch: only super admins add, rename or delete tags.
+require('./staffNotes')(router, staff, requireRole(Roles.SUPER_ADMIN));
 
 module.exports = router;
