@@ -213,7 +213,19 @@ async function resend(id) {
     if (whatsapp.internationalNumber(contact.phone) !== row.recipient) throw conflict(MSG.newNumber);
   }
   const now = clock.now();
-  const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) });
+  const data = { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) };
+  let waiting;
+  if (row.channel === 'WHATSAPP') {
+    const { count } = await repo.requeueWhatsAppIfResendable(id, data, MSG.whatsappOptOut);
+    if (!count) {
+      const current = await repo.findById(id);
+      if (current?.lastError === MSG.whatsappOptOut) throw conflict(MSG.stoppedByOptOut);
+      throw conflict(MSG.notFailed);
+    }
+    waiting = await repo.findById(id);
+  } else {
+    waiting = await repo.update(id, data);
+  }
   return trySend(waiting);
 }
 
