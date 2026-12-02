@@ -12,6 +12,14 @@ test('ranges drop the first year when both dates share it', () => {
   assert.equal(formatRange('2027-12-28', '2028-01-03'), '28 Dec 2027 to 3 Jan 2028');
 });
 
+test('Arabic ranges use Arabic month names and a localized join word', () => {
+  const range = formatRange('2027-06-12', '2027-06-16', 'ar');
+  assert.match(range, /يونيو/);
+  assert.match(range, /إلى/);
+  assert.notEqual(range, formatRange('2027-06-12', '2027-06-16', 'en-GB'));
+});
+
 test('nights between two dates', () => {
   assert.equal(nightsBetween('2027-06-12', '2027-06-16'), 4);
 });
+

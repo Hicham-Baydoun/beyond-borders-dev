@@ -1,7 +1,9 @@
 // ENH-02 (KAN-107): the booking form's running total, one line per price category. The server freezes the same
 // prices when the booking is created (same age rule from @bb/shared), so the total shown here is the one charged.
 // Kept free of React so it can be tested with node:test.
-import { PRICE_CATEGORY_LABEL, priceCategory, priceOfCategory } from '@bb/shared';
+import shared from '@bb/shared';
+
+const { PRICE_CATEGORY_LABEL, priceCategory, priceOfCategory } = shared;
 
 const cents = (v) => Math.round(Number(v) * 100);
 const ORDER = ['ADULT', 'CHILD', 'INFANT'];
@@ -42,7 +44,13 @@ export function bookingTotal(departure, travelers, rooms = [], extraIds = []) {
   }
   for (const e of (departure.extras ?? []).filter((x) => extraIds.includes(x.id))) {
     const count = e.per === 'PERSON' ? travelers.length : 1;
-    lines.push({ category: 'EXTRA', label: e.name, unitPrice: e.price, count, amount: ((cents(e.price) * count) / 100).toFixed(2) });
+    lines.push({
+      category: 'EXTRA',
+      label: e.name,
+      unitPrice: e.price,
+      count,
+      amount: ((cents(e.price) * count) / 100).toFixed(2),
+    });
   }
   const total = lines.reduce((sum, l) => sum + cents(l.amount), 0);
   return {
@@ -61,3 +69,4 @@ export function agePriceNote(price, format) {
     parts.push(`${parts.length ? 'infants' : 'Infants'} under 2: ${format(price.infantPrice)}`);
   return parts.length ? parts.join(', ') : null;
 }
+

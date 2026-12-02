@@ -137,6 +137,7 @@ model Customer {
   email             String        @unique
   phone             String
   phoneDigits       String // normalized digits for search (FR-CUS-02)
+  language          String        @default("en") @db.VarChar(2)
   passwordHash      String? // null until an agent-created customer sets a password
   status            AccountStatus @default(UNCONFIRMED)
   failedLoginCount  Int           @default(0)
@@ -698,3 +699,4 @@ model MailBudget {
   reserved Int @default(0)
   @@map("mail_budget")
 }
+
