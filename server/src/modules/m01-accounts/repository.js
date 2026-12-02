@@ -30,6 +30,9 @@ const customerFields = { id: true, fullName: true, email: true, phone: true, wha
 const findCustomerRecord = (id) => prisma.customer.findUnique({ where: { id }, select: customerFields });
 const findCustomersByIds = (ids) => prisma.customer.findMany({ where: { id: { in: ids } }, select: customerFields });
 const updateCustomer = (id, data) => prisma.customer.update({ where: { id }, data, select: customerFields });
+// ENH-12: the WhatsApp choice, saved only while `phone` is still the account's number. True when saved.
+const setWhatsappOptInForPhone = async (id, phone, optIn) =>
+  (await prisma.customer.updateMany({ where: { id, phone }, data: { whatsappOptIn: optIn } })).count === 1;
 
 // Prisma's `contains` becomes LIKE '%term%' without escaping, so a typed % or _ would match everyone.
 // Escaped here, they are letters, like in package search (m03-search/repository.js).
@@ -267,6 +270,7 @@ module.exports = {
   findCustomerRecord,
   findCustomersByIds,
   updateCustomer,
+  setWhatsappOptInForPhone,
   searchCustomers,
   recentCustomers,
   updateAccount,

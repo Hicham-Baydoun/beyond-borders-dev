@@ -21,7 +21,8 @@ not count against `MAIL_DAILY_LIMIT`.
 Just before each try, the site reads the customer's choice and phone number again: a customer who opted out, or
 whose number changed, gets nothing, even for a message queued earlier. When staff change a customer's phone number,
 WhatsApp is turned off for that customer until they tick the box again on their profile (the consent was for the
-old number).
+old number). One exception: a message already on its way to Meta when the customer opts out can still arrive, so
+never promise a customer that an opt-out stops a message that very second.
 
 | A failed WhatsApp message says | What to do |
 | --- | --- |
@@ -56,8 +57,8 @@ The token on the API Setup page expires after 24 hours. For the live site, a tok
 2. **Assign assets**: the app, and the WhatsApp account with **partial access** (Meta refuses a send, error 200,
    when the system user has no access to the WhatsApp account).
 3. **Generate new token**, pick the app, expiry **Never**, permission `whatsapp_business_messaging` only. Copy it: it
-   is shown once. Never commit it or paste it in a chat. If Meta later answers that the token lacks a permission,
-   add `whatsapp_business_management`, and nothing more.
+   is shown once. Never commit it or paste it in a chat. If Meta refuses sends with a permission error, check first
+   that the system user has access to the WhatsApp account (step 2); do not add management permissions to this token.
 
 The **Phone number ID** is on **WhatsApp > API Setup**, under the number you send from. It is a long number made by
 Meta, not the phone number itself.
@@ -157,6 +158,7 @@ too: they show as Failed ("the customer turned WhatsApp updates off") and cannot
 ## Switching it off
 
 Set `WHATSAPP_ENABLED` to `false` (or remove the token) and redeploy. Nothing more is sent, the checkbox disappears,
-and the customers' choices are kept for when it is switched back on. Messages that were still waiting show as Failed
-("WhatsApp was switched off on the site"); once it is back on, an admin can resend them from the outbox (except
-payment links, which the agent sends again).
+and the customers' choices are kept for when it is switched back on. A waiting message fails ("WhatsApp was switched
+off on the site") only when its next try comes while WhatsApp is off; if it is back on before that, the message is
+simply sent at its next try. Only the failed ones need an admin's Resend once it is back on (except payment links,
+which the agent sends again).

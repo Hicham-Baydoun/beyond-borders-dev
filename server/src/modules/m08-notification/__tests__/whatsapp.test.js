@@ -14,7 +14,7 @@ const app = createApp();
 const f = fixtures('m08wa');
 const KEYS = ['WHATSAPP_ENABLED', 'WHATSAPP_TOKEN', 'WHATSAPP_PHONE_NUMBER_ID'];
 const saved = {};
-const NUMBERS = Array.from({ length: 17 }, (_, i) => `961705550${String(i + 1).padStart(2, '0')}`);
+const NUMBERS = Array.from({ length: 19 }, (_, i) => `961705550${String(i + 1).padStart(2, '0')}`);
 const sentTo = (number) => whatsapp.sent.filter((m) => m.to === number);
 
 let trip;
@@ -119,11 +119,32 @@ test('a customer who turns WhatsApp off gets nothing more: no waiting message, n
 
   const asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
   const refused = await asAdmin.post(`/api/v1/admin/emails/${gaveUp.id}/resend`).expect(409);
-  expect(refused.body.error).toMatch(/WhatsApp updates turned off/);
+  expect(refused.body.error).toMatch(/stopped when the customer turned WhatsApp updates off/);
   jest.restoreAllMocks();
   clock.setNow(new Date(Date.now() + 11 * 60_000));
   await notification.sendDue();
   expect(sentTo('96170555009')).toHaveLength(0);
+
+  // Opting in again later does not bring the stopped messages back.
+  await asCustomer.put('/api/v1/profile/whatsapp').send({ optIn: true }).expect(200);
+  await asAdmin.post(`/api/v1/admin/emails/${waiting.id}/resend`).expect(409);
+  expect(sentTo('96170555009')).toHaveLength(0);
+});
+
+test('an opt-in saved just after staff changed the number is refused: the customer confirms the new number first', async () => {
+  const customer = await f.customer({ phone: '+961 70 555 018' });
+  const asCustomer = await f.loggedIn(app, customer);
+  const accountsRepo = require('../../m01-accounts/repository');
+  const findCustomerRecord = accountsRepo.findCustomerRecord;
+  // The opt-in reads the old number; staff change it before the opt-in is written.
+  jest.spyOn(accountsRepo, 'findCustomerRecord').mockImplementationOnce(async (id) => {
+    const seen = await findCustomerRecord(id);
+    await prisma.customer.update({ where: { id }, data: { phone: '+961 70 555 019' } });
+    return seen;
+  });
+  const res = await asCustomer.put('/api/v1/profile/whatsapp').send({ optIn: true }).expect(409);
+  expect(res.body.error).toMatch(/phone number on your account just changed/);
+  expect((await prisma.customer.findUnique({ where: { id: customer.id } })).whatsappOptIn).toBe(false);
 });
 
 test('consent is read again just before sending: an opt-out the queue did not see still counts', async () => {

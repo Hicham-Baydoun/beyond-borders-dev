@@ -513,6 +513,7 @@ Object.assign(MSG, {
   customerDuplicate: 'A customer with this email already exists.',
   staffEmail: 'This email belongs to a staff account. Use the customer’s own email address.',
   customerNotFound: 'We could not find this customer. Search again.',
+  whatsappPhoneChanged: 'The phone number on your account just changed. Reload the page, check the number, then choose again.',
 });
 
 // passwordHash never leaves M1: only whether the customer can log in online yet.
@@ -628,7 +629,9 @@ async function whatsappPreference(customerId) {
 async function setWhatsappOptIn(customer, optIn) {
   const before = await repo.findCustomerRecord(customer.id);
   if (!before) throw notFound(MSG.customerNotFound);
-  await repo.updateCustomer(customer.id, { whatsappOptIn: optIn });
+  // The consent is for the number the customer saw: saved only while that number is still the one on the account
+  // (one conditional write), so a number changed by staff in between never inherits it.
+  if (!(await repo.setWhatsappOptInForPhone(customer.id, before.phone, optIn))) throw conflict(MSG.whatsappPhoneChanged);
   if (!optIn) await notifications().stopWhatsApp(customer.id); // its messages not sent yet stop too
   if (before.whatsappOptIn !== optIn) {
     emit(Events.CUSTOMER_CHANGED, { actor: { kind: 'CUSTOMER', id: customer.id, name: customer.name }, customerId: customer.id, changes: { whatsappOptIn: { from: before.whatsappOptIn, to: optIn } } });

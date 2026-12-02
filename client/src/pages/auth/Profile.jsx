@@ -21,10 +21,15 @@ export default function Profile() {
     api('/profile/whatsapp').then(setWhatsapp).catch(setWhatsappLoadError);
   }, []);
   useEffect(loadWhatsapp, [loadWhatsapp]);
+  // One save at a time: the box is disabled until the answer comes, so two clicks never race.
+  const [whatsappSaving, setWhatsappSaving] = useState(false);
   async function changeWhatsapp(optIn) {
+    if (whatsappSaving) return;
+    setWhatsappSaving(true);
     setWhatsappError(null);
     try { setWhatsapp(await api('/profile/whatsapp', { method: 'PUT', body: { optIn } })); }
     catch (err) { setWhatsappError(err); }
+    finally { setWhatsappSaving(false); }
   }
   async function close(e) {
     e.preventDefault();
@@ -41,7 +46,7 @@ export default function Profile() {
     {whatsappLoadError && <Alert tone="danger" title="Your WhatsApp setting could not be loaded.">
       <Button variant="secondary" onClick={loadWhatsapp}>Try again</Button></Alert>}
     {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">WhatsApp updates</h2>
-      <Checkbox checked={whatsapp.optIn} onChange={e => changeWhatsapp(e.target.checked)}
+      <Checkbox checked={whatsapp.optIn} disabled={whatsappSaving} onChange={e => changeWhatsapp(e.target.checked)}
         label="Send my booking confirmations, payment links, reminders and new travel documents on WhatsApp too, to the phone number on my account." />
       {whatsappError && <Alert tone="danger" title={whatsappError.message} />}</section>}
     <section className="space-y-2"><h2 className="text-2xl">Download my data</h2>

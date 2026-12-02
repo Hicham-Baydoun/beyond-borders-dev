@@ -49,6 +49,7 @@ const MSG = {
   whatsappNumber: 'Not sent: the customer has no phone number WhatsApp can use.',
   whatsappNewNumber: "Not sent: the customer's phone number changed after this message was queued.",
   optedOut: 'The customer has WhatsApp updates turned off, so this message cannot be sent again.',
+  stoppedByOptOut: 'This message was stopped when the customer turned WhatsApp updates off, so it cannot be sent again.',
   newNumber: "The customer's phone number changed after this message was queued, so it cannot be sent again.",
   whatsappOffResend: 'WhatsApp is switched off on the site. Switch it on before sending this message again.',
 };
@@ -204,6 +205,8 @@ async function resend(id) {
   if (row.linkExpiresAt) throw conflict(MSG.oneTimeLink);
   if (row.channel === 'WHATSAPP') {
     if (!whatsapp.isConfigured()) throw conflict(MSG.whatsappOffResend);
+    // A message stopped by an opt-out stays stopped, even if the customer opts in again later.
+    if (row.lastError === MSG.whatsappOptOut) throw conflict(MSG.stoppedByOptOut);
     const contact = row.customerId ? await accounts().whatsappContact(row.customerId) : null;
     if (!contact?.optIn) throw conflict(MSG.optedOut);
     if (whatsapp.internationalNumber(contact.phone) !== row.recipient) throw conflict(MSG.newNumber);
@@ -325,12 +328,15 @@ async function sendReviewReminders() {
 async function sendDepartureReminders() {
   const leaving = await bookings().confirmedDepartingOn(addDays(agencyToday(), REMINDER_DAYS));
   let queued = 0;
+  const optedIn = [];
   for (const { id } of leaving) {
     const b = await bookings().documentData(id);
     if (!b) continue;
     if (await toCustomer(id, `reminder:${id}`, templates.reminder, undefined, b)) queued += 1;
-    await whatsappToCustomer(b.customer, `reminder:${id}`, templates.whatsapp.departureReminder(b)); // ENH-12
+    if (b.customer.whatsappOptIn) optedIn.push(b);
   }
+  // ENH-12: the WhatsApp copies after every email, so a slow answer from Meta never delays another customer's email.
+  for (const b of optedIn) await whatsappToCustomer(b.customer, `reminder:${b.id}`, templates.whatsapp.departureReminder(b));
   return { queued };
 }
 
