@@ -26,6 +26,11 @@ const updateIfWaiting = async (id, data) => {
   await prisma.emailMessage.updateMany({ where: { id, status: 'WAITING' }, data });
   return findById(id);
 };
+const requeueWhatsAppIfResendable = (id, data, optOutError) =>
+  prisma.emailMessage.updateMany({
+    where: { id, channel: 'WHATSAPP', status: 'FAILED', OR: [{ lastError: null }, { lastError: { not: optOutError } }] },
+    data,
+  });
 // WAITING emails whose next try is due: one-time links first, soonest to expire first (they stop working), then the
 // others oldest first. Under the daily limit, a password link is never left waiting behind ordinary emails.
 const findDue = (now, take = 50) =>
@@ -76,5 +81,5 @@ async function reserve(day, limit) {
   return rows[0]?.reserved ?? null;
 }
 const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
-module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, updateIfWaiting, findDue, claim, list };
+module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, updateIfWaiting, requeueWhatsAppIfResendable, findDue, claim, list };
 
