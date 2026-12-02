@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
-import { Badge, Button, Input, Select, Textarea } from '../../components/ui';
+import { Alert, Badge, Button, EmptyState, Input, Select, Spinner, Textarea } from '../../components/ui';
 
 export function TagBadges({ tags = [] }) {
   return <span className="inline-flex flex-wrap gap-1">{tags.map(t => <Badge key={t.id} tone="neutral">{t.name}</Badge>)}</span>;
@@ -19,14 +19,23 @@ export default function StaffNotes({ customer, refresh }) {
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const root = '/customers/' + customer.id;
   useEffect(() => {
     let live = true;
-    Promise.all([api(root + '/notes'), api('/customer-tags')]).then(([n,t]) => {
-      if (live) { setNotes(n.notes); setTags(t.tags); setLoading(false); }
-    }).catch(e => live && setProblem(e.message));
+    setLoading(true);
+    setLoadError(null);
+    Promise.all([api(root + '/notes'), api('/customer-tags')])
+      .then(([notesResponse, tagsResponse]) => {
+        if (!live) return;
+        setNotes(notesResponse?.notes ?? []);
+        setTags(tagsResponse?.tags ?? []);
+      })
+      .catch((err) => live && setLoadError(err.message))
+      .finally(() => live && setLoading(false));
     return () => { live = false; };
-  }, [root]);
+  }, [root, attempt]);
   async function change(action) {
     setBusy(true); setProblem('');
     try { await action(); }
@@ -42,28 +51,57 @@ export default function StaffNotes({ customer, refresh }) {
     await api('/customer-tags' + (tagId ? '/' + tagId : ''), { method, ...(method !== 'DELETE' && { body: { name } }) });
     setTags((await api('/customer-tags')).tags); setName(''); setTagId(''); refresh();
   });
+  if (loading || loadError) return (
+    <section className="space-y-4">
+      <h2 className="text-2xl">Staff notes and tags</h2>
+      {loading ? <Spinner label="Loading staff notes and tags" /> : (
+        <Alert
+          tone="danger"
+          title="We could not load staff notes and tags"
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </Button>
+          }
+        >
+          {loadError}
+        </Alert>
+      )}
+    </section>
+  );
   return <section className="space-y-4">
     <h2 className="text-2xl">Staff notes and tags</h2>
     {problem && <p role="alert">{problem}</p>}
-    <fieldset disabled={busy || loading} className="flex flex-wrap gap-3"><legend>Customer tags</legend>
+    <fieldset disabled={busy} className="flex flex-wrap gap-3"><legend>Customer tags</legend>
+      {tags.length === 0 && (
+        <EmptyState title="No customer tags available">
+          Available tags will appear here. {admin
+            ? 'Open Manage available tags to create one.'
+            : 'Ask an administrator to create a tag.'}
+        </EmptyState>
+      )}
       {tags.map(t => <label key={t.id}><input type="checkbox" checked={customer.tags.some(v => v.id === t.id)} onChange={e => {
         const method = e.target.checked ? 'PUT' : 'DELETE';
         change(async () => { await api(root + '/tags/' + t.id, { method }); refresh(); });
       }} /> {t.name}</label>)}
     </fieldset>
-    {admin && <details><summary>Manage available tags</summary><fieldset disabled={busy || loading} className="flex flex-wrap items-end gap-2">
+    {admin && <details><summary>Manage available tags</summary><fieldset disabled={busy} className="flex flex-wrap items-end gap-2">
       <Select label="Tag" value={tagId} onChange={e => { setTagId(e.target.value); setName(tags.find(t => String(t.id) === e.target.value)?.name || ''); }} options={[{ value: '', label: 'New tag' }, ...tags.map(t => ({ value: String(t.id), label: t.name }))]} />
       <Input label="Name" maxLength={60} value={name} onChange={e => setName(e.target.value)} />
       <Button disabled={!name.trim()} onClick={() => manageTag(tagId ? 'PATCH' : 'POST')}>Save tag</Button>
       {tagId && <Button variant="secondary" onClick={() => manageTag('DELETE')}>Delete tag</Button>}
     </fieldset></details>}
     <form className="space-y-2" onSubmit={e => { e.preventDefault(); saveNote(); }}>
-      <Textarea label={editing ? 'Edit note' : 'Add note'} disabled={busy || loading} required maxLength={1000} value={text} onChange={e => setText(e.target.value)} />
-      <Button type="submit" disabled={busy || loading || !text.trim()}>Save note</Button>
-      {editing && <Button variant="secondary" disabled={busy || loading} onClick={() => { setEditing(null); setText(''); }}>Cancel edit</Button>}
+      <Textarea label={editing ? 'Edit note' : 'Add note'} disabled={busy} required maxLength={1000} value={text} onChange={e => setText(e.target.value)} />
+      <Button type="submit" disabled={busy || !text.trim()}>Save note</Button>
+      {editing && <Button variant="secondary" disabled={busy} onClick={() => { setEditing(null); setText(''); }}>Cancel edit</Button>}
     </form>
-    <ol className="space-y-3">{notes.map(n => <li key={n.id}><strong>{n.author.fullName}</strong> · <time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>
-      <p className="whitespace-pre-wrap">{n.text}</p>{(admin || n.authorId === user.id) && <Button size="sm" variant="ghost" disabled={busy || loading} onClick={() => { setEditing(n.id); setText(n.text); }}>Edit note</Button>}
-    </li>)}</ol>
+    {notes.length ? <ol className="space-y-3">{notes.map(n => <li key={n.id}><strong>{n.author.fullName}</strong> · <time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>
+      <p className="whitespace-pre-wrap">{n.text}</p>{(admin || n.authorId === user.id) && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setEditing(n.id); setText(n.text); }}>Edit note</Button>}
+    </li>)}</ol> : (
+      <EmptyState title="No staff notes yet">
+        Staff notes for this customer will appear here. Use Add note above to write one.
+      </EmptyState>
+    )}
   </section>;
 }

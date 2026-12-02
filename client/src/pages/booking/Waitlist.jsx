@@ -8,7 +8,7 @@ import { MAX_TRAVELERS } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { formatRange } from '../../lib/format.js';
-import { Alert, Badge, Button, Modal, Select, Table, useToast } from '../../components/ui';
+import { Alert, Badge, Button, EmptyState, Modal, Select, Spinner, Table, useToast } from '../../components/ui';
 
 const when = (iso) =>
   new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -88,14 +88,24 @@ export function JoinWaitlistButton({ departure, travelers = 1 }) {
 export function MyWaitlist() {
   const toast = useToast();
   const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const load = useCallback(() => {
+  const [attempt, setAttempt] = useState(0);
+  const load = () => setAttempt((n) => n + 1);
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
     setError(null);
     api('/waitlist')
-      .then((r) => setEntries(r.entries))
-      .catch((err) => setError(err.message));
-  }, []);
-  useEffect(load, [load]);
+      .then((r) => live && setEntries(r?.entries ?? []))
+      .catch((err) => live && setError(err.message))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [attempt]);
+  if (loading) return <Spinner label="Loading your waiting lists" />;
   // A failed load says so (with a retry) instead of looking like "not on any waiting list".
   if (error) {
     return (
@@ -112,7 +122,13 @@ export function MyWaitlist() {
       </Alert>
     );
   }
-  if (!entries.length) return null;
+  if (!entries.length) {
+    return (
+      <EmptyState title="You are not on any waiting lists">
+        Trips you are waiting for will appear here. To join a waiting list, open a trip with a full departure.
+      </EmptyState>
+    );
+  }
   const leave = async (e) => {
     try {
       const r = await api(`/waitlist/${e.id}`, { method: 'DELETE' });
@@ -181,7 +197,7 @@ export function DepartureWaitlist({ departureId }) {
     const mine = (request.current += 1);
     setState({ loading: true, error: null, entries: [] });
     api(`/departures/${departureId}/waitlist`)
-      .then((r) => mine === request.current && setState({ loading: false, error: null, entries: r.entries }))
+      .then((r) => mine === request.current && setState({ loading: false, error: null, entries: r?.entries ?? [] }))
       .catch((err) => mine === request.current && setState({ loading: false, error: err.message, entries: [] }));
   }, [departureId]);
   useEffect(() => {
@@ -243,7 +259,9 @@ export function DepartureWaitlist({ departureId }) {
         Places that come back are offered automatically in this order. You can also offer them by hand, for example to a
         phone customer.
       </p>
-      {state.error ? (
+      {state.loading ? (
+        <Spinner label="Loading the departure waiting list" />
+      ) : state.error ? (
         <Alert
           tone="warning"
           title="We could not load the waiting list"
@@ -255,13 +273,12 @@ export function DepartureWaitlist({ departureId }) {
         >
           {state.error}
         </Alert>
+      ) : state.entries.length ? (
+        <Table columns={columns} rows={state.entries} caption="Waiting list" />
       ) : (
-        <Table
-          columns={columns}
-          rows={state.entries}
-          caption="Waiting list"
-          empty={state.loading ? 'Loading…' : 'Nobody is waiting for this departure.'}
-        />
+        <EmptyState title="Nobody is waiting for this departure">
+          Travelers will appear here when they join the waiting list from the trip page.
+        </EmptyState>
       )}
     </section>
   );

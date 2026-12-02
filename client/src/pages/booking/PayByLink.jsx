@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatRange } from '../../lib/format.js';
-import { Alert, Button, Spinner, formatPrice } from '../../components/ui';
+import { Alert, Button, EmptyState, Spinner, formatPrice } from '../../components/ui';
 import { mmss, useCountdown } from './payment.jsx';
 
 function Countdown({ seconds }) {
@@ -29,13 +29,19 @@ function Countdown({ seconds }) {
 export default function PayByLink() {
   const { token } = useParams();
   const [state, setState] = useState({ loading: true, error: null, booking: null });
+  const [attempt, setAttempt] = useState(0);
   const [paying, setPaying] = useState({ busy: false, error: null });
 
   useEffect(() => {
+    let live = true;
+    setState({ loading: true, error: null, booking: null });
     api(`/pay/${encodeURIComponent(token)}`)
-      .then((r) => setState({ loading: false, error: null, booking: r.booking }))
-      .catch((err) => setState({ loading: false, error: err.message, booking: null }));
-  }, [token]);
+      .then((r) => live && setState({ loading: false, error: null, booking: r?.booking }))
+      .catch((err) => live && setState({ loading: false, error: err.message, booking: null }));
+    return () => {
+      live = false;
+    };
+  }, [token, attempt]);
 
   const pay = async () => {
     setPaying({ busy: true, error: null });
@@ -55,12 +61,27 @@ export default function PayByLink() {
     );
   if (state.error)
     return (
-      <Alert tone="warning" title="This link can't be used">
+      <Alert
+        tone="warning"
+        title="We could not load your booking"
+        action={
+          <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
+        }
+      >
         {state.error}
       </Alert>
     );
 
   const b = state.booking;
+  if (!b || Object.keys(b).length === 0)
+    return (
+      <EmptyState title="No booking details available">
+        Your booking and payment details will appear here when you open a payment link for a booking. Contact the
+        agency if you need a new link.
+      </EmptyState>
+    );
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <header>

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { branchFilterOptions, useBranches } from '../../lib/useBranches.js';
-import { Alert, Button, Input, Select, Table, formatPrice } from '../../components/ui';
+import { Alert, Button, EmptyState, Input, Select, Spinner, Table, formatPrice } from '../../components/ui';
 
 const pad = (n) => String(n).padStart(2, '0');
 function thisMonth() {
@@ -40,12 +40,18 @@ export default function Reports() {
   const [tab, setTab] = useState(REPORTS[0].key);
   // ENH-05 (KAN-110): the sales of one promo code (linked from /admin/promo-codes).
   const [promoCodeId, setPromoCodeId] = useState(() => new URLSearchParams(window.location.search).get('promoCodeId') ?? '');
-  const [promoCodes, setPromoCodes] = useState([]);
+  const [promo, setPromo] = useState({ loading: true, error: null, codes: [] });
+  const [promoAttempt, setPromoAttempt] = useState(0);
   useEffect(() => {
+    let live = true;
+    setPromo({ loading: true, error: null, codes: [] });
     api('/promo-codes')
-      .then((r) => setPromoCodes(r.promoCodes))
-      .catch(() => setPromoCodes([]));
-  }, []);
+      .then((r) => live && setPromo({ loading: false, error: null, codes: r?.promoCodes ?? [] }))
+      .catch((err) => live && setPromo({ loading: false, error: err.message, codes: [] }));
+    return () => {
+      live = false;
+    };
+  }, [promoAttempt]);
   const [period, setPeriod] = useState(thisMonth());
   const [branchId, setBranchId] = useState('');
   const [extra, setExtra] = useState({});
@@ -90,19 +96,39 @@ export default function Reports() {
         ))}
         {isSuper && <Select label="Branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
         {/* Shown whenever a code filter is active, even if the code list could not load, so it can always be cleared. */}
-        {tab === 'sales' && (promoCodes.length > 0 || promoCodeId) && (
+        {tab === 'sales' && (promo.codes.length > 0 || promoCodeId) && (
           <Select
             label="Promo code"
             value={promoCodeId}
             onChange={(e) => setPromoCodeId(e.target.value)}
             options={[
               { value: '', label: 'All bookings' },
-              ...promoCodes.map((c) => ({ value: String(c.id), label: c.code })),
-              ...(promoCodeId && !promoCodes.some((c) => String(c.id) === promoCodeId) ? [{ value: promoCodeId, label: `Code #${promoCodeId}` }] : []),
+              ...promo.codes.map((c) => ({ value: String(c.id), label: c.code })),
+              ...(promoCodeId && !promo.codes.some((c) => String(c.id) === promoCodeId) ? [{ value: promoCodeId, label: `Code #${promoCodeId}` }] : []),
             ]}
           />
         )}
       </div>
+
+      {tab === 'sales' && (promo.loading ? (
+          <Spinner label="Loading promo code filters" />
+        ) : promo.error ? (
+          <Alert
+            tone="danger"
+            title="We could not load the promo code filter"
+            action={
+              <Button size="sm" variant="secondary" onClick={() => setPromoAttempt((n) => n + 1)}>
+                Try again
+              </Button>
+            }
+          >
+            {promo.error}
+          </Alert>
+        ) : promo.codes.length === 0 ? (
+          <EmptyState title="No promo codes to filter by">
+            Promo codes will appear in the Sales filter after you create one on the Promo codes page.
+          </EmptyState>
+        ) : null)}
 
       {state.report && (
         <div className="flex flex-wrap gap-2">

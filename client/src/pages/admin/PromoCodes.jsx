@@ -1,12 +1,12 @@
 // /admin/promo-codes (ENH-05, KAN-110): codes for campaigns and partners. Create, deactivate, see uses and revenue.
 // Codes are never edited (bookings refer to them): to change one, deactivate it and create a new one.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PROMO_KINDS, promoCodeSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { formatDay } from '../../lib/format.js';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Badge, Button, Checkbox, Modal, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Checkbox, EmptyState, Modal, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 import { DialogButtons } from './Catalog.jsx';
 
@@ -87,12 +87,21 @@ export default function PromoCodes() {
   const [state, setState] = useState({ loading: true, error: null, codes: [], packages: [] });
   const [adding, setAdding] = useState(false);
 
-  const load = useCallback(() => {
+  const [attempt, setAttempt] = useState(0);
+  const load = () => setAttempt((n) => n + 1);
+
+  useEffect(() => {
+    let live = true;
+    setState((s) => ({ ...s, loading: true, error: null }));
     Promise.all([api('/promo-codes'), api('/admin/packages?status=ACTIVE')])
-      .then(([c, p]) => setState({ loading: false, error: null, codes: c.promoCodes, packages: p.packages }))
-      .catch((err) => setState((s) => ({ ...s, loading: false, error: err.message })));
-  }, []);
-  useEffect(load, [load]);
+      .then(([c, p]) => {
+        if (live) setState({ loading: false, error: null, codes: c?.promoCodes ?? [], packages: p?.packages ?? [] });
+      })
+      .catch((err) => live && setState((s) => ({ ...s, loading: false, error: err.message })));
+    return () => {
+      live = false;
+    };
+  }, [attempt]);
 
   const setActive = async (c, active) => {
     try {
@@ -115,7 +124,15 @@ export default function PromoCodes() {
     );
   if (state.error)
     return (
-      <Alert tone="danger" title="We could not load the promo codes">
+      <Alert
+        tone="danger"
+        title="We could not load the promo codes"
+        action={
+          <Button size="sm" variant="secondary" onClick={load}>
+            Try again
+          </Button>
+        }
+      >
         {state.error}
       </Alert>
     );
@@ -180,12 +197,13 @@ export default function PromoCodes() {
         A use is a paid booking, or one whose places are still held. A hold that runs out, or a booking cancelled before
         payment, gives its use back.
       </p>
-      <Table
-        columns={columns}
-        rows={state.codes}
-        caption="Promo codes"
-        empty="No promo codes yet. Create one for a campaign or a partner."
-      />
+      {state.codes.length ? (
+        <Table columns={columns} rows={state.codes} caption="Promo codes" />
+      ) : (
+        <EmptyState title="No promo codes yet">
+          Promo codes and their usage will appear here. Select New code to create one for a campaign or partner.
+        </EmptyState>
+      )}
       {adding && (
         <NewCodeDialog
           packages={state.packages}
