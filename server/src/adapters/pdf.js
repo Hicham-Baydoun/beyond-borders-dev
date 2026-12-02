@@ -35,11 +35,18 @@ const textWidth = (s, size, bold) => {
 const escape = (s) => latin1(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 
 // A word wider than a whole line (a long email address, a reference) is cut into pieces that fit: no letter is lost.
+// Each piece is measured with the real letter widths, so a piece of wide letters (m, w, @) is as short as it must be.
 function pieces(word, size, bold, maxWidth) {
-  const perLine = Math.max(1, Math.floor(maxWidth / textWidth('x', size, bold)));
-  if (word.length <= perLine) return [word];
+  if (textWidth(word, size, bold) <= maxWidth) return [word];
   const out = [];
-  for (let i = 0; i < word.length; i += perLine) out.push(word.slice(i, i + perLine));
+  let piece = '';
+  for (const ch of word) {
+    if (piece && textWidth(piece + ch, size, bold) > maxWidth) {
+      out.push(piece);
+      piece = ch;
+    } else piece += ch;
+  }
+  if (piece) out.push(piece);
   return out;
 }
 
@@ -190,4 +197,4 @@ function createPdf({ title = 'Document' } = {}) {
   return doc;
 }
 
-module.exports = { createPdf };
+module.exports = { createPdf, textWidth };

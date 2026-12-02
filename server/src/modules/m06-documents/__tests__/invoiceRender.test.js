@@ -1,6 +1,6 @@
 // Printing an invoice form: wrapping, shortening and tables across pages (no database needed).
 const { INVOICE_PAGE, INVOICE_ROW_HEIGHT } = require('@bb/shared');
-const { createPdf } = require('../../../adapters/pdf');
+const { createPdf, textWidth } = require('../../../adapters/pdf');
 const { renderLayout } = require('../invoiceLayout');
 
 const text = (buffer) => buffer.toString('latin1');
@@ -11,7 +11,9 @@ describe('text in its box', () => {
     const pdf = createPdf();
     const lines = pdf.wrapText('Email: rana.khoury.travels@example-agency.com', 10, false, 60);
     expect(lines.join('').replace(/ /g, '')).toBe('Email:rana.khoury.travels@example-agency.com');
-    for (const line of lines) expect(line.length * 10 * 0.52).toBeLessThanOrEqual(60);
+    for (const line of lines) expect(textWidth(line, 10, false)).toBeLessThanOrEqual(60);
+    // Wide letters: twelve m's do not fit in 60 points, so the piece is shorter (the "x" width cut them at 12).
+    for (const line of pdf.wrapText('m'.repeat(30), 10, false, 60)) expect(textWidth(line, 10, false)).toBeLessThanOrEqual(60);
     expect(pdf.wrapText('Hamra Street, Beirut', 10, false, 495)).toEqual(['Hamra Street, Beirut']); // ordinary text unchanged
   });
 
@@ -21,7 +23,7 @@ describe('text in its box', () => {
     pdf.drawText(0, { x: 50, top: 70, text: 'AB', size: 36, width: 5, align: 'right' });
     const out = text(pdf.toBuffer());
     const cut = out.match(/\(([^)]*\.\.\.)\) Tj/)[1];
-    expect(cut.length * 10 * 0.52).toBeLessThanOrEqual(60);
+    expect(textWidth(cut, 10, false)).toBeLessThanOrEqual(60);
     expect(out).not.toContain('(A...)');
     expect(out).toContain('() Tj');
   });
