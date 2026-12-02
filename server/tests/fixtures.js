@@ -35,6 +35,10 @@ function fixtures(tag) {
     return { destination, pkg, departures: deps, departure: deps[0] };
   }
 
+  // This file's branch (BRN-01): agents and branch administrators work in one; super admins in none.
+  const branch = (name = `Branch ${label}`) => prisma.branch.upsert({ where: { name }, update: { active: true }, create: { name, city: 'Beirut' } });
+
+  // A customer of this file's branch, so its staff see them (branchId: null for head office's own customers).
   const customer = async (over = {}) =>
     prisma.customer.create({
       data: {
@@ -44,12 +48,10 @@ function fixtures(tag) {
         phoneDigits: '96170123456',
         passwordHash: await bcrypt.hash(PW, 4),
         status: 'ACTIVE',
+        ...(over.branchId === undefined && { branchId: (await branch()).id }),
         ...over,
       },
     });
-
-  // This file's branch (BRN-01): agents and branch administrators work in one; super admins in none.
-  const branch = (name = `Branch ${label}`) => prisma.branch.upsert({ where: { name }, update: { active: true }, create: { name, city: 'Beirut' } });
 
   const staff = async (role, over = {}) =>
     prisma.staffUser.create({
@@ -143,4 +145,8 @@ function fixtures(tag) {
   return { trip, customer, staff, branch, loggedIn, booking, cleanup, label, domain, PW };
 }
 
-module.exports = { fixtures };
+// An open branch for test registrations (every new customer chooses one).
+const registrationBranchId = async () =>
+  (await prisma.branch.upsert({ where: { name: 'Registration test branch' }, update: { active: true }, create: { name: 'Registration test branch', city: 'Beirut' } })).id;
+
+module.exports = { fixtures, registrationBranchId };

@@ -22,7 +22,7 @@ beforeAll(async () => {
   trip = await f.trip({ name: 'Istanbul', departures: [['2041-03-02', '2041-03-06']] });
   rana = await f.customer({ fullName: 'Rana Khoury' });
   asRana = await f.loggedIn(app, rana);
-  asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
 });
 afterEach(() => clock.reset());
 afterAll(async () => {
@@ -105,9 +105,12 @@ describe('ENH-09 review request email', () => {
     expect(await emails('review-reminder', reviewedLater.id)).toHaveLength(0);
   });
 
-  test('only administrators see and change the settings', async () => {
+  test('only super admins see and change the settings (they apply to every branch)', async () => {
     const asAgent = await f.loggedIn(app, await f.staff('AGENT'));
     await asAgent.get('/api/v1/admin/settings').expect(403);
+    const asBranchAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+    await asBranchAdmin.get('/api/v1/admin/settings').expect(403);
+    await asBranchAdmin.patch('/api/v1/admin/settings').send({ reviewEmails: false }).expect(403);
     expect((await asAdmin.get('/api/v1/admin/settings').expect(200)).body.settings).toEqual({
       reviewEmails: true,
       paymentLinkHoldHours: 24,

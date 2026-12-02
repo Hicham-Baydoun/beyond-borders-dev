@@ -4,11 +4,28 @@
 const { z } = require('zod');
 const { registerSchema } = require('./auth');
 
-const customerCreate = registerSchema.pick({ fullName: true, email: true, phone: true });
+const details = registerSchema.pick({ fullName: true, email: true, phone: true });
 
-const customerUpdate = customerCreate
+// The customer's branch, chosen by head office: a branch id, or none (null or '': head office only). Branch staff
+// never send it: their new customers always join their own branch.
+const branchId = z.preprocess(
+  (v) => (v === '' || v === null ? null : v === undefined ? undefined : Number(v)),
+  z.number({ invalid_type_error: 'Choose a branch.' }).int('Choose a branch.').positive('Choose a branch.').nullable(),
+);
+
+const customerCreate = details.extend({ branchId: branchId.optional() });
+
+const customerUpdate = details
   .partial()
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Change the name, email or phone, then save.');
+
+// PUT /customers/:id/branch (super admins).
+const customerBranch = z.object({
+  branchId: z.preprocess(
+    (v) => (v === '' ? null : v === null || v === undefined ? v : Number(v)),
+    z.number({ required_error: 'Choose a branch, or head office only.', invalid_type_error: 'Choose a branch.' }).int('Choose a branch.').positive('Choose a branch.').nullable(),
+  ),
+});
 
 // FR-CUS-02: name, email or phone, as typed.
 const customerSearch = z.object({
@@ -20,4 +37,5 @@ module.exports = {
   customerCreateSchema: customerCreate,
   customerUpdateSchema: customerUpdate,
   customerSearchSchema: customerSearch,
+  customerBranchSchema: customerBranch,
 };

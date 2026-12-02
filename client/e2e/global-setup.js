@@ -33,8 +33,9 @@ export default async function globalSetup() {
     const customerHash = await bcrypt.hash(E2E_CUSTOMER.password, 4);
     const customer = await prisma.customer.upsert({
       where: { email: E2E_CUSTOMER.email },
-      update: { passwordHash: customerHash, status: 'ACTIVE', failedLoginCount: 0, lockedUntil: null, sessionsRevokedAt: null },
-      create: { fullName: E2E_CUSTOMER.name, email: E2E_CUSTOMER.email, phone: '+961 70 000 000', phoneDigits: '96170000000', passwordHash: customerHash, status: 'ACTIVE' },
+      // A customer of the smoke branch, so its agent sees them.
+      update: { passwordHash: customerHash, status: 'ACTIVE', failedLoginCount: 0, lockedUntil: null, sessionsRevokedAt: null, branchId: branch.id },
+      create: { fullName: E2E_CUSTOMER.name, email: E2E_CUSTOMER.email, phone: '+961 70 000 000', phoneDigits: '96170000000', passwordHash: customerHash, status: 'ACTIVE', branchId: branch.id },
     });
     await prisma.payment.deleteMany({ where: { booking: { customerId: customer.id } } });
     await prisma.booking.deleteMany({ where: { customerId: customer.id } });

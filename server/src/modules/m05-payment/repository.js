@@ -43,9 +43,14 @@ async function completePendingRefund(id, data, db = prisma) {
 
 const countPendingRefunds = (bookingId, db = prisma) => db.payment.count({ where: { bookingId, type: 'REFUND', refundStatus: 'PENDING' } });
 
-// branch: accounts.branchFilter() (undefined = all, a number = that branch plus online, { only } = exactly one).
+// branch: accounts.branchFilter() (undefined = all, a number = that branch plus the online bookings of its customers,
+// { only } = exactly one).
 const branchWhere = (branch) =>
-  branch === undefined ? {} : typeof branch === 'number' ? { booking: { OR: [{ branchId: branch }, { branchId: null }] } } : { booking: { branchId: branch.only } };
+  branch === undefined
+    ? {}
+    : typeof branch === 'number'
+      ? { booking: { OR: [{ branchId: branch }, { branchId: null, customer: { branchId: branch } }] } }
+      : { booking: { branchId: branch.only } };
 
 const listRefunds = ({ status, branch }) =>
   prisma.payment.findMany({

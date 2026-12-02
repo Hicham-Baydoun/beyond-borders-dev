@@ -11,11 +11,17 @@ const { fixtures } = require('../../../../tests/fixtures');
 const app = createApp();
 const f = fixtures('m08account');
 
+let branchId; // the branch new customers choose
 const register = (email) =>
-  request(app).post('/api/v1/auth/register').send({ fullName: 'Rana Khoury', email, phone: '+961 70 123 456', password: 'Str0ng!Passw0rd', confirmPassword: 'Str0ng!Passw0rd' });
+  request(app)
+    .post('/api/v1/auth/register')
+    .send({ fullName: 'Rana Khoury', email, phone: '+961 70 123 456', password: 'Str0ng!Passw0rd', confirmPassword: 'Str0ng!Passw0rd', branchId });
 const emailTo = (to) => prisma.emailMessage.findFirst({ where: { recipient: to }, orderBy: { id: 'desc' } });
 
-beforeAll(() => f.cleanup());
+beforeAll(async () => {
+  await f.cleanup();
+  branchId = (await f.branch()).id;
+});
 afterEach(() => {
   jest.restoreAllMocks();
   clock.reset();
