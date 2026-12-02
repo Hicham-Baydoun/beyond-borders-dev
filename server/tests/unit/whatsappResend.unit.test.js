@@ -18,4 +18,3 @@ test('WhatsApp resend skips rows already stopped by opt-out, including null erro
     updateMany.mockRestore();
   }
 });
-
