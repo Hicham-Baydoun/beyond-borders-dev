@@ -2,6 +2,8 @@
 // every page opens on every engine, and on a 360 px phone nothing scrolls sideways.
 // When a module ships a page (search, package details, booking, My bookings), add it to PUBLIC_PAGES
 // or STAFF_PAGES; the booking flow up to the payment redirect is added with M4/M5.
+import { createHash, randomBytes } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
 import { expect, test } from '@playwright/test';
 import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_TRIP } from './accounts.js';
 
@@ -52,7 +54,20 @@ async function logIn(page, account) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(account.email);
   await page.locator('input[type="password"]').fill(account.password);
+  let recovery;
+  if (['SUPER_ADMIN', 'ADMINISTRATOR'].includes(account.role)) {
+    const url = process.env.E2E_DATABASE_URL || 'postgresql://bbtms:bbtms@localhost:5432/bbtms_test';
+    if (!/(_test|test)$/.test(new URL(url).pathname) || /neon\.tech/.test(url)) throw new Error('Staff smoke credentials require a test database.');
+    const db = new PrismaClient({ datasources: { db: { url } } });
+    recovery = randomBytes(10).toString('hex').toUpperCase();
+    try { await db.staffUser.update({ where: { email: account.email }, data: { mfaRecovery: { push: createHash('sha256').update(recovery).digest('hex') } } }); }
+    finally { await db.$disconnect(); }
+  }
   await page.getByRole('button', { name: 'Log in' }).click();
+  if (recovery) {
+    await page.getByLabel('Verification code').fill(recovery);
+    await page.getByRole('button', { name: 'Verify code' }).click();
+  }
 }
 
 test.describe('public pages', () => {
@@ -171,8 +186,11 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
 });
 
 test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
-  test('an agent books for a customer, records cash, and the customer sees it confirmed and can cancel it', async ({ page }) => {
+  test('an agent books for a customer, records cash, and the customer sees it confirmed and can cancel it', async ({ page }, testInfo) => {
     test.slow();
+    // Every browser project runs this test at the same time, on the same departure: a traveler name of its own
+    // keeps the rooming list check to this run (one shared name matched 2 to 4 travelers).
+    const walkIn = `Smoke Walk-in ${testInfo.project.name} ${testInfo.retry}`;
     await logIn(page, E2E_AGENT);
     await expect(page).toHaveURL(/\/agent$/);
     await page.goto('/agent/bookings/new');
@@ -180,7 +198,7 @@ test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
     await page.getByRole('button', { name: new RegExp(E2E_CUSTOMER.name) }).click();
     await page.getByLabel('Destination').fill(E2E_TRIP.destination);
     await page.getByRole('button', { name: new RegExp(E2E_TRIP.title) }).first().click();
-    await page.getByLabel('Full name, as in the passport').fill('Smoke Walk-in');
+    await page.getByLabel('Full name, as in the passport').fill(walkIn);
     await page.getByLabel('Date of birth').fill('1985-02-03');
     await page.getByLabel('Passport number').fill('WK7654321');
     await page.getByLabel('Passport expiry date').fill('2035-01-01');
@@ -199,11 +217,14 @@ test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
 
     // ENH-03 (KAN-108): the hotel's rooming list shows the confirmed traveler in a room.
     await page.getByRole('link', { name: 'Rooming list for this departure' }).click();
-    await expect(page.getByText('Smoke Walk-in')).toBeVisible();
+    await expect(page.getByText(walkIn)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Export CSV' })).toBeVisible();
     await expectNoSidewaysScroll(page);
 
     // The customer finds it in My bookings, opens it and cancels: the refund is shown before confirming.
+    // End the agent's session on the server first: a rooming-list response still on its way can put the old
+    // cookie back after clearCookies(), and /login then sends the "customer" to the agent's dashboard.
+    expect((await page.request.post('/api/v1/auth/logout')).ok()).toBe(true);
     await page.context().clearCookies();
     await logIn(page, E2E_CUSTOMER);
     await expect(page).toHaveURL(/\/my-bookings$/); // customers land on My bookings

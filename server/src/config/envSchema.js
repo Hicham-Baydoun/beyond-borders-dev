@@ -51,6 +51,9 @@ const envSchema = z.object({
   WHATSAPP_TOKEN: blankIsUnset(z.string().optional()),
   WHATSAPP_PHONE_NUMBER_ID: blankIsUnset(z.string().regex(/^\d+$/, 'must be the numeric phone number ID from Meta').optional()),
   WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('en'),
+  // KAN-122: super admins and administrators must give an authenticator code after their password. 'false' until every
+  // administrator can enrol a phone (shared test accounts cannot); staff already enrolled are always asked.
+  REQUIRE_TWO_STEP_FOR_ADMINS: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   // Stripe test mode (FR-PAY-01). Optional: without them, card checkout answers 'not set up' and the webhook refuses.
   STRIPE_SECRET_KEY: blankIsUnset(z.string().startsWith('sk_', 'must start with sk_').optional()),
   STRIPE_WEBHOOK_SECRET: blankIsUnset(z.string().startsWith('whsec_', 'must start with whsec_').optional()),
