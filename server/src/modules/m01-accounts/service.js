@@ -17,6 +17,7 @@ const { Events, emit } = require('../../lib/eventBus');
 const { badRequest, unauthorized, forbidden, notFound, conflict, gone, locked } = require('../../lib/errors');
 const { NEEDS_BRANCH } = require('@bb/shared');
 const { escapeHtml } = require('../../lib/format');
+const { internationalNumber } = require('../../adapters/whatsapp');
 const repo = require('./repository');
 
 const BCRYPT_COST = 12;
@@ -118,7 +119,7 @@ async function sendConfirmation(customer) {
 // FR-ACC-01. Public registration only ever creates customers.
 // The account waits for the emailed link (FR-ACC-02), unless REQUIRE_EMAIL_CONFIRMATION=false (a site with no mail
 // provider yet): it is then active at once and no email is sent.
-async function register({ fullName, email, phone, password }) {
+async function register({ fullName, email, phone, password, whatsappOptIn = false }) {
   if (await findAccountByEmail(email)) throw conflict(MSG.duplicate);
   const customer = await repo
     .createCustomer({
@@ -126,6 +127,7 @@ async function register({ fullName, email, phone, password }) {
       email,
       phone,
       phoneDigits: phone.replace(/\D/g, ''),
+      whatsappOptIn, // ENH-12 (KAN-117)
       passwordHash: await bcrypt.hash(password, BCRYPT_COST),
       status: env.REQUIRE_EMAIL_CONFIRMATION ? 'UNCONFIRMED' : 'ACTIVE',
     })
@@ -511,6 +513,7 @@ Object.assign(MSG, {
   customerDuplicate: 'A customer with this email already exists.',
   staffEmail: 'This email belongs to a staff account. Use the customer’s own email address.',
   customerNotFound: 'We could not find this customer. Search again.',
+  whatsappPhoneChanged: 'The phone number on your account just changed. Reload the page, check the number, then choose again.',
 });
 
 // passwordHash never leaves M1: only whether the customer can log in online yet.
@@ -553,9 +556,17 @@ async function getCustomer(id) {
 async function updateCustomer(id, changes, staff) {
   const before = await getCustomer(id);
   if (changes.email && changes.email !== before.email) await assertEmailFree(changes.email, id);
-  const data = { ...changes, ...(changes.phone && { phoneDigits: changes.phone.replace(/\D/g, '') }) };
+  // ENH-12: WhatsApp consent was given for the old number. A new number needs the customer's own new opt-in, so a
+  // mistyped number never gets booking details. Numbers are compared as WhatsApp sees them ("+961 70..." and
+  // "00961 70..." are the same; an unusable one matches nothing). The reset goes in the same write as the number, so
+  // an opt-in saved meanwhile cannot survive it.
+  const sameNumber = (a, b) => internationalNumber(a) !== null && internationalNumber(a) === internationalNumber(b);
+  const newNumber = changes.phone !== undefined && !sameNumber(changes.phone, before.phone);
+  const effective = { ...changes, ...(newNumber && { whatsappOptIn: false }) };
+  const data = { ...effective, ...(changes.phone && { phoneDigits: changes.phone.replace(/\D/g, '') }) };
   const updated = await repo.updateCustomer(id, data).catch(onDuplicate(MSG.customerDuplicate));
-  emit(Events.CUSTOMER_CHANGED, { actor: staff, customerId: id, changes: changesFrom(before, changes) });
+  if (newNumber) await notifications().stopWhatsApp(id);
+  emit(Events.CUSTOMER_CHANGED, { actor: staff, customerId: id, changes: changesFrom(before, effective) });
   return customerDto(updated);
 }
 
@@ -608,7 +619,37 @@ async function accountName(kind, id) {
   return account?.fullName ?? null;
 }
 
+// ENH-12 (KAN-117): the customer's WhatsApp choice on the profile page. available: the site has WhatsApp on (M8).
+const whatsappAvailable = () => require('../m08-notification/service').whatsappAvailable();
+async function whatsappPreference(customerId) {
+  const customer = await repo.findCustomerRecord(customerId);
+  if (!customer) throw notFound(MSG.customerNotFound);
+  return { available: whatsappAvailable(), optIn: customer.whatsappOptIn };
+}
+async function setWhatsappOptIn(customer, optIn) {
+  const before = await repo.findCustomerRecord(customer.id);
+  if (!before) throw notFound(MSG.customerNotFound);
+  // The consent is for the number the customer saw: saved only while that number is still the one on the account
+  // (one conditional write), so a number changed by staff in between never inherits it.
+  if (!(await repo.setWhatsappOptInForPhone(customer.id, before.phone, optIn))) throw conflict(MSG.whatsappPhoneChanged);
+  if (!optIn) await notifications().stopWhatsApp(customer.id); // its messages not sent yet stop too
+  if (before.whatsappOptIn !== optIn) {
+    emit(Events.CUSTOMER_CHANGED, { actor: { kind: 'CUSTOMER', id: customer.id, name: customer.name }, customerId: customer.id, changes: { whatsappOptIn: { from: before.whatsappOptIn, to: optIn } } });
+  }
+  return { available: whatsappAvailable(), optIn };
+}
+
+// ENH-12, for M8 just before a WhatsApp message goes out: the customer's consent and phone number as they are now, so
+// an opt-out or a new number counts even for a message queued earlier. A deactivated or deleted account has none.
+async function whatsappContact(customerId) {
+  const c = await repo.findCustomerRecord(customerId);
+  return c ? { optIn: c.status !== 'DEACTIVATED' && c.whatsappOptIn, phone: c.phone } : null;
+}
+
 module.exports = {
+  whatsappPreference,
+  setWhatsappOptIn,
+  whatsappContact,
   issuePaymentLinkToken,
   findPaymentLinkToken,
   extendPaymentLinkTokens,
