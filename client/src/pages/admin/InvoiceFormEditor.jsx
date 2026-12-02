@@ -2,7 +2,7 @@
 // database, grouped by entity (booking, customer, trip...), each entity with its fields under it. Place them on the A4
 // page with text, lines and tables (travelers, extras, payments, price lines), preview the PDF with a sample or a real
 // booking, and save. Which branch prints with the form is chosen on /admin/invoice-forms.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { STANDARD_INVOICE_LAYOUT } from '@bb/shared';
 import { api } from '../../lib/api.js';
@@ -29,10 +29,19 @@ export default function InvoiceFormEditor() {
   const [reference, setReference] = useState('');
   const [preview, setPreview] = useState(null); // the PDF address, while the preview is open
 
+  // The id of a form this page has just created: opening its address keeps the page as it is (edits made while it
+  // was saving stay, and stay marked unsaved).
+  const created = useRef(null);
+
   const load = useCallback(() => {
     Promise.all([api('/admin/invoice-forms/fields'), isNew ? null : api(`/admin/invoice-forms/${id}`)])
       .then(([fields, one]) => {
         const form = one?.form ?? null;
+        if (form && created.current === form.id) {
+          created.current = null;
+          setState({ loading: false, error: null, entities: fields.entities, form });
+          return;
+        }
         // A new form starts from the standard layout: most forms change a few things.
         const els = form ? form.layout.elements : copyLayout(STANDARD_INVOICE_LAYOUT);
         setState({ loading: false, error: null, entities: fields.entities, form });
@@ -90,7 +99,10 @@ export default function InvoiceFormEditor() {
       toast.success('Form saved', r.message);
       setSaved(snapshot(r.form.name, r.form.layout.elements));
       setState((s) => ({ ...s, form: r.form }));
-      if (isNew) navigate(`/admin/invoice-forms/${r.form.id}`, { replace: true });
+      if (isNew) {
+        created.current = r.form.id;
+        navigate(`/admin/invoice-forms/${r.form.id}`, { replace: true });
+      }
     } catch (err) {
       toast.error('Could not save the form', problemOf(err));
     } finally {

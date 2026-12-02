@@ -14,6 +14,7 @@ const INVOICE_PAGE = Object.freeze({ width: 595.28, height: 841.89, margin: 40 }
 const LINE_HEIGHT = 1.35; // a line of text, times the font size
 const ROW_HEIGHT = 1.6; // a table row, times the font size
 const SAMPLE_ROWS = 2; // the rows a table shows in the designer (the PDF has as many as the booking)
+const LETTER_EM = 0.56; // the widest letter the PDF writer counts (bold), times the font size
 
 // The height the designer shows; the PDF may be taller (wrapped text, more table rows).
 function designedHeight(el) {
@@ -77,6 +78,10 @@ const invoiceLayout = z
     layout.elements.forEach((el, i) => {
       if (el.x + el.width > INVOICE_PAGE.width + 0.5) {
         ctx.addIssue({ code: 'custom', path: ['elements', i, 'width'], message: 'Keep every element inside the page: make it narrower or move it left.' });
+      }
+      const letter = Math.ceil(el.size * LETTER_EM);
+      if ((el.type === 'text' || el.type === 'field') && el.width < letter) {
+        ctx.addIssue({ code: 'custom', path: ['elements', i, 'width'], message: `At ${el.size} pt a letter needs ${letter} points: make this element wider or its font smaller.` });
       }
     });
   });

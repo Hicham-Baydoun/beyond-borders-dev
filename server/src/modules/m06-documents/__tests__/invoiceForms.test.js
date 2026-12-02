@@ -90,6 +90,10 @@ describe('saving forms', () => {
     await create('Bad', field({ field: 'departure.costPerPerson' })).expect(400);
     await create('Bad', { elements: [{ id: 't', type: 'table', x: 50, y: 50, width: 400, entity: 'customer', columns: [{ field: 'fullName' }] }] }).expect(400);
     await create('Bad', field({ x: 500, width: 200 })).expect(400);
+    // Too narrow for even one letter at 36 pt: it could never print.
+    const narrow = await create('Bad', field({ width: 10, size: 36 })).expect(400);
+    expect(narrow.body.details.layout).toEqual(['At 36 pt a letter needs 21 points: make this element wider or its font smaller.']);
+    await create('Narrow but fits', field({ width: 21, size: 36 })).expect(201);
     await asBoss.post('/api/v1/admin/invoice-forms').send({ name: ' ', layout: field({}) }).expect(400);
     await create('Taken', field({})).expect(201);
     expect((await create('Taken', field({})).expect(409)).body.error).toBe('A form with this name already exists. Choose another name.');
