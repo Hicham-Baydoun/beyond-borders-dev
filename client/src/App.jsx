@@ -124,7 +124,9 @@ export default function App() {
           <Route element={<RequireRole roles={ADMIN_ROLES} />}>
             <Route path="admin" element={<Dashboard />} />
             {staffPages.filter((p) => p.to.startsWith('/admin/')).map(route)}
-            <Route path="admin/catalog/packages/:id" element={<PackageEditor />} />
+            <Route element={<RequireRole roles={['SUPER_ADMIN']} />}>
+              <Route path="admin/catalog/packages/:id" element={<PackageEditor />} />
+            </Route>
           </Route>
         </Route>
       </Route>

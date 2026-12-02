@@ -48,7 +48,7 @@ beforeAll(async () => {
   });
   asRana = await f.loggedIn(app, await f.customer());
   asSami = await f.loggedIn(app, await f.customer({ fullName: 'Sami Test' }));
-  asAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+  asAdmin = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   asHeadOffice = await f.loggedIn(app, await f.staff('SUPER_ADMIN'));
   const code = (body) =>
     asAdmin

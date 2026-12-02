@@ -28,9 +28,10 @@ export const REPORTS = [
   { key: 'profit', label: 'Profit by branch', path: '/reports/profit', options: [] },
 ];
 
-function ReportTable({ report }) {
+// linkPackages: only super admins can open the package editor (the catalog is head office's).
+function ReportTable({ report, linkPackages }) {
   const cell = (c, v) => (c.money ? <span className="tabular-nums">{formatPrice(v)}</span> : c.align === 'right' ? <span className="tabular-nums">{v}</span> : v);
-  const columns = report.columns.map((c) => ({ key: c.key, header: c.label, align: c.align, render: (r) => c.key === 'opportunity' && r.opportunity ? <Link className="font-semibold text-amber-800 underline" to={'/admin/catalog/packages/' + r.packageId + '#prices-title'}>{r.opportunity}</Link> : (r.isTotal ? <strong>{cell(c, r[c.key])}</strong> : cell(c, r[c.key])) }));
+  const columns = report.columns.map((c) => ({ key: c.key, header: c.label, align: c.align, render: (r) => c.key === 'opportunity' && r.opportunity && linkPackages ? <Link className="font-semibold text-amber-800 underline" to={'/admin/catalog/packages/' + r.packageId + '#prices-title'}>{r.opportunity}</Link> : (r.isTotal ? <strong>{cell(c, r[c.key])}</strong> : cell(c, r[c.key])) }));
   const rows = [...report.rows.map((r, i) => ({ ...r, _id: i })), ...(report.rows.length ? [{ ...report.totals, isTotal: true, _id: 'total' }] : [])];
   return <Table columns={columns} rows={rows} rowKey="_id" caption={report.title} empty={report.empty ?? 'Nothing in this period.'} />;
 }
@@ -42,10 +43,11 @@ export default function Reports() {
   const [promoCodeId, setPromoCodeId] = useState(() => new URLSearchParams(window.location.search).get('promoCodeId') ?? '');
   const [promoCodes, setPromoCodes] = useState([]);
   useEffect(() => {
+    if (!isSuper) return; // promo codes are head office's
     api('/promo-codes')
       .then((r) => setPromoCodes(r.promoCodes))
       .catch(() => setPromoCodes([]));
-  }, []);
+  }, [isSuper]);
   const [period, setPeriod] = useState(thisMonth());
   const [branchId, setBranchId] = useState('');
   const [extra, setExtra] = useState({});
@@ -114,7 +116,7 @@ export default function Reports() {
       {state.error ? (
         <Alert tone="danger" title="We could not build this report">{state.error}</Alert>
       ) : state.report ? (
-        <ReportTable report={state.report} />
+        <ReportTable report={state.report} linkPackages={isSuper} />
       ) : null}
     </div>
   );

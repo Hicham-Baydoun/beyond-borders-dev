@@ -22,7 +22,7 @@ let admin;
 let adminAccount;
 beforeAll(async () => {
   await f.cleanup();
-  adminAccount = await f.staff('ADMINISTRATOR');
+  adminAccount = await f.staff('SUPER_ADMIN');
   admin = await f.loggedIn(app, adminAccount);
 });
 // Moving the clock ends idle sessions (30 minutes), so tests that move it log in again afterwards.
@@ -91,10 +91,14 @@ describe('FR-CAT-01 destinations and photos', () => {
     expect(pub.body.destinations.some((d) => d.id === t.destination.id)).toBe(false);
   });
 
-  test('visitors and agents cannot change the catalog', async () => {
+  test('visitors, agents and branch administrators cannot change the catalog (head office runs it)', async () => {
     await request(app).post('/api/v1/destinations').send({ name: 'x', country: 'y', description: 'z' }).expect(401);
     const agent = await f.loggedIn(app, await f.staff('AGENT'));
     await agent.post('/api/v1/destinations').send({ name: 'x', country: 'y', description: 'z' }).expect(403);
+    const branchAdmin = await f.loggedIn(app, await f.staff('ADMINISTRATOR'));
+    await branchAdmin.post('/api/v1/destinations').send({ name: 'x', country: 'y', description: 'z' }).expect(403);
+    await branchAdmin.get('/api/v1/admin/packages').expect(403);
+    await branchAdmin.get('/api/v1/promo-codes').expect(403);
   });
 });
 
