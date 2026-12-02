@@ -487,7 +487,8 @@ const countByCustomer = (customerIds) => repo.countByCustomer(customerIds);
 // FR-SRC-02: Map(packageId -> confirmed bookings in the last `days` days).
 const popularityByPackage = (packageIds, days) => repo.popularityByPackage(packageIds, new Date(clock.now().getTime() - days * 86_400_000));
 
-// Map(bookingId -> { reference, status, customerName, tripTitle, departureDate }) for M5's refund list.
+// Map(bookingId -> { reference, status, customerName, tripTitle, departureDate, totalPrice, holdUntil }) for M5's
+// refund list and its cash payments waiting at a branch.
 async function summariesByIds(ids) {
   if (!ids.length) return new Map();
   const rows = await repo.findManyByIds(ids);
@@ -506,6 +507,9 @@ async function summariesByIds(ids) {
         customerName: customers.get(b.customerId)?.fullName ?? null,
         tripTitle: departures.get(b.departureId)?.package.title ?? null,
         departureDate: departures.get(b.departureId)?.departureDate ?? null,
+        totalPrice: b.totalPrice.toFixed(2),
+        currency: b.currency,
+        holdUntil: b.holdUntil,
       },
     ]),
   );

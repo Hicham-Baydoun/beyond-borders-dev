@@ -93,9 +93,25 @@ const cardPayment = z
   .object({ reference: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/, 'A booking reference has 6 letters or digits.'), ...cardFields })
   .superRefine(cvcLengthRule);
 
+// ---------- Cash at a branch, confirmed with a one-time code ----------
+// The customer chooses the branch; a staff member there takes the cash, gets a 6-digit code and types it on the
+// customer's screen.
+
+const reference = z.string().trim().toUpperCase().regex(/^[A-Z0-9]{6}$/, 'A booking reference has 6 letters or digits.');
+// branchId: the branch the customer will pay at (ignored for an agent's booking: it is paid at its own branch).
+const cashRequest = z.object({ reference, branchId: z.coerce.number({ invalid_type_error: 'Choose the branch where you will pay.' }).int().positive('Choose the branch where you will pay.').optional() });
+// The code form on the customer's screen (the staff member types it).
+const cashCode = z.object({
+  cashCode: z.string({ required_error: 'Enter the 6-digit code.' }).trim().regex(/^\d{6}$/, 'The code has 6 digits.'),
+});
+const cashConfirm = cashCode.extend({ reference });
+
 module.exports = {
   officePaymentSchema: officePayment,
   refundCompleteSchema: refundComplete,
+  cashRequestSchema: cashRequest,
+  cashCodeSchema: cashCode,
+  cashConfirmSchema: cashConfirm,
   cardDetailsSchema: cardDetails,
   cardPaymentSchema: cardPayment,
   cardBrand,

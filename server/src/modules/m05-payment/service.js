@@ -88,6 +88,12 @@ function assertFullAmount(booking, amount) {
   throw badRequest(message, { amount: [message] });
 }
 
+// A booking can be paid while it is PENDING and its hold runs (checked even if the expiry job has not run yet).
+function assertPayable(booking) {
+  if (booking.status !== 'PENDING') throw conflict(NOT_PAYABLE[booking.status] ?? 'This booking cannot be paid.');
+  if (booking.holdUntil <= clock.now()) throw conflict(MSG.holdEnded, { code: 'HOLD_ENDED' });
+}
+
 function notInFuture(field, iso) {
   if (iso > agencyToday()) throw badRequest(MSG.futureDate, { [field]: [MSG.futureDate] });
 }
@@ -418,6 +424,8 @@ module.exports = {
   amountPaidFrom,
   amountsPaid,
   paymentsForBooking,
+  paymentDto,
+  assertPayable,
   assertFullAmount,
   MSG,
 };

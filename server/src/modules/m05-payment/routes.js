@@ -1,7 +1,7 @@
 // M5 Payment routes. Mounted under /api/v1.
 const express = require('express');
 const { z } = require('zod');
-const { bookingReferenceSchema, cardDetailsSchema, cardPaymentSchema, officePaymentSchema, refundCompleteSchema } = require('@bb/shared');
+const { bookingReferenceSchema, cardDetailsSchema, cardPaymentSchema, cashConfirmSchema, cashRequestSchema, officePaymentSchema, refundCompleteSchema } = require('@bb/shared');
 const { Roles, publicRoute, requireRole } = require('../../middleware/auth');
 const validate = require('../../middleware/validate');
 const controller = require('./controller');
@@ -16,6 +16,17 @@ router.post('/payments/checkout', requireRole(Roles.CUSTOMER), validate({ body: 
 // card form on our own page. The card number is never stored; only its brand and last 4 digits.
 router.get('/payments/options', publicRoute, controller.options);
 router.post('/payments/card', requireRole(Roles.CUSTOMER), validate({ body: cardPaymentSchema }), controller.payByCard);
+
+// Cash at a branch (cashCode.js). The customer chooses the branch and, at the counter, the staff member who took the
+// cash types their one-time code on the customer's screen. Staff recording cash themselves use /payments/office.
+const customer = requireRole(Roles.CUSTOMER);
+const referenceOnly = z.object({ reference: bookingReferenceSchema });
+router.get('/payments/cash', customer, validate({ query: referenceOnly }), controller.cashOptions);
+router.post('/payments/cash', customer, validate({ body: cashRequestSchema }), controller.requestCash);
+router.post('/payments/cash/cancel', customer, validate({ body: referenceOnly }), controller.cancelCash);
+router.post('/payments/cash/confirm', customer, validate({ body: cashConfirmSchema }), controller.confirmCash);
+router.get('/payments/cash-requests', staff, validate({ query: z.object({ branchId: z.coerce.number().int().positive().optional() }) }), controller.listCash);
+router.post('/payments/cash-requests/:id/code', staff, validate.id, controller.issueCashCode);
 
 // ENH-06 (KAN-111): pay-by-link. Staff send it; the customer opens and pays it without logging in (the token is the
 // key, bound to one booking and ending with its hold).
