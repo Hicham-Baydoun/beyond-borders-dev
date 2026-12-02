@@ -101,15 +101,16 @@ async function trySend(row) {
 
 // SENT, or the next try (FAILED once retryUntil has passed). A one-time link is wiped from the row either way.
 function recordTry(row, now, attempts, ok, failure) {
-  if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
+  const save = row.channel === 'WHATSAPP' ? repo.updateIfWaiting : repo.update;
+  if (ok) return save(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
   const gaveUp = now >= row.retryUntil;
-  return repo.update(row.id, { attempts, lastError: failure, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
+  return save(row.id, { attempts, lastError: failure, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
 }
 
 // ENH-12: a WhatsApp row (template name in subject, parameters in bodyText). Not counted in the email limit.
 // The customer's consent and number are read again here: an opt-out or a new number since queuing counts.
 async function sendWhatsApp(row, now) {
-  const stop = (lastError) => repo.update(row.id, { status: 'FAILED', lastError, ...wipe(row) });
+  const stop = (lastError) => repo.updateIfWaiting(row.id, { status: 'FAILED', lastError, ...wipe(row) });
   // Switched off (or its keys removed) while the message waited: nothing more goes to WhatsApp.
   if (!whatsapp.isConfigured()) return stop(MSG.whatsappOff);
   let ok;
@@ -358,3 +359,4 @@ module.exports = {
   RETRY_MINUTES,
   RETRY_HOURS,
 };
+

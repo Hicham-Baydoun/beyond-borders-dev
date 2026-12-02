@@ -13,16 +13,18 @@ export default function Profile() {
   const [error, setError] = useState(null);
   // ENH-12 (KAN-117): { available, optIn }; the section only shows when the site has WhatsApp on.
   const [whatsapp, setWhatsapp] = useState(null);
-  const [whatsappError, setWhatsappError] = useState(null);
-  // A failed load is shown with a retry, never taken for "WhatsApp is off".
+  const [whatsappLoading, setWhatsappLoading] = useState(true);
   const [whatsappLoadError, setWhatsappLoadError] = useState(null);
-  const loadWhatsapp = useCallback(() => {
-    setWhatsappLoadError(null);
-    api('/profile/whatsapp').then(setWhatsapp).catch(setWhatsappLoadError);
-  }, []);
-  useEffect(loadWhatsapp, [loadWhatsapp]);
-  // One save at a time: the box is disabled until the answer comes, so two clicks never race.
+  const [whatsappError, setWhatsappError] = useState(null);
   const [whatsappSaving, setWhatsappSaving] = useState(false);
+  const loadWhatsapp = useCallback(async () => {
+    setWhatsappLoading(true);
+    setWhatsappLoadError(null);
+    try { setWhatsapp(await api('/profile/whatsapp')); }
+    catch (err) { setWhatsappLoadError(err); }
+    finally { setWhatsappLoading(false); }
+  }, []);
+  useEffect(() => { void loadWhatsapp(); }, [loadWhatsapp]);
   async function changeWhatsapp(optIn) {
     if (whatsappSaving) return;
     setWhatsappSaving(true);
@@ -43,11 +45,11 @@ export default function Profile() {
   }
   return <main className="space-y-6">
     <h1 className="text-4xl">My profile</h1><p>{user.name} · {user.email}</p>
-    {whatsappLoadError && <Alert tone="danger" title="Your WhatsApp setting could not be loaded.">
-      <Button variant="secondary" onClick={loadWhatsapp}>Try again</Button></Alert>}
+    {whatsappLoadError && <Alert tone="warning" title="Could not load WhatsApp preference" action={<Button size="sm" variant="secondary" onClick={loadWhatsapp} disabled={whatsappLoading}>{whatsappLoading ? 'Loading…' : 'Try again'}</Button>}>{whatsappLoadError.message}</Alert>}
     {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">WhatsApp updates</h2>
-      <Checkbox checked={whatsapp.optIn} disabled={whatsappSaving} onChange={e => changeWhatsapp(e.target.checked)}
-        label="Send my booking confirmations, payment links, reminders and new travel documents on WhatsApp too, to the phone number on my account." />
+      <Checkbox checked={whatsapp.optIn} disabled={whatsappLoading || whatsappSaving} onChange={e => changeWhatsapp(e.target.checked)}
+        label="Send my booking confirmations, payment links, reminders and new travel documents on WhatsApp too."
+        description="Messages go to the phone number on your account." />
       {whatsappError && <Alert tone="danger" title={whatsappError.message} />}</section>}
     <section className="space-y-2"><h2 className="text-2xl">Download my data</h2>
       <Button href="/api/v1/profile/export?format=json" download>Download JSON</Button>{' '}
@@ -62,3 +64,4 @@ export default function Profile() {
           <Button variant="secondary" disabled={busy} onClick={() => { setOpen(false); setPassword(''); setError(null); }}>Keep account</Button>
         </form>}</section></main>;
 }
+

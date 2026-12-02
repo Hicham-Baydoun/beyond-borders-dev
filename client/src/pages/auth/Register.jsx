@@ -87,13 +87,13 @@ export default function Register() {
         <FormInput form={form} name="phone" label="Phone" type="tel" autoComplete="tel" placeholder="+961 70 123 456" required />
          <FormInput form={form} name="password" label="Password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
         {whatsapp && (
-          <Checkbox
-            {...form.register('whatsappOptIn')}
+          <Checkbox {...form.register('whatsappOptIn')}
             label="Also send my booking confirmations, payment links, reminders and new travel documents to this number on WhatsApp."
-          />
+            description="You can turn these messages off at any time in your profile." />
         )}
         {challenge.widget}        <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>Create account</Button>
       </form>
     </AuthShell>
   );
 }
+
