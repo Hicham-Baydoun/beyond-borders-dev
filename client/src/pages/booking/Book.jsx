@@ -200,20 +200,18 @@ function SavedTravelerPicker({ saved, chosen, canAdd, onAdd, onRemove, error }) 
         {saved.list.map((s) => {
           const on = chosen.includes(s.id);
           return (
-            <button
+            // A toggle: the shared Button, filled while the traveler is in the form. Names keep their case.
+            <Button
               key={s.id}
-              type="button"
+              variant={on ? 'primary' : 'secondary'}
               aria-pressed={on}
               disabled={!on && !canAdd}
               onClick={() => (on ? onRemove(s.id) : onAdd([s]))}
-              className={cx(
-                'min-h-11 max-w-full truncate border px-4 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30 disabled:cursor-default disabled:opacity-50',
-                on ? 'border-primary-900 bg-primary-900 text-paper' : 'border-primary-900/20 text-primary-900 hover:bg-primary-900/5',
-              )}
+              className="max-w-full normal-case tracking-normal"
             >
-              <span aria-hidden="true">{on ? '✓ ' : '+ '}</span>
-              {s.fullName}
-            </button>
+              <span aria-hidden="true">{on ? '✓' : '+'}</span>
+              <span className="truncate text-sm">{s.fullName}</span>
+            </Button>
           );
         })}
       </div>

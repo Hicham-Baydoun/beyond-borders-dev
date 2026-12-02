@@ -344,8 +344,10 @@ async function sendDepartureReminders() {
 }
 
 // ENH-07 (KAN-112), M12 "passport-reminders" (daily): a saved passport expires within 6 months. One email per
-// passport: M7 marks it, and the dedupe key (saved traveler, last 3 characters, expiry) stops a second one even if
-// the job runs twice or the customer types the same passport again. Closed accounts get nothing.
+// passport: M7 marks it, and the dedupe key stops a second one if the job runs twice. The key holds the saved row's
+// updatedAt: the job picks a passport again only after its number or expiry changed (M7 clears the mark), and that
+// edit changes updatedAt, so a renewed passport gets its own reminder even with the same last 3 characters and
+// expiry. The passport number itself never goes in the key. Closed accounts get nothing.
 async function sendPassportReminders() {
   const due = await customers().passportsToRemind();
   const contacts = await accounts().customersByIds([...new Set(due.map((p) => p.customerId))]);
@@ -356,7 +358,7 @@ async function sendPassportReminders() {
       const sent = await queue({
         to: customer.email,
         ...templates.passportExpiring({ customer, traveler }),
-        dedupeKey: `passport-expiry:${traveler.id}:${traveler.passportLast3}:${traveler.passportExpiry}`,
+        dedupeKey: `passport-expiry:${traveler.id}:${traveler.passportLast3}:${traveler.passportExpiry}:${new Date(traveler.updatedAt).getTime()}`,
         customerId: customer.id,
       });
       if (sent) queued += 1;

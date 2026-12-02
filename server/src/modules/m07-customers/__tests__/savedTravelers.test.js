@@ -237,6 +237,13 @@ describe('ENH-07 passport reminder (M12 "passport-reminders")', () => {
     sent = await emailsFor();
     expect(sent).toHaveLength(2);
     expect(sent[1].bodyText).toContain('ending in 444');
+
+    // Renewed again with the same last 3 characters and the same expiry (CodeRabbit, PR #86): still its own reminder.
+    clock.setNow(new Date('2026-11-02T06:05:00Z')); // a later edit (within the session's 30 idle minutes)
+    await asSami.patch(`/api/v1/profile/travelers/${soon.id}`).send({ ...soon, passportNo: 'SR3330444', passportExpiry: '2027-04-30' }).expect(200);
+    await notifications.sendPassportReminders();
+    await notifications.sendPassportReminders();
+    expect(await emailsFor()).toHaveLength(3);
   });
 
   test('a passport renewed while its reminder is being sent is not marked as reminded: its own reminder still goes', async () => {
