@@ -13,8 +13,10 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { mapServerErrors } from './formErrors.js';
+import { useTranslation } from 'react-i18next';
 
 export function useApiForm(schema, defaultValues, options = {}) {
+  const { t } = useTranslation();
   const form = useForm({ resolver: zodResolver(schema), defaultValues, mode: 'onTouched', ...options });
   const [serverError, setServerError] = useState(null); // { message, retry }
 
@@ -31,7 +33,7 @@ export function useApiForm(schema, defaultValues, options = {}) {
       try {
         await onValid(values);
       } catch (err) {
-        const mapped = mapServerErrors(err, Object.keys(defaultValues));
+        const mapped = mapServerErrors(err, Object.keys(defaultValues), t);
         for (const [name, message] of Object.entries(mapped.fields)) {
           form.setError(name, { type: 'server', message }, { shouldFocus: true });
         }
@@ -42,3 +44,4 @@ export function useApiForm(schema, defaultValues, options = {}) {
 
   return { ...form, submit, serverError, clearServerError: () => setServerError(null) };
 }
+
