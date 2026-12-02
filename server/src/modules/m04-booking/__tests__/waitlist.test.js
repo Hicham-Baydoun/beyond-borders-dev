@@ -130,6 +130,10 @@ describe('ENH-01 waiting list', () => {
   });
 
   test('TC-ENH-01-04: a booking made through the offer uses the held places and marks the entry BOOKED', async () => {
+    // 2 places are free since Sami's offer ended: 1 is held for Mona. The booking page counts it for her (2), not
+    // for anyone else (1).
+    expect(await placesLeft(asMona)).toBe(2);
+    expect(await placesLeft(asRana)).toBe(1);
     const r = (
       await asMona
         .post('/api/v1/bookings')

@@ -27,13 +27,16 @@ export default function Settings() {
   // On failure the fields show the saved values again.
   const save = async (changes) => {
     setSaving(true);
+    const savedHours = String(state.settings.paymentLinkHoldHours);
     try {
       const r = await api('/admin/settings', { method: 'PATCH', body: changes });
       setState((s) => ({ ...s, settings: r.settings }));
-      setHours(String(r.settings.paymentLinkHoldHours));
+      // An unsaved hours edit survives the review-emails switch; an untouched field shows the value just returned
+      // (another administrator may have changed it), so Save never sends an old number back.
+      setHours((h) => ('paymentLinkHoldHours' in changes || h === savedHours ? String(r.settings.paymentLinkHoldHours) : h));
       toast.success(r.message);
     } catch (err) {
-      setHours(String(state.settings.paymentLinkHoldHours));
+      if ('paymentLinkHoldHours' in changes) setHours(String(state.settings.paymentLinkHoldHours));
       toast.error('Not saved', err.message);
     } finally {
       setSaving(false);

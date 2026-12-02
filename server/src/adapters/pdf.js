@@ -12,11 +12,26 @@ const PAGE = { width: 595.28, height: 841.89 }; // A4 in points
 const MARGIN = 50;
 const LINE = 1.35; // line height, times the font size
 
-// Helvetica glyph widths are close to 0.5 em for lowercase and 0.556 em for digits; good enough to wrap and to
-// right-align amounts.
-const textWidth = (s, size, bold) => s.length * size * (bold ? 0.56 : 0.52);
-
+// Helvetica and Helvetica-Bold glyph widths (Adobe AFM, thousandths of an em) for characters 32 to 126, so text is
+// wrapped, right-aligned and shortened by its real width. Other characters count as wide as a digit.
+const AFM = (list) => Object.fromEntries(list.split(' ').map((w, i) => [String.fromCharCode(32 + i), Number(w)]));
+const WIDTHS = {
+  regular: AFM(
+    '278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584',
+  ),
+  bold: AFM(
+    '278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 611 389 556 333 611 556 778 556 556 500 389 280 389 584',
+  ),
+};
 const latin1 = (s) => String(s).replace(/[^\x20-\x7e\xa0-\xff]/g, (c) => (c === '–' || c === '—' ? '-' : c === '’' ? "'" : '?'));
+
+// Measures the characters the PDF really prints (after latin1: an emoji prints as "??").
+const textWidth = (s, size, bold) => {
+  const w = WIDTHS[bold ? 'bold' : 'regular'];
+  let units = 0;
+  for (const ch of latin1(s)) units += w[ch] ?? 556;
+  return (units * size) / 1000;
+};
 const escape = (s) => latin1(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 
 // A word wider than a whole line (a long email address, a reference) is cut into pieces that fit: no letter is lost.
