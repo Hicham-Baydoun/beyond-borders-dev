@@ -101,15 +101,16 @@ async function trySend(row) {
 
 // SENT, or the next try (FAILED once retryUntil has passed). A one-time link is wiped from the row either way.
 function recordTry(row, now, attempts, ok, failure) {
-  if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
+  const save = row.channel === 'WHATSAPP' ? repo.updateIfWaiting : repo.update;
+  if (ok) return save(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
   const gaveUp = now >= row.retryUntil;
-  return repo.update(row.id, { attempts, lastError: failure, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
+  return save(row.id, { attempts, lastError: failure, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
 }
 
 // ENH-12: a WhatsApp row (template name in subject, parameters in bodyText). Not counted in the email limit.
 // The customer's consent and number are read again here: an opt-out or a new number since queuing counts.
 async function sendWhatsApp(row, now) {
-  const stop = (lastError) => repo.update(row.id, { status: 'FAILED', lastError, ...wipe(row) });
+  const stop = (lastError) => repo.updateIfWaiting(row.id, { status: 'FAILED', lastError, ...wipe(row) });
   // Switched off (or its keys removed) while the message waited: nothing more goes to WhatsApp.
   if (!whatsapp.isConfigured()) return stop(MSG.whatsappOff);
   let ok;
@@ -213,7 +214,19 @@ async function resend(id) {
     if (whatsapp.internationalNumber(contact.phone) !== row.recipient) throw conflict(MSG.newNumber);
   }
   const now = clock.now();
-  const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) });
+  const data = { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) };
+  let waiting;
+  if (row.channel === 'WHATSAPP') {
+    const { count } = await repo.requeueWhatsAppIfResendable(id, data, MSG.whatsappOptOut);
+    if (!count) {
+      const current = await repo.findById(id);
+      if (current?.lastError === MSG.whatsappOptOut) throw conflict(MSG.stoppedByOptOut);
+      throw conflict(MSG.notFailed);
+    }
+    waiting = await repo.findById(id);
+  } else {
+    waiting = await repo.update(id, data);
+  }
   return trySend(waiting);
 }
 
