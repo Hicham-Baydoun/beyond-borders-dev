@@ -7,3 +7,13 @@ export const E2E_CUSTOMER = { name: 'Smoke Customer', email: 'smoke.customer@e2e
 // A trip that always has a departure about two months ahead, for the booking flow.
 export const E2E_TRIP = { destination: 'Smoke Island', country: 'Testland', title: 'Smoke Island Escape', price: 480 };
 export const E2E_AGENT = { name: 'Smoke Agent', email: 'smoke.agent@e2e.test', password: 'Smoke#2027', role: 'AGENT' };
+// UI-09 (KAN-134): a later departure of E2E_TRIP whose only place is held by this pending booking, so the trip page
+// offers its waiting list; the booking also has a payment link with this known token, for /pay/:token.
+export const E2E_FULL = { holder: { name: 'Smoke Full House', email: 'smoke.fullhouse@e2e.test' }, reference: 'FWZ9QH', payToken: 'smoke-pay-link-token-e2e-0001' };
+// One customer per browser project for the waiting-list test: every project runs it at the same time, and a customer
+// can be on a departure's list only once.
+export const waitlistCustomer = (project) => ({
+  name: `Smoke Waiting ${project}`,
+  email: `smoke.waiting.${project}@e2e.test`,
+  password: 'Smoke#2027',
+});
