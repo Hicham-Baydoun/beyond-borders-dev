@@ -1,4 +1,5 @@
 import { Component } from 'react';
+import Button from './ui/Button.jsx';
 
 export default class TrackingBoundary extends Component {
   state = { failed: false };
@@ -15,7 +16,16 @@ export default class TrackingBoundary extends Component {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stack, name }) }).catch(() => {});
   }
   render() {
-    if (this.state.failed) return <main role="alert"><h1>This page could not be displayed</h1><button onClick={() => window.location.reload()}>Reload page</button></main>;
+    // The shared Button (UI-07): same look, 44 px touch target and focus ring as the rest of the site. No router link:
+    // this screen also shows when the router itself has failed.
+    if (this.state.failed)
+      return (
+        <main role="alert" className="mx-auto max-w-xl space-y-4 px-6 py-20 text-center">
+          <h1 className="text-3xl">This page could not be displayed</h1>
+          <p className="text-sm text-primary-600">Reload the page to try again. If it keeps happening, contact the agency.</p>
+          <Button onClick={() => window.location.reload()}>Reload page</Button>
+        </main>
+      );
     return this.props.children;
   }
 }
