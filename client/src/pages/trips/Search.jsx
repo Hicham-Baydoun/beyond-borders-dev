@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { formatRange } from '../../lib/format.js';
 import { Alert, Badge, Button, EmptyState, Input, Select, Spinner, formatPrice } from '../../components/ui';
+import SaveTripButton from '../../components/SaveTripButton.jsx';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../../lib/price.js';
 import { localizeError } from '../../lib/formErrors.js';
@@ -27,38 +28,42 @@ function filtersFrom(params) {
   return f;
 }
 
+// The heart (ENH-08) sits on the photo, next to the card's link rather than inside it.
 function ResultCard({ r, travelers }) {
   const { t } = useTranslation();
   return (
-    <Link
-      to={`/packages/${r.packageId}?departure=${r.departureId}&travelers=${travelers}`}
-      className="group flex flex-col overflow-hidden border border-primary-900/10 bg-surface transition-colors hover:border-accent-600/50"
-    >
-      <div className="aspect-[16/9] bg-primary-100">
-        {r.photoUrl ? (
-          <img src={r.photoUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
-        ) : (
-          <div className="flex h-full items-center justify-center text-4xl text-primary-300" aria-hidden="true">✈</div>
-        )}
-      </div>
-      <div className="flex flex-1 flex-col gap-2 p-5">
-        <p className="eyebrow text-accent-700">{r.destination}, {r.country}</p>
-        <h2 className="font-display text-2xl text-primary-900">{r.title}</h2>
-        <p className="text-sm text-primary-600">
-          {formatRange(r.departureDate, r.returnDate)} · {r.durationDays} {t('searchPage.days')}
-        </p>
-        <div className="mt-auto flex items-end justify-between gap-3 pt-3">
-          <p>
-            {r.oldPrice && <span className="me-2 text-sm text-primary-500 line-through">{formatPrice(r.oldPrice)}</span>}
-            <span className="font-sans text-2xl font-semibold tabular-nums text-primary-900">{formatPrice(r.pricePerPerson)}</span>
-            <span className="ms-1 text-xs text-primary-500">{t('searchPage.perPerson')}</span>
-          </p>
-          <Badge tone={r.placesLeft <= 5 ? 'warning' : 'neutral'}>
-            {formatNumber(r.placesLeft)} {r.placesLeft === 1 ? t('searchPage.place') : t('searchPage.places')} {t('searchPage.left')}
-          </Badge>
+    <div className="relative flex">
+      <Link
+        to={`/packages/${r.packageId}?departure=${r.departureId}&travelers=${travelers}`}
+        className="group flex w-full flex-col overflow-hidden border border-primary-900/10 bg-surface transition-colors hover:border-accent-600/50"
+      >
+        <div className="aspect-[16/9] bg-primary-100">
+          {r.photoUrl ? (
+            <img src={r.photoUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          ) : (
+            <div className="flex h-full items-center justify-center text-4xl text-primary-300" aria-hidden="true">✈</div>
+          )}
         </div>
-      </div>
-    </Link>
+        <div className="flex flex-1 flex-col gap-2 p-5">
+          <p className="eyebrow text-accent-700">{r.destination}, {r.country}</p>
+          <h2 className="font-display text-2xl text-primary-900">{r.title}</h2>
+          <p className="text-sm text-primary-600">
+            {formatRange(r.departureDate, r.returnDate)} · {r.durationDays} {t('searchPage.days')}
+          </p>
+          <div className="mt-auto flex items-end justify-between gap-3 pt-3">
+            <p>
+              {r.oldPrice && <span className="me-2 text-sm text-primary-500 line-through">{formatPrice(r.oldPrice)}</span>}
+              <span className="font-sans text-2xl font-semibold tabular-nums text-primary-900">{formatPrice(r.pricePerPerson)}</span>
+              <span className="ms-1 text-xs text-primary-500">{t('searchPage.perPerson')}</span>
+            </p>
+            <Badge tone={r.placesLeft <= 5 ? 'warning' : 'neutral'}>
+              {formatNumber(r.placesLeft)} {r.placesLeft === 1 ? t('searchPage.place') : t('searchPage.places')} {t('searchPage.left')}
+            </Badge>
+          </div>
+        </div>
+      </Link>
+      <SaveTripButton packageId={r.packageId} title={r.title} tone="overlay" className="absolute end-3 top-3" />
+    </div>
   );
 }
 

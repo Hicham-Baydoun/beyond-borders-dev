@@ -8,6 +8,8 @@ const validate = require('../../middleware/validate');
 const controller = require('./controller');
 
 const router = express.Router();
+// ENH-08 (KAN-113): the customer's saved trips (savedTrips.js). Customers only, except the email's stop link.
+require('./savedTrips').routes(router);
 const staff = requireRole(Roles.AGENT, Roles.ADMINISTRATOR);
 const customer = requireRole(Roles.CUSTOMER);
 

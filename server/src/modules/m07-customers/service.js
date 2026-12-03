@@ -44,6 +44,11 @@ async function savedTravelersOf(user, customerId) {
   return saved.list(customerId, user.role);
 }
 
+// ENH-08 (KAN-113), loaded on first use: M1 (account deletion) and M12 (the daily price check) call these.
+const savedTrips = () => require('./savedTrips');
+const removeSavedTrips = (customerId, db) => savedTrips().removeForCustomer(customerId, db);
+const checkSavedTripPrices = () => savedTrips().checkSavedTripPrices();
+
 module.exports = {
   search,
   create,
@@ -61,4 +66,7 @@ module.exports = {
   passportsToRemind: saved.passportsToRemind,
   markPassportReminded: saved.markPassportReminded,
   removeSavedTravelersOf: saved.removeAllFor,
+  // ENH-08 (KAN-113): see savedTrips.js.
+  removeSavedTrips,
+  checkSavedTripPrices,
 };

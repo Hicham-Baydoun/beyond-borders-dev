@@ -31,6 +31,8 @@ const jobs = [
   { name: 'review-reminders', schedule: '30 8 * * *', run: fromService('../m08-notification/service', 'sendReviewReminders', 'ENH-09 (KAN-114)') },
   { name: 'passport-reminders', schedule: '45 8 * * *', run: fromService('../m08-notification/service', 'sendPassportReminders', 'ENH-07 (KAN-112)') },
   { name: 'monthly-reports', schedule: '0 8 1 * *', run: fromService('../m10-reports/monthly', 'sendMonthly', 'KAN-120') },
+  // ENH-08: saved-trip alerts for prices that drop without a catalog change (a discount whose first day comes later).
+  { name: 'saved-trip-prices', schedule: '0 9 * * *', run: fromService('../m07-customers/service', 'checkSavedTripPrices', 'ENH-08 (KAN-113)') },
   // FR-ADM-03 (KAN-68): backups to BACKUP_DIR (skipped when it is not set). Not business rules, so not a module.
   { name: 'backup-full', schedule: '0 2 * * *', run: () => require('../../ops/backup').fullBackup() },
   { name: 'backup-hourly', schedule: '0 * * * *', run: () => require('../../ops/backup').hourlyBackup() },

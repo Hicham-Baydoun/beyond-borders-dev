@@ -8,6 +8,7 @@ import { agePriceNote } from '../../lib/agePrices.js';
 import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../components/ui';
 import { PackageReviews } from '../booking/Review.jsx';
 import { JoinWaitlistButton } from '../booking/Waitlist.jsx';
+import SaveTripButton from '../../components/SaveTripButton.jsx';
 
 function Gallery({ photos, title }) {
   const [current, setCurrent] = useState(0);
@@ -106,7 +107,10 @@ export default function PackageDetails() {
     <article className="space-y-10">
       <header>
         <p className="eyebrow text-accent-700">{p.destination.name}, {p.destination.country}</p>
-        <h1 className="mt-2 text-4xl sm:text-5xl">{p.title}</h1>
+        <div className="mt-2 flex items-start justify-between gap-4">
+          <h1 className="min-w-0 break-words text-4xl sm:text-5xl">{p.title}</h1>
+          <SaveTripButton packageId={p.id} title={p.title} className="mt-1" /> {/* ENH-08 */}
+        </div>
         <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-primary-600">
           <span>{p.durationDays} days</span>
           <span aria-hidden="true">·</span>
