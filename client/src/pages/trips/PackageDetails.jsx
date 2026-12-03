@@ -8,6 +8,7 @@ import { agePriceNote } from '../../lib/agePrices.js';
 import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../components/ui';
 import { PackageReviews } from '../booking/Review.jsx';
 import { JoinWaitlistButton } from '../booking/Waitlist.jsx';
+import { destinationPhoto } from '../../data/photos.js';
 
 function Gallery({ photos, title }) {
   const [current, setCurrent] = useState(0);
@@ -16,7 +17,7 @@ function Gallery({ photos, title }) {
   }
   return (
     <div className="space-y-3">
-      <img src={photos[current].url} alt={`${title}, photo ${current + 1} of ${photos.length}`} className="aspect-[16/9] w-full object-cover" />
+      <img src={photos[current].url} alt={photos[current].alt ?? `${title}, photo ${current + 1} of ${photos.length}`} className="aspect-[16/9] w-full object-cover" />
       {photos.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {photos.map((p, i) => (
@@ -67,6 +68,8 @@ export default function PackageDetails() {
   }
 
   const p = state.pkg;
+  const fallback = destinationPhoto(p.destination?.name);
+  const galleryPhotos = p.photos.length ? p.photos : fallback ? [{ id: 'default', url: fallback.src, alt: fallback.alt }] : [];
   const ageNote = agePriceNote(p.fromPrice, formatPrice); // ENH-02
   const services = p.includedServices.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
   const columns = [
@@ -123,7 +126,7 @@ export default function PackageDetails() {
       </header>
 
       <div className="grid gap-10 lg:grid-cols-[3fr_2fr]">
-        <Gallery photos={p.photos} title={p.title} />
+        <Gallery photos={galleryPhotos} title={p.title} />
         <div className="space-y-6">
           <section>
             <h2 className="text-2xl">About this trip</h2>
