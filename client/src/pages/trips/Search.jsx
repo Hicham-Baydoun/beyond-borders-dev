@@ -9,6 +9,7 @@ import SaveTripButton from '../../components/SaveTripButton.jsx';
 import { useTranslation } from 'react-i18next';
 import { formatNumber } from '../../lib/price.js';
 import { localizeError } from '../../lib/formErrors.js';
+import { destinationPhoto } from '../../data/photos.js';
 
 const FILTERS = ['destination', 'from', 'to', 'maxPrice', 'travelers', 'sort'];
 // FR-SRC-02
@@ -31,6 +32,7 @@ function filtersFrom(params) {
 // The heart (ENH-08) sits on the photo, next to the card's link rather than inside it.
 function ResultCard({ r, travelers }) {
   const { t } = useTranslation();
+  const photoSrc = r.photoUrl || destinationPhoto(r.destination)?.src;
   return (
     <div className="relative flex">
       <Link
@@ -38,8 +40,8 @@ function ResultCard({ r, travelers }) {
         className="group flex w-full flex-col overflow-hidden border border-primary-900/10 bg-surface transition-colors hover:border-accent-600/50"
       >
         <div className="aspect-[16/9] bg-primary-100">
-          {r.photoUrl ? (
-            <img src={r.photoUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+          {photoSrc ? (
+            <img src={photoSrc} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
           ) : (
             <div className="flex h-full items-center justify-center text-4xl text-primary-300" aria-hidden="true">✈</div>
           )}
