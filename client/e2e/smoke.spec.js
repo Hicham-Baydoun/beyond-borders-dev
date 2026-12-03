@@ -356,6 +356,20 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
   });
 });
 
+test.describe('saved travelers (ENH-07, KAN-112)', () => {
+  test('a customer opens Saved travelers on the profile page and it fits the screen', async ({ page }) => {
+    await logIn(page, E2E_CUSTOMER);
+    await expect(page).toHaveURL(/\/my-bookings$/);
+    await page.goto('/profile#saved-travelers');
+    await expect(page.getByRole('heading', { level: 2, name: 'Saved travelers' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add a traveler' })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await page.getByRole('button', { name: 'Add a traveler' }).click();
+    await expect(page.getByRole('dialog').getByLabel('Passport number')).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  });
+});
+
 test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
   test('an agent books for a customer, records cash, and the customer sees it confirmed and can cancel it', async ({ page }, testInfo) => {
     test.slow();

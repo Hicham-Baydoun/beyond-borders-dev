@@ -31,4 +31,28 @@ module.exports = {
   update: handle(async (req, res) => {
     res.json({ customer: await service.update(req.params.id, req.body, actor(req)), message: 'Customer details saved.' });
   }),
+
+  // ENH-07 (KAN-112)
+  listSaved: handle(async (req, res) => {
+    res.json({ travelers: await service.listSavedTravelers(req.user.id) });
+  }),
+
+  addSaved: handle(async (req, res) => {
+    const traveler = await service.addSavedTraveler(req.user.id, req.body);
+    res.status(201).json({ traveler, message: `${traveler.fullName} is saved for your next bookings.` });
+  }),
+
+  updateSaved: handle(async (req, res) => {
+    const traveler = await service.updateSavedTraveler(req.user.id, req.params.id, req.body);
+    res.json({ traveler, message: `${traveler.fullName} is updated. Bookings you already made keep their details.` });
+  }),
+
+  removeSaved: handle(async (req, res) => {
+    await service.removeSavedTraveler(req.user.id, req.params.id);
+    res.sendStatus(204);
+  }),
+
+  savedOfCustomer: handle(async (req, res) => {
+    res.json({ travelers: await service.savedTravelersOf(req.user, req.params.id) });
+  }),
 };
