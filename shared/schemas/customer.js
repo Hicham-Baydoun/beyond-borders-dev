@@ -3,6 +3,7 @@
 // chooses one through the emailed link (FR-CUS-01).
 const { z } = require('zod');
 const { registerSchema } = require('./auth');
+const { travelerSchema } = require('./booking');
 
 const details = registerSchema.pick({ fullName: true, email: true, phone: true });
 
@@ -33,7 +34,18 @@ const customerSearch = z.object({
   search: z.string().trim().max(120).optional().default(''),
 });
 
+// ENH-07 (KAN-112): a saved traveler, added on the profile page. Same rules as a booking's traveler.
+const MAX_SAVED_TRAVELERS = 20;
+const savedTravelerCreate = travelerSchema;
+// Editing: an empty passport number keeps the saved one (the customer only sees its last 3 characters).
+const savedTravelerUpdate = travelerSchema.extend({
+  passportNo: z.preprocess((v) => (v === '' || v === null ? undefined : v), travelerSchema.shape.passportNo.optional()),
+});
+
 module.exports = {
+  MAX_SAVED_TRAVELERS,
+  savedTravelerCreateSchema: savedTravelerCreate,
+  savedTravelerUpdateSchema: savedTravelerUpdate,
   customerCreateSchema: customerCreate,
   customerUpdateSchema: customerUpdate,
   customerSearchSchema: customerSearch,

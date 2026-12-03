@@ -29,6 +29,7 @@ const jobs = [
   },
   { name: 'send-reminders', schedule: '0 8 * * *', run: fromService('../m08-notification/service', 'sendDepartureReminders', 'FR-NOT-04 (KAN-59)') },
   { name: 'review-reminders', schedule: '30 8 * * *', run: fromService('../m08-notification/service', 'sendReviewReminders', 'ENH-09 (KAN-114)') },
+  { name: 'passport-reminders', schedule: '45 8 * * *', run: fromService('../m08-notification/service', 'sendPassportReminders', 'ENH-07 (KAN-112)') },
   { name: 'monthly-reports', schedule: '0 8 1 * *', run: fromService('../m10-reports/monthly', 'sendMonthly', 'KAN-120') },
   // ENH-08: saved-trip alerts for prices that drop without a catalog change (a discount whose first day comes later).
   { name: 'saved-trip-prices', schedule: '0 9 * * *', run: fromService('../m07-customers/service', 'checkSavedTripPrices', 'ENH-08 (KAN-113)') },

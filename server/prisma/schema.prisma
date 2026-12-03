@@ -145,6 +145,7 @@ enum EmailStatus {
 model Customer {
   staffNotes CustomerNote[]
   staffTags CustomerTagLink[]
+  savedTravelers SavedTraveler[] // ENH-07 (KAN-112)
   deletedAt         DateTime?
   whatsappOptIn     Boolean       @default(false) // ENH-12 (KAN-117): ticked at sign-up or on the profile
   id                Int           @id @default(autoincrement())
@@ -463,6 +464,27 @@ model Traveler {
   // NFR-PER-01 (KAN-70): places left joins travelers to bookings on every search and every booking.
   @@index([bookingId])
   @@map("traveler")
+}
+
+// ENH-07 (KAN-112): a traveler the customer saved for their next bookings (M7 owns this table). A booking copies the
+// details into its own traveler rows, so editing or deleting a saved traveler never changes a booking.
+model SavedTraveler {
+  id                   Int       @id @default(autoincrement())
+  customerId           Int
+  customer             Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  fullName             String
+  dateOfBirth          DateTime  @db.Date
+  passportNoEncrypted  String // AES-256-GCM, like traveler (NFR-SEC-03)
+  passportLast3        String    @db.VarChar(3)
+  passportExpiry       DateTime  @db.Date
+  // The "your passport expires soon" email went out for this passport. Cleared when the number or expiry changes.
+  expiryReminderSentAt DateTime?
+  createdAt            DateTime
+  updatedAt            DateTime
+
+  @@index([customerId])
+  @@index([passportExpiry])
+  @@map("saved_traveler")
 }
 
 // ENH-04 (KAN-109): an extra chosen at booking, with its name and price frozen then (M4).

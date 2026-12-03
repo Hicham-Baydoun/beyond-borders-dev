@@ -9,7 +9,7 @@ afterAll(() => prisma.$disconnect());
 
 describe('M12 scheduler', () => {
   test('every planned job exists', () => {
-    expect(scheduler.jobs.map((j) => j.name)).toEqual(['expire-holds', 'expire-waitlist-offers', 'retry-emails', 'complete-bookings', 'send-reminders', 'review-reminders', 'monthly-reports', 'saved-trip-prices', 'backup-full', 'backup-hourly', 'backup-cleanup']);
+    expect(scheduler.jobs.map((j) => j.name)).toEqual(['expire-holds', 'expire-waitlist-offers', 'retry-emails', 'complete-bookings', 'send-reminders', 'review-reminders', 'passport-reminders', 'monthly-reports', 'saved-trip-prices', 'backup-full', 'backup-hourly', 'backup-cleanup']);
   });
 
   test('a job whose service is not built yet is skipped, not failed', async () => {
