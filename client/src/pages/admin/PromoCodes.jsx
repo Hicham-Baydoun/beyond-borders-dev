@@ -27,7 +27,13 @@ function NewCodeDialog({ packages, onClose, onSaved }) {
   const kind = form.watch('kind');
   const chosen = form.watch('packageIds') ?? [];
   const togglePackage = (id) =>
-    form.setValue('packageIds', chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+    form.setValue('packageIds', chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id], {
+      shouldValidate: form.formState.isSubmitted,
+    });
+  // The error of the package list itself, or of one ticked package ("packageIds.3"), shown under the list (UI-07).
+  const listErrors = form.formState.errors.packageIds;
+  const packagesError =
+    fieldError(form, 'packageIds') ?? (Array.isArray(listErrors) ? listErrors.find(Boolean)?.message : undefined);
   const onSubmit = form.submit(async (values) =>
     onSaved((await api('/promo-codes', { method: 'POST', body: values })).promoCode),
   );
@@ -67,14 +73,32 @@ function NewCodeDialog({ packages, onClose, onSaved }) {
             hint="Empty: no limit."
           />
         </div>
-        <fieldset className="space-y-2">
+        <fieldset className="space-y-2" aria-describedby={`packages-hint${packagesError ? ' packages-error' : ''}`}>
           <legend className="text-sm font-medium text-primary-900">Packages</legend>
-          <p className="text-xs text-primary-500">None ticked: the code works on every package.</p>
-          <div className="max-h-40 space-y-1 overflow-y-auto border border-primary-900/10 p-3">
+          <p id="packages-hint" className="text-xs text-primary-500">
+            None ticked: the code works on every package.
+          </p>
+          <div
+            className={`max-h-48 overflow-y-auto border px-3 ${packagesError ? 'border-danger-600' : 'border-primary-900/10'}`}
+          >
             {packages.map((p) => (
-              <Checkbox key={p.id} checked={chosen.includes(p.id)} onChange={() => togglePackage(p.id)} label={p.title} />
+              // With an error, each box is marked invalid and points to the message (CodeRabbit, #69).
+              <Checkbox
+                key={p.id}
+                checked={chosen.includes(p.id)}
+                onChange={() => togglePackage(p.id)}
+                label={p.title}
+                aria-invalid={packagesError ? true : undefined}
+                aria-describedby={packagesError ? 'packages-error' : undefined}
+              />
             ))}
           </div>
+          {packagesError && (
+            <p id="packages-error" className="flex items-start gap-1 text-xs font-medium text-danger-700">
+              <span aria-hidden="true">⚠</span>
+              {packagesError}
+            </p>
+          )}
         </fieldset>
         <DialogButtons form={form} onCancel={onClose} label="Create code" />
       </form>

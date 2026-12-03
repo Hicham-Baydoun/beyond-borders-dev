@@ -138,9 +138,9 @@ export default function Customers() {
         <Button onClick={() => setAdding(true)}>New customer</Button>
       </header>
 
-      <form role="search" onSubmit={(e) => e.preventDefault()} className="max-w-xl">
+      <form role="search" onSubmit={(e) => e.preventDefault()} className="grid max-w-3xl gap-4 sm:grid-cols-[2fr_1fr]">
         <Input label="Search" type="search" autoFocus value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Name, email or phone" hint="Part of a name works, and the phone with or without +961 and spaces." />
-        <label>Filter by tag <select value={tagId} onChange={e => setTagId(e.target.value)}><option value="">All tags</option>{tags.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+        <Select label="Filter by tag" value={tagId} onChange={(e) => setTagId(e.target.value)} placeholder="All tags" options={tags.map((t) => ({ value: String(t.id), label: t.name }))} />
       </form>
 
       {error && <Alert tone="danger" title="We could not search customers">{error}</Alert>}
