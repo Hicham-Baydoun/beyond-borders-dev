@@ -22,7 +22,7 @@ export default defineConfig({
       command: 'node src/index.js',
       cwd: '../../server',
       url: 'http://localhost:4000/api/v1/health/live',
-      reuseExistingServer: false,
+      reuseExistingServer: process.env.PERF_REUSE === '1', // a server already under load (KAN-70, KAN-71)
       timeout: 60_000,
       env: {
         NODE_ENV: 'test',
