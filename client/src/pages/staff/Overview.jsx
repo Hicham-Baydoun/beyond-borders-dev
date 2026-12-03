@@ -94,9 +94,10 @@ export default function Overview({ branchName }) {
 
       {state.loading && !d ? (
         <div className="flex justify-center py-10"><Spinner label="Loading the overview" /></div>
-      ) : state.error ? (
+      ) : state.error || !d ? (
+        // !d: the answer was cut off (api() gives null for a body it cannot read); never render the tiles without it.
         <Alert tone="danger" title="We could not load the figures" action={<Button size="sm" variant="secondary" onClick={load}>Try again</Button>}>
-          {state.error}
+          {state.error || 'The figures did not arrive in full.'}
         </Alert>
       ) : (
         <>
