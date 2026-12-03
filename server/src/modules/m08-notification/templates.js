@@ -4,6 +4,8 @@ const env = require('../../config/env');
 const agency = require('../../config/agency');
 
 const { escapeHtml: esc, formatUsd: usd, formatLongDate: date } = require('../../lib/format');
+const arabic = require('./templatesArabic');
+
 const METHOD = {
   CARD: 'to the card used for payment',
   CASH: 'in cash at the agency',
@@ -11,11 +13,8 @@ const METHOD = {
 };
 
 const bookingUrl = (b) => `${env.CLIENT_URL}/bookings/${b.reference}`;
-// "Istanbul in spring, Sat, Jun 12, 2027 to Wed, Jun 16, 2027"; in Arabic the range reads "من ... إلى ...".
-const trip = (b, locale = 'en-US') => {
-  const [from, to] = [date(b.departure.departureDate, locale), date(b.departure.returnDate, locale)];
-  return locale.startsWith('ar') ? `${b.departure.package.title}، من ${from} إلى ${to}` : `${b.departure.package.title}, ${from} to ${to}`;
-};
+// "Istanbul in spring, Sat, Jun 12, 2027 to Wed, Jun 16, 2027"
+const trip = (b) => `${b.departure.package.title}, ${date(b.departure.departureDate)} to ${date(b.departure.returnDate)}`;
 
 // lines: plain-text paragraphs; the same content builds the HTML and the text part.
 function layout(b, subject, lines, { link = true } = {}) {
@@ -98,8 +97,7 @@ const whatsapp = {
   travelDocuments: (b, { typeLabel }) => whatsappMessage('travel_documents', [b.customer.fullName, typeLabel, b.reference, bookingUrl(b)]),
 };
 
-module.exports = {
-  whatsapp,
+const english = {
   waitlistOffer,
   reviewRequest,
 
@@ -138,14 +136,6 @@ module.exports = {
 
   // FR-NOT-01
   confirmed: (b, { attached }) => {
-    if (b.customer.language === 'ar') {
-      const text = `تم تأكيد حجزك ${b.reference}: ${trip(b, 'ar-LB')}. المسافرون: ${b.travelers.map((t) => t.fullName).join('، ')}. المبلغ الإجمالي: ${usd(b.totalPrice, 'ar-LB')}. ${attached ? 'الفاتورة وخطة الرحلة مرفقتان.' : 'الفاتورة وخطة الرحلة متاحتان في صفحة الحجز.'}`;
-      return {
-        subject: `تم تأكيد حجز بيوند بوردرز ${b.reference}`,
-        html: `<div dir="rtl" lang="ar"><p>مرحباً ${esc(b.customer.fullName)}،</p><p>${esc(text)}</p><p><a href="${bookingUrl(b)}">افتح الحجز ${esc(b.reference)}</a></p><p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p></div>`,
-        text: `مرحباً ${b.customer.fullName}،\n\n${text}\n\nافتح الحجز: ${bookingUrl(b)}\n\n${agency.name}، ${agency.phone}، ${agency.email}`,
-      };
-    }
     return layout(b, `Your Beyond Borders booking ${b.reference} is confirmed.`, [
       `Your booking ${b.reference} is confirmed: ${trip(b)}.`,
       `Travelers: ${b.travelers.map((t) => t.fullName).join(', ')}. Total paid: ${usd(b.totalPrice)}.`,
@@ -225,3 +215,7 @@ module.exports = {
   },
 };
 
+// KAN-116: a customer whose language is Arabic gets the same email from templatesArabic.js. The first argument is the
+// booking data or an object with the customer. WhatsApp texts are approved by Meta in English only (docs/operations/whatsapp.md).
+const inTheirLanguage = (name, write) => (about, ...rest) => (about.customer?.language === 'ar' ? arabic[name] : write)(about, ...rest);
+module.exports = { whatsapp, ...Object.fromEntries(Object.entries(english).map(([name, write]) => [name, inTheirLanguage(name, write)])) };

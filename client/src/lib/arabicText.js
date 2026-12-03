@@ -181,7 +181,7 @@ export const arabicText = {
   'Bank transfer': 'تحويل مصرفي',
   'Cash at a branch': 'نقداً في أحد الفروع',
   Adult: 'بالغ',
-  'Child (2-11)': 'طفل (2-11)',
+  'Child (2-11)': 'طفل (من 2 إلى 11)',
   'Infant (under 2)': 'رضيع (دون السنتين)',
   Child: 'طفل',
   Infant: 'رضيع',

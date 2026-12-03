@@ -63,11 +63,23 @@ async function emailLink({ bookingId, reference, holdUntil, actor }) {
     minute: '2-digit',
   });
   const intro = `Here is the secure link to pay ${usd(data.totalPrice)} by card for booking ${reference}. It works until ${when}; after that the places are released.`;
+  const arabic = data.customer.language === 'ar'; // KAN-116
+  const whenArabic = until.toLocaleString('ar-LB', { timeZone: env.TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const introArabic = `هذا الرابط الآمن لدفع ${usd(data.totalPrice, 'ar-LB')} بالبطاقة للحجز ${reference}. يعمل حتى ${whenArabic}، وبعدها تُتاح الأماكن للآخرين.`;
+  const noAccount = 'لا تحتاج إلى حساب. تُكتب بيانات البطاقة على صفحة مزوّد الدفع الآمنة.';
   const row = await notifications().queue({
     to: data.customer.email,
+    ...(arabic
+      ? {
+          subject: `ادفع لحجزك ${reference} في بيوند بوردرز`,
+          html: `<div dir="rtl" lang="ar"><p>مرحباً ${esc(data.customer.fullName)}،</p><p>${esc(introArabic)}</p><p><a href="${link}">ادفع للحجز ${esc(reference)}</a></p><p>${noAccount}</p><p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p></div>`,
+          text: `مرحباً ${data.customer.fullName}،\n\n${introArabic}\n\n${link}\n\n${noAccount}\n\n${agency.name}، ${agency.phone}، ${agency.email}`,
+        }
+      : {
     subject: `Pay for your Beyond Borders booking ${reference}`,
     html: `<p>Hello ${esc(data.customer.fullName)},</p><p>${esc(intro)}</p><p><a href="${link}">Pay for booking ${esc(reference)}</a></p><p>You don't need an account. Card details are typed on our payment provider's secure page.</p><p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
     text: `Hello ${data.customer.fullName},\n\n${intro}\n\n${link}\n\nYou don't need an account. Card details are typed on our payment provider's secure page.\n\n${agency.name}, ${agency.phone}, ${agency.email}`,
+        }),
     linkExpiresAt: until,
   });
   if (!row) return null; // not queued (for example, too many link emails to this address this hour)

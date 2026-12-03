@@ -54,6 +54,8 @@ function clean(s) {
   let out = '';
   for (const ch of String(s)) {
     const cp = ch.codePointAt(0);
+    // Invisible direction marks (some locales put them around amounts) print nothing, not "?".
+    if (cp === 0x61c || cp === 0x200e || cp === 0x200f || (cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069)) continue;
     if (ch === '\n' || HELVETICA.test(ch)) out += ch;
     else if (cp > 0x9f && unicodeFont(false).hasGlyphForCodePoint(cp)) out += ch;
     else out += '?'.repeat(ch.length);
@@ -76,7 +78,7 @@ function shape(s, bold, direction = 'ltr') {
   const { levels } = engine.getEmbeddingLevels(s, direction);
   const chars = [...s];
   // Brackets in a right-to-left run face the other way: "(" prints as ")".
-  const mirrored = engine.getMirroredCharactersMap(s, { levels });
+  const mirrored = engine.getMirroredCharactersMap(s, levels);
   let text = '';
   let unit = 0;
   const levelOf = [];
@@ -261,8 +263,11 @@ function toUnicodeCMap(text) {
   ].join('\n');
 }
 
-// direction: 'ltr' (English documents) or 'rtl' (a document in Arabic): the base direction of lines with Arabic.
+// direction: 'ltr' (English documents) or 'rtl' (a document in Arabic): the base direction of lines with Arabic. In an
+// 'rtl' document text(), row(), rule() and logo() are mirrored: x is measured from the right edge of the page, and a
+// cell with align 'right' ends at the left side (KAN-116). The laid-out functions (drawText...) keep page positions.
 function createPdf({ title = 'Document', direction = 'ltr' } = {}) {
+  const rtl = direction === 'rtl';
   const pages = [];
   const unicode = embeddedFonts();
   let logoUsed = false;
@@ -318,7 +323,7 @@ function createPdf({ title = 'Document', direction = 'ltr' } = {}) {
         ensure(size * LINE);
         y -= size * LINE;
         if (color) ops.push(`${color.join(' ')} rg`);
-        put(x, line, size, bold);
+        put(rtl ? PAGE.width - x - textWidth(line, size, bold) : x, line, size, bold);
         if (color) ops.push('0 0 0 rg');
       }
       return doc;
@@ -331,7 +336,9 @@ function createPdf({ title = 'Document', direction = 'ltr' } = {}) {
       for (const c of cells) {
         const b = c.bold ?? bold;
         const s = shorten(clean(c.text ?? ''), size, b, c.width);
-        put(c.align === 'right' ? c.x - textWidth(s, size, b) : c.x, s, size, b);
+        const w = textWidth(s, size, b);
+        if (rtl) put(c.align === 'right' ? PAGE.width - c.x : PAGE.width - c.x - w, s, size, b);
+        else put(c.align === 'right' ? c.x - w : c.x, s, size, b);
       }
       return doc;
     },
@@ -343,7 +350,8 @@ function createPdf({ title = 'Document', direction = 'ltr' } = {}) {
     rule({ from = MARGIN, to = PAGE.width - MARGIN } = {}) {
       ensure(6);
       y -= 4;
-      ops.push(`0.6 w ${from} ${y.toFixed(2)} m ${to} ${y.toFixed(2)} l S`);
+      const [a, b] = rtl ? [PAGE.width - to, PAGE.width - from] : [from, to];
+      ops.push(`0.6 w ${a} ${y.toFixed(2)} m ${b} ${y.toFixed(2)} l S`);
       y -= 4;
       return doc;
     },
@@ -352,7 +360,7 @@ function createPdf({ title = 'Document', direction = 'ltr' } = {}) {
       const h = logoHeight(width);
       ensure(h);
       y -= h;
-      placeLogo(ops, x, y, width);
+      placeLogo(ops, rtl ? PAGE.width - x - width : x, y, width);
       return doc;
     },
     right: PAGE.width - MARGIN,

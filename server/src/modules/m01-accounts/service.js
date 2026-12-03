@@ -274,8 +274,16 @@ async function requestPasswordReset(email) {
   const { kind, account } = found;
   const owner = kind === 'STAFF' ? { staffId: account.id } : { customerId: account.id };
   const link = await issueToken('RESET_PASSWORD', owner, RESET_MINUTES, '/reset-password');
+  const arabic = kind === 'CUSTOMER' && account.language === 'ar'; // KAN-116
   await sendAccountEmail(
-    {
+    arabic
+      ? {
+          to: account.email,
+          subject: 'إعادة تعيين كلمة المرور في بيوند بوردرز',
+          text: `مرحباً ${account.fullName}،\n\nطلب أحدهم (نرجو أن يكون أنت) إعادة تعيين كلمة المرور. اختر كلمة مرور جديدة هنا:\n${link}\n\nيعمل الرابط مرة واحدة وينتهي بعد ${RESET_MINUTES} دقيقة. إن لم تطلب ذلك فتجاهل هذه الرسالة؛ تبقى كلمة مرورك كما هي.\n\nبيوند بوردرز للسفر`,
+          html: `<div dir="rtl" lang="ar"><p>مرحباً ${escapeHtml(account.fullName)}،</p><p>طلب أحدهم (نرجو أن يكون أنت) إعادة تعيين كلمة المرور.</p><p><a href="${link}">اختر كلمة مرور جديدة</a></p><p>يعمل الرابط مرة واحدة وينتهي بعد ${RESET_MINUTES} دقيقة. إن لم تطلب ذلك فتجاهل هذه الرسالة؛ تبقى كلمة مرورك كما هي.</p><p>بيوند بوردرز للسفر</p></div>`,
+        }
+      : {
       to: account.email,
       subject: 'Reset your Beyond Borders password',
       text: `Hello ${account.fullName},\n\nSomeone (hopefully you) asked to reset your password. Choose a new one here:\n${link}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If you did not ask for this, ignore this email; your password stays the same.\n\nBeyond Borders Travel`,

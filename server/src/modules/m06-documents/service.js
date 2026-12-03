@@ -33,8 +33,9 @@ const METHOD = { CARD: 'Card', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer' };
 // All-adult bookings look exactly as before.
 const SHORT_CATEGORY = { ADULT: 'Adult', CHILD: 'Child', INFANT: 'Infant' };
 const hasAgePrices = (b) => b.travelers.some((t) => t.priceCategory && t.priceCategory !== 'ADULT');
-const travelerList = (b) => b.travelers.map((t) => (hasAgePrices(b) ? `${t.fullName} (${SHORT_CATEGORY[t.priceCategory]}, ${usd(t.price)})` : t.fullName)).join(', ');
-const { formatUsd: usd, formatLongDate: longDate, formatShortDate: shortDate } = require('../../lib/format');
+const travelerList = (b, w) =>
+  b.travelers.map((t) => (hasAgePrices(b) ? `${t.fullName} (${w.say(SHORT_CATEGORY[t.priceCategory])}${w.comma}${w.usd(t.price)})` : t.fullName)).join(w.comma);
+const { wordsFor } = require('./words'); // KAN-116: both documents are written in the customer's language
 const { sniffFileType } = require('../../lib/fileType');
 
 // ---------- FR-PAY-05: invoice and itinerary ----------
@@ -48,76 +49,80 @@ function agencyHeader(pdf, title) {
 }
 
 function invoicePdf(b) {
-  const pdf = createPdf({ title: `Invoice ${b.reference}` });
-  agencyHeader(pdf, 'Invoice');
+  const w = wordsFor(b.customer?.language);
+  const { say, usd, longDate, shortDate } = w;
+  const pdf = createPdf({ title: `Invoice ${b.reference}`, direction: w.direction });
+  agencyHeader(pdf, say('Invoice'));
   const r = pdf.right;
-  pdf.row([{ text: 'Invoice number', x: 50, bold: true }, { text: `INV-${b.reference}`, x: 170 }]);
-  pdf.row([{ text: 'Booking reference', x: 50, bold: true }, { text: b.reference, x: 170 }]);
-  pdf.row([{ text: 'Invoice date', x: 50, bold: true }, { text: shortDate(b.confirmedAt), x: 170 }]);
-  pdf.row([{ text: 'Customer', x: 50, bold: true }, { text: `${b.customer.fullName}, ${b.customer.email}`, x: 170 }]);
+  pdf.row([{ text: say('Invoice number'), x: 50, bold: true }, { text: `INV-${b.reference}`, x: 170 }]);
+  pdf.row([{ text: say('Booking reference'), x: 50, bold: true }, { text: b.reference, x: 170 }]);
+  pdf.row([{ text: say('Invoice date'), x: 50, bold: true }, { text: shortDate(b.confirmedAt), x: 170 }]);
+  pdf.row([{ text: say('Customer'), x: 50, bold: true }, { text: `${b.customer.fullName}${w.comma}${b.customer.email}`, x: 170 }]);
 
-  pdf.space(10).text('Trip', { bold: true }).rule();
-  pdf.text(`${b.departure.package.title}, ${b.departure.package.destination.name} (${b.departure.package.destination.country})`);
-  pdf.text(`${longDate(b.departure.departureDate)} to ${longDate(b.departure.returnDate)}`);
-  pdf.text(`Travelers: ${travelerList(b)}`);
+  pdf.space(10).text(say('Trip'), { bold: true }).rule();
+  pdf.text(`${b.departure.package.title}${w.comma}${b.departure.package.destination.name} (${b.departure.package.destination.country})`);
+  pdf.text(`${longDate(b.departure.departureDate)} ${say('to')} ${longDate(b.departure.returnDate)}`);
+  pdf.text(`${say('Travelers')}: ${travelerList(b, w)}`);
 
-  pdf.space(10).row([{ text: 'Description', x: 50 }, { text: 'Amount', x: r, align: 'right' }], { bold: true }).rule();
+  pdf.space(10).row([{ text: say('Description'), x: 50 }, { text: say('Amount'), x: r, align: 'right' }], { bold: true }).rule();
   // ENH-02/03: one line per price category and the single rooms when there are any; otherwise the one line as before.
   const detailed = b.priceLines?.some((l) => l.category !== 'ADULT');
   const lines = detailed ? b.priceLines : [{ label: null, unitPrice: b.pricePerPerson, count: b.travelers.length, amount: b.totalPrice }];
   for (const line of lines) {
     pdf.row([
       // Ends before the amount column (CodeRabbit, PR #64): a long title is shortened, never overlapping the amount.
-      { text: `${b.departure.package.title}${line.label ? `, ${line.label}` : ''}: ${usd(line.unitPrice)} x ${line.count}`, x: 50, width: r - 50 - 90 },
+      { text: `${b.departure.package.title}${line.label ? `${w.comma}${say(line.label)}` : ''}: ${usd(line.unitPrice)} ${w.times} ${line.count}`, x: 50, width: r - 50 - 90 },
       { text: usd(line.amount), x: r, align: 'right' },
     ]);
   }
-  pdf.rule().row([{ text: 'Total', x: 50 }, { text: usd(b.totalPrice), x: r, align: 'right' }], { bold: true });
+  pdf.rule().row([{ text: say('Total'), x: 50 }, { text: usd(b.totalPrice), x: r, align: 'right' }], { bold: true });
 
-  pdf.space(14).text('Payments', { bold: true }).rule();
+  pdf.space(14).text(say('Payments'), { bold: true }).rule();
   let net = 0;
   for (const p of b.payments) {
     const refund = p.type === 'REFUND';
     if (refund && p.refundStatus !== 'COMPLETED') continue;
     net += (refund ? -1 : 1) * Number(p.amount);
     pdf.row([
-      { text: `${refund ? 'Refund' : 'Payment'}, ${METHOD[p.method] ?? p.method}, ${shortDate(p.paidOn)}`, x: 50 },
+      { text: `${say(refund ? 'Refund' : 'Payment')}${w.comma}${say(METHOD[p.method] ?? p.method)}${w.comma}${shortDate(p.paidOn)}`, x: 50 },
       { text: p.transactionId ?? p.receiptNo ?? '', x: 300 },
       { text: `${refund ? '-' : ''}${usd(p.amount)}`, x: r, align: 'right' },
     ]);
   }
-  if (!b.payments.length) pdf.text('No payment recorded.');
+  if (!b.payments.length) pdf.text(say('No payment recorded.'));
   pdf.rule();
-  pdf.row([{ text: 'Total paid', x: 50 }, { text: usd(net), x: r, align: 'right' }], { bold: true });
-  pdf.row([{ text: 'Balance', x: 50 }, { text: usd(Math.max(0, Number(b.totalPrice) - net)), x: r, align: 'right' }], { bold: true });
-  if (b.cancelledAt) pdf.space(8).text(`This booking was cancelled on ${shortDate(b.cancelledAt)}.`, { size: 9 });
+  pdf.row([{ text: say('Total paid'), x: 50 }, { text: usd(net), x: r, align: 'right' }], { bold: true });
+  pdf.row([{ text: say('Balance'), x: 50 }, { text: usd(Math.max(0, Number(b.totalPrice) - net)), x: r, align: 'right' }], { bold: true });
+  if (b.cancelledAt) pdf.space(8).text(`${say('This booking was cancelled on')} ${shortDate(b.cancelledAt)}.`, { size: 9 });
 
-  pdf.space(20).text(`Thank you for travelling with ${agency.name}.`, { size: 9, color: [0.35, 0.35, 0.35] });
+  pdf.space(20).text(`${say('Thank you for travelling with')} ${agency.name}.`, { size: 9, color: [0.35, 0.35, 0.35] });
   return pdf.toBuffer();
 }
 
 function itineraryPdf(b) {
-  const pdf = createPdf({ title: `Itinerary ${b.reference}` });
+  const w = wordsFor(b.customer?.language);
+  const { say, longDate } = w;
+  const pdf = createPdf({ title: `Itinerary ${b.reference}`, direction: w.direction });
   const pkg = b.departure.package;
-  agencyHeader(pdf, 'Itinerary');
+  agencyHeader(pdf, say('Itinerary'));
   pdf.text(pkg.title, { size: 13, bold: true });
-  pdf.text(`${pkg.destination.name}, ${pkg.destination.country}  ·  Booking ${b.reference}`);
-  pdf.text(`Travelers: ${travelerList(b)}`);
-  if (b.extras?.length) pdf.text(`Extras: ${b.extras.map((e) => e.name).join(', ')}`); // ENH-04
+  pdf.text(`${pkg.destination.name}${w.comma}${pkg.destination.country}  ·  ${say('Booking')} ${b.reference}`);
+  pdf.text(`${say('Travelers')}: ${travelerList(b, w)}`);
+  if (b.extras?.length) pdf.text(`${say('Extras')}: ${b.extras.map((e) => e.name).join(w.comma)}`); // ENH-04
 
-  pdf.space(10).text('Day by day', { bold: true }).rule();
+  pdf.space(10).text(say('Day by day'), { bold: true }).rule();
   const days = daysBetween(b.departure.departureDate, b.departure.returnDate) + 1;
   for (let i = 0; i < days; i += 1) {
     const date = addDays(b.departure.departureDate, i);
-    const what = i === 0 ? `Departure to ${pkg.destination.name}, transfer to your hotel.` : i === days - 1 ? 'Check out and return flight home.' : `Your time in ${pkg.destination.name}, as described in the programme.`;
-    pdf.row([{ text: `Day ${i + 1}`, x: 50, bold: true }, { text: longDate(date), x: 110 }]);
+    const what = i === 0 ? say('Departure to {place}, transfer to your hotel.', { place: pkg.destination.name }) : i === days - 1 ? say('Check out and return flight home.') : say('Your time in {place}, as described in the programme.', { place: pkg.destination.name });
+    pdf.row([{ text: `${say('Day')} ${i + 1}`, x: 50, bold: true }, { text: longDate(date), x: 110 }]);
     pdf.text(what, { x: 110 });
   }
 
-  pdf.space(10).text('Included', { bold: true }).rule().text(pkg.includedServices || 'See the trip page.');
+  pdf.space(10).text(say('Included'), { bold: true }).rule().text(pkg.includedServices || say('See the trip page.'));
   if (pkg.description) pdf.space(6).text(pkg.description, { size: 9 });
-  pdf.space(10).text('Your travel documents (e-tickets, vouchers) are on your booking page once the agency adds them.', { size: 9 });
-  pdf.space(10).text('Contact', { bold: true }).rule().text(`${agency.name}  ·  ${agency.phone}  ·  ${agency.email}`);
+  pdf.space(10).text(say('Your travel documents (e-tickets, vouchers) are on your booking page once the agency adds them.'), { size: 9 });
+  pdf.space(10).text(say('Contact'), { bold: true }).rule().text(`${agency.name}  ·  ${agency.phone}  ·  ${agency.email}`);
   return pdf.toBuffer();
 }
 
