@@ -10,7 +10,7 @@ import { tx } from './text.js';
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 const files = readdirSync(src, { recursive: true })
   .map(String)
-  .filter((f) => /\.jsx?$/.test(f) && !/\.test\.js$/.test(f) && !/(^|[\\/])(text|arabicText|arabicStaffText)\.js$/.test(f));
+  .filter((f) => /\.jsx?$/.test(f) && !/\.test\.js$/.test(f) && !/(^|[\\/])(text|arabicText|arabicStaffText|arabicMessages)\.js$/.test(f));
 
 // The first argument of tx( and mark( when it is written there ('...'); a variable is checked through its mark().
 const CALL = /\b(?:tx|mark)\(\s*'((?:[^'\\]|\\.)*)'/g;
@@ -49,4 +49,17 @@ test('tx: English as written, Arabic when the page is Arabic, empty for a missin
   } finally {
     globalThis.document = before;
   }
+});
+
+test('server messages are translated too, with their values in place', () => {
+  const before = globalThis.document;
+  globalThis.document = { documentElement: { lang: 'ar' } };
+  try {
+    assert.equal(tx('Settings saved.'), 'حُفظت الإعدادات.');
+    assert.equal(tx('The passport of Rana Khoury expires before the return date (2027-06-16).'), 'ينتهي جواز سفر Rana Khoury قبل تاريخ العودة (2027-06-16).');
+    assert.equal(tx('Rana Khoury'), 'Rana Khoury');
+  } finally {
+    globalThis.document = before;
+  }
+  assert.equal(tx('Settings saved.'), 'Settings saved.');
 });
