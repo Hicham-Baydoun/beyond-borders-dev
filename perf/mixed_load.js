@@ -16,6 +16,8 @@ const SECRET = __ENV.WEBHOOK_SECRET;
 const DURATION = __ENV.DURATION || '10m';
 
 export const options = {
+  // A booker logs in once and keeps the session: k6 clears cookies before each iteration otherwise (401 from then on).
+  noCookiesReset: true,
   scenarios: {
     searchers: { executor: 'constant-vus', vus: 80, duration: DURATION, exec: 'search' },
     bookers: { executor: 'constant-vus', vus: 20, duration: DURATION, exec: 'bookAndPay' },

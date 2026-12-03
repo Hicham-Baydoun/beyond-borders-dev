@@ -37,7 +37,9 @@ dates, budget, travelers, sort), 1 to 3 s apart, for 2 minutes, each user with i
 
 p95 is 15 ms against a 3,000 ms target.
 
-## Acceptance runs (k6, on hardware matching the Appendix A minimum): not run yet
+## Acceptance runs (k6, on hardware matching the Appendix A minimum)
+
+Run on a laptop on 3 December 2026 (both passed): see `load-acceptance-2026-12-03.md`. Still to run on the pilot server:
 
 ```bash
 k6 run -e BASE_URL=http://<server>:4000 perf/search_load.js                                   # TC-PER-01-01

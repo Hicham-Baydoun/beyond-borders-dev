@@ -34,4 +34,4 @@ On the server, each card payment now logs one line, so the same measurement can 
 
 To run with the KAN-70 load test (k6) on hardware matching the Appendix A minimum:
 `PERF_RUNS=10 npx playwright test -c perf/playwright.perf.config.js` while `perf/search_load.js` is running.
-**Not run yet.**
+**Run on 3 December 2026:** 10 of 10 under 1.4 s, on a laptop. See `load-acceptance-2026-12-03.md`.
