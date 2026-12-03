@@ -4,6 +4,7 @@
 //   toast.error('Could not save the booking', 'Check your connection and try again.');
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { cx } from './cx.js';
+import { tx } from '../../lib/text.js';
 
 const ToastContext = createContext(null);
 
@@ -60,7 +61,7 @@ export function ToastProvider({ children }) {
               <button
                 onClick={() => dismiss(t.id)}
                 className="-m-1 rounded p-1 text-slate-400 hover:text-slate-700"
-                aria-label="Dismiss notification"
+                aria-label={tx('Dismiss notification')}
               >
                 ✕
               </button>

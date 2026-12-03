@@ -14,6 +14,7 @@ import { useApiForm } from '../../lib/useApiForm.js';
 import { addSaved, blankTraveler, removeSaved, roomForMore } from '../../lib/savedTravelers.js';
 import { Alert, Button, Checkbox, Input, Select, Spinner, cx, formatPrice } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
+import { tx } from '../../lib/text.js';
 
 const countOptions = Array.from({ length: MAX_TRAVELERS }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
@@ -21,15 +22,15 @@ const countOptions = Array.from({ length: MAX_TRAVELERS }, (_, i) => ({ value: S
 // number may then stay empty and the saved one is used.
 export function TravelerFields({ form, index, passportHint, savedPassport }) {
   const name = (field) => `travelers.${index}.${field}`;
-  const savedHint = savedPassport && `Saved passport ${savedPassport}. Leave empty to use it, or type a new number.`;
+  const savedHint = savedPassport && tx('Saved passport {{savedPassport}}. Leave empty to use it, or type a new number.', { savedPassport });
   return (
     <fieldset className="border border-primary-900/10 bg-surface p-5">
-      <legend className="px-2 font-display text-xl text-primary-900">Traveler {index + 1}</legend>
+      <legend className="px-2 font-display text-xl text-primary-900">{tx('Traveler {{value}}', { value: index + 1 })}</legend>
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormInput form={form} name={name('fullName')} label="Full name, as in the passport" autoComplete={index === 0 ? 'name' : 'off'} required />
-        <FormInput form={form} name={name('dateOfBirth')} label="Date of birth" type="date" required />
-        <FormInput form={form} name={name('passportNo')} label="Passport number" autoComplete="off" hint={savedHint || passportHint} required={!savedPassport} />
-        <FormInput form={form} name={name('passportExpiry')} label="Passport expiry date" type="date" hint="Must be valid until you come back." required />
+        <FormInput form={form} name={name('fullName')} label={tx('Full name, as in the passport')} autoComplete={index === 0 ? 'name' : 'off'} required />
+        <FormInput form={form} name={name('dateOfBirth')} label={tx('Date of birth')} type="date" required />
+        <FormInput form={form} name={name('passportNo')} label={tx('Passport number')} autoComplete="off" hint={savedHint || passportHint} required={!savedPassport} />
+        <FormInput form={form} name={name('passportExpiry')} label={tx('Passport expiry date')} type="date" hint={tx('Must be valid until you come back.')} required />
       </div>
     </fieldset>
   );
@@ -104,12 +105,12 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
       <div className="space-y-6">
         <FormError form={form} />
         <Select
-          label="Number of travelers"
+          label={tx('Number of travelers')}
           className="max-w-[12rem]"
           value={String(fields.length)}
           onChange={setCount}
           options={countOptions.slice(0, maxCount)}
-          hint={`${departure.placesLeft} ${departure.placesLeft === 1 ? 'place' : 'places'} left on this date`}
+          hint={tx('{{placesLeft}} {{value}} left on this date', { placesLeft: departure.placesLeft, value: departure.placesLeft === 1 ? tx('place') : tx('places') })}
         />
         <SavedTravelerPicker
           saved={saved}
@@ -122,51 +123,51 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
         {fields.map((i) => <TravelerFields key={i} form={form} index={i} savedPassport={savedPassport(current[i])} />)}
         <Checkbox
           {...form.register('saveTravelers')}
-          label="Save these travelers for next time"
-          description={customerId ? "They are added to the customer's saved travelers, so the next booking takes one click." : 'Next time, choose them here instead of typing. You can edit or delete them on your profile page.'}
+          label={tx('Save these travelers for next time')}
+          description={customerId ? tx('They are added to the customer\'s saved travelers, so the next booking takes one click.') : tx('Next time, choose them here instead of typing. You can edit or delete them on your profile page.')}
         />
         <RoomsStep form={form} departure={departure} travelers={current} onChange={() => setRoomsChosen(true)} />
         <ExtrasStep form={form} extras={departure.extras ?? []} travelerCount={fields.length} />
       </div>
 
-      <aside className="space-y-4 border border-primary-900/10 bg-surface p-6 lg:sticky lg:top-6" aria-label="Price summary">
-        <h2 className="text-2xl">Summary</h2>
+      <aside className="space-y-4 border border-primary-900/10 bg-surface p-6 lg:sticky lg:top-6" aria-label={tx('Price summary')}>
+        <h2 className="text-2xl">{tx('Summary')}</h2>
         <dl className="space-y-2 text-sm">
           <div className="flex justify-between gap-4">
-            <dt className="text-primary-600">Price per person</dt>
+            <dt className="text-primary-600">{tx('Price per person')}</dt>
             <dd className="tabular-nums">
-              {departure.oldPrice && <span className="mr-2 text-primary-500 line-through">{formatPrice(departure.oldPrice)}</span>}
+              {departure.oldPrice && <span className="me-2 text-primary-500 line-through">{formatPrice(departure.oldPrice)}</span>}
               {formatPrice(departure.pricePerPerson)}
             </dd>
           </div>
           {priced.hasAgePrices || priced.lines.length > 1 ? (
             priced.lines.map((l) => (
               <div key={`${l.category}-${l.label}`} className={cx('flex justify-between gap-4', updating && 'opacity-40')}>
-                <dt className="text-primary-600">{l.category === 'PROMO' ? l.label : `${l.label} × ${l.count}`}</dt>
+                <dt className="text-primary-600">{l.category === 'PROMO' ? l.label : `${tx(l.label)} × ${l.count}`}</dt>
                 <dd className="tabular-nums">{formatPrice(l.amount)}</dd>
               </div>
             ))
           ) : (
             <div className="flex justify-between gap-4">
-              <dt className="text-primary-600">Travelers</dt>
+              <dt className="text-primary-600">{tx('Travelers')}</dt>
               <dd className="tabular-nums">× {fields.length}</dd>
             </div>
           )}
           <div className="flex items-baseline justify-between gap-4 border-t border-primary-900/10 pt-3 text-base" aria-live="polite">
-            <dt className="font-semibold">Total</dt>
-            <dd className="text-right font-sans text-2xl font-semibold tabular-nums">
+            <dt className="font-semibold">{tx('Total')}</dt>
+            <dd className="text-end font-sans text-2xl font-semibold tabular-nums">
               {updating ? (
-                <span className="animate-pulse text-sm font-medium text-primary-600">Updating the price…</span>
+                <span className="animate-pulse text-sm font-medium text-primary-600">{tx('Updating the price…')}</span>
               ) : (
                 formatPrice(priced.total)
               )}
             </dd>
           </div>
         </dl>
-        {ageNote && <p className="text-xs text-primary-600">{ageNote}, by age on the departure date.</p>}
+        {ageNote && <p className="text-xs text-primary-600">{tx('{{ageNote}}, by age on the departure date.', { ageNote })}</p>}
         <PromoCodeField form={form} quote={promoQuote} />
-        <p className="text-xs text-primary-500">{holdNote ?? 'Your places are held for 15 minutes once you continue. You pay the full amount by card on the next step.'}</p>
-        <Button type="submit" className="w-full" loading={form.formState.isSubmitting} disabled={promoQuote.busy}>{customerId ? 'Hold the places' : 'Continue to payment'}</Button>
+        <p className="text-xs text-primary-500">{holdNote ?? tx('Your places are held for 15 minutes once you continue. You pay the full amount by card on the next step.')}</p>
+        <Button type="submit" className="w-full" loading={form.formState.isSubmitting} disabled={promoQuote.busy}>{customerId ? tx('Hold the places') : tx('Continue to payment')}</Button>
       </aside>
     </form>
   );
@@ -190,12 +191,12 @@ function useSavedTravelers(customerId) {
 // "Choose saved travelers": one chip per saved traveler (pressed: it is in the form), and "Add all" for the
 // one-click fill. Hidden when there are none.
 function SavedTravelerPicker({ saved, chosen, canAdd, onAdd, onRemove, error }) {
-  if (saved.error) return <p className="text-sm text-primary-600">Saved travelers could not be loaded. Type the travelers below.</p>;
+  if (saved.error) return <p className="text-sm text-primary-600">{tx('Saved travelers could not be loaded. Type the travelers below.')}</p>;
   if (!saved.list.length) return null;
   const notChosen = saved.list.filter((s) => !chosen.includes(s.id));
   return (
     <fieldset className="space-y-3 border border-primary-900/10 bg-surface p-5">
-      <legend className="px-2 font-display text-xl text-primary-900">Choose saved travelers</legend>
+      <legend className="px-2 font-display text-xl text-primary-900">{tx('Choose saved travelers')}</legend>
       <div className="flex flex-wrap gap-2">
         {saved.list.map((s) => {
           const on = chosen.includes(s.id);
@@ -217,10 +218,10 @@ function SavedTravelerPicker({ saved, chosen, canAdd, onAdd, onRemove, error }) 
       </div>
       {saved.list.length > 1 && notChosen.length > 0 && (
         <Button size="sm" variant="secondary" disabled={!canAdd} onClick={() => onAdd(notChosen)}>
-          {chosen.length ? `Add the other ${notChosen.length}` : `Add all ${saved.list.length}`}
+          {chosen.length ? tx('Add the other {{length}}', { length: notChosen.length }) : tx('Add all {{length}}', { length: saved.list.length })}
         </Button>
       )}
-      {!canAdd && notChosen.length > 0 && <p className="text-xs text-primary-600">Every place is taken. Remove a traveler to choose another.</p>}
+      {!canAdd && notChosen.length > 0 && <p className="text-xs text-primary-600">{tx('Every place is taken. Remove a traveler to choose another.')}</p>}
       {error && <p role="alert" className="text-sm font-medium text-danger-700">{error}</p>}
     </fieldset>
   );
@@ -278,16 +279,16 @@ function PromoCodeField({ form, quote }) {
   const error = quote.error ?? fieldError(form, 'promoCode');
   const used = quote.quote?.promo;
   const help = retyped
-    ? 'Press Apply to use the new code.'
+    ? tx('Press Apply to use the new code.')
     : quote.busy
-      ? 'Checking the code…'
+      ? tx('Checking the code…')
       : used
-        ? `${used.code} saves you ${formatPrice(used.discount)}.`
-        : (quote.quote?.promoNotice ?? 'One discount per booking. A code does not apply to extras.');
+        ? tx('{{code}} saves you {{discount}}.', { code: used.code, discount: formatPrice(used.discount) })
+        : (quote.quote?.promoNotice ?? tx('One discount per booking. A code does not apply to extras.'));
   return (
     <div className="flex items-start gap-2 border-t border-primary-900/10 pt-4">
       <Input
-        label="Have a code?"
+        label={tx('Have a code?')}
         className="min-w-0 flex-1"
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -314,11 +315,11 @@ function PromoCodeField({ form, quote }) {
               form.setValue('promoCode', '');
             }}
           >
-            Remove
+            {tx('Remove')}
           </Button>
         ) : (
           <Button type="button" size="sm" variant="secondary" onClick={apply} disabled={!text.trim()}>
-            Apply
+            {tx('Apply')}
           </Button>
         )}
       </div>
@@ -338,8 +339,8 @@ function ExtrasStep({ form, extras, travelerCount }) {
   const error = fieldError(form, 'extras');
   return (
     <fieldset className="space-y-3 border border-primary-900/10 bg-surface p-5">
-      <legend className="px-2 font-display text-xl text-primary-900">Extras</legend>
-      <p className="text-sm text-primary-600">Optional. Add them now and they are on your invoice.</p>
+      <legend className="px-2 font-display text-xl text-primary-900">{tx('Extras')}</legend>
+      <p className="text-sm text-primary-600">{tx('Optional. Add them now and they are on your invoice.')}</p>
       <ul className="space-y-2">
         {extras.map((e) => {
           const count = e.per === 'PERSON' ? travelerCount : 1;
@@ -352,8 +353,8 @@ function ExtrasStep({ form, extras, travelerCount }) {
                   <>
                     <span className="font-medium text-primary-900">{e.name}</span>{' '}
                     <span className="text-primary-600">
-                      {formatPrice(e.price)} {e.per === 'PERSON' ? `per traveler (${formatPrice(Number(e.price) * count)} for ${count})` : 'per booking'}
-                      {!e.refundable && ' · not refunded if you cancel'}
+                      {formatPrice(e.price)} {e.per === 'PERSON' ? tx('per traveler ({{value}} for {{count}})', { value: formatPrice(Number(e.price) * count), count }) : tx('per booking')}
+                      {!e.refundable && tx(' · not refunded if you cancel')}
                     </span>
                   </>
                 }
@@ -380,22 +381,22 @@ export default function Book() {
       .catch((err) => setState({ loading: false, error: err.message, departure: null }));
   }, [departureId]);
 
-  if (authLoading) return <div className="flex justify-center py-16"><Spinner label="Checking your account" /></div>;
+  if (authLoading) return <div className="flex justify-center py-16"><Spinner label={tx('Checking your account')} /></div>;
   if (!user) {
     const next = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?reason=book&next=${next}`} replace />;
   }
   if (user.role !== 'CUSTOMER') {
     return (
-      <Alert tone="info" title="Online booking is for customer accounts">
-        Staff book for customers from the staff area (New booking). Log out and use a customer account to try the online flow.
+      <Alert tone="info" title={tx('Online booking is for customer accounts')}>
+        {tx('Staff book for customers from the staff area (New booking). Log out and use a customer account to try the online flow.')}
       </Alert>
     );
   }
-  if (state.loading) return <div className="flex justify-center py-16"><Spinner label="Loading the departure" /></div>;
+  if (state.loading) return <div className="flex justify-center py-16"><Spinner label={tx('Loading the departure')} /></div>;
   if (state.error) {
     return (
-      <Alert tone="danger" title="This date can't be booked" action={<Button size="sm" variant="secondary" to="/search">Search trips</Button>}>
+      <Alert tone="danger" title={tx('This date can\'t be booked')} action={<Button size="sm" variant="secondary" to="/search">{tx('Search trips')}</Button>}>
         {state.error}
       </Alert>
     );
@@ -406,13 +407,13 @@ export default function Book() {
     <div className="space-y-8">
       <header>
         <p className="eyebrow text-accent-700">{d.package.destination.name}, {d.package.destination.country}</p>
-        <h1 className="mt-2 text-4xl">Book {d.package.title}</h1>
+        <h1 className="mt-2 text-4xl">{tx('Book {{title}}', { title: d.package.title })}</h1>
         <p className="mt-2 text-primary-600">{formatRange(d.departureDate, d.returnDate)}</p>
       </header>
       <BookingSteps current={0} />
       {d.placesLeft === 0 ? (
-        <Alert tone="warning" title="This date is full" action={<Button size="sm" variant="secondary" to={`/packages/${d.package.id}`}>Other dates</Button>}>
-          Choose another date for this trip.
+        <Alert tone="warning" title={tx('This date is full')} action={<Button size="sm" variant="secondary" to={`/packages/${d.package.id}`}>{tx('Other dates')}</Button>}>
+          {tx('Choose another date for this trip.')}
         </Alert>
       ) : (
         <BookingForm departure={d} initialCount={Number(params.get('travelers')) || 1} />

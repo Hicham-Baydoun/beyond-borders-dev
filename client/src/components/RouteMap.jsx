@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useReveal from '../hooks/useReveal.js';
 import { cx, formatPrice } from './ui';
+import { mark, tx } from '../lib/text.js';
 
 // Chart bounds (degrees) and size (SVG units). Simple equirectangular projection.
 const W = 1000;
@@ -13,14 +14,14 @@ const LON = [-5, 60];
 const LAT = [20, 52];
 const px = (lon, lat) => [((lon - LON[0]) / (LON[1] - LON[0])) * W, ((LAT[1] - lat) / (LAT[1] - LAT[0])) * H];
 
-const HOME = { code: 'BEY', city: 'Beirut', lon: 35.5, lat: 33.9 };
+const HOME = { code: 'BEY', city: mark('Beirut'), lon: 35.5, lat: 33.9 };
 
 const SEAS = [
-  { name: 'Mediterranean Sea', lon: 17, lat: 35.2 },
-  { name: 'Black Sea', lon: 34, lat: 43.3 },
-  { name: 'Red Sea', lon: 38.6, lat: 22.4 },
-  { name: 'Arabian Gulf', lon: 48.8, lat: 28.8 },
-  { name: 'Bay of Biscay', lon: 0.5, lat: 46.6 },
+  { name: mark('Mediterranean Sea'), lon: 17, lat: 35.2 },
+  { name: mark('Black Sea'), lon: 34, lat: 43.3 },
+  { name: mark('Red Sea'), lon: 38.6, lat: 22.4 },
+  { name: mark('Arabian Gulf'), lon: 48.8, lat: 28.8 },
+  { name: mark('Bay of Biscay'), lon: 0.5, lat: 46.6 },
 ];
 
 // Curved route: a quadratic arc bowed to the side, like great-circle lines on airline maps.
@@ -52,7 +53,7 @@ export default function RouteMap({ destinations }) {
   return (
     <div ref={ref} className="grid items-start gap-8 lg:grid-cols-[1fr_20rem]">
       <div className="relative overflow-x-auto border border-primary-900/15 bg-surface/60">
-        <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full min-w-[42rem]" role="img" aria-label="Route map: flights from Beirut to Istanbul, Antalya, Paris and Dubai">
+        <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full min-w-[42rem]" role="img" aria-label={tx('Route map: flights from Beirut to Istanbul, Antalya, Paris and Dubai')}>
           {/* Graticule */}
           <g className="text-primary-900" stroke="currentColor" strokeOpacity="0.08" strokeWidth="1">
             {Array.from({ length: 14 }, (_, i) => LON[0] + i * 5).map((lon) => {
@@ -75,7 +76,7 @@ export default function RouteMap({ destinations }) {
           <g className="fill-primary-400 font-display" fontSize="17" fontStyle="italic">
             {SEAS.map((s) => {
               const [x, y] = px(s.lon, s.lat);
-              return <text key={s.name} x={x} y={y} textAnchor="middle">{s.name}</text>;
+              return <text key={s.name} x={x} y={y} textAnchor="middle">{tx(s.name)}</text>;
             })}
           </g>
 
@@ -120,7 +121,7 @@ export default function RouteMap({ destinations }) {
                 key={`pin-${r.code}`}
                 tabIndex={0}
                 role="button"
-                aria-label={`${r.city}, ${r.days} days from ${formatPrice(r.price)}`}
+                aria-label={tx('{{city}}, {{days}} days from {{price}}', { city: r.city, days: r.days, price: formatPrice(r.price) })}
                 aria-pressed={on}
                 onMouseEnter={() => setActive(r.code)}
                 onFocus={() => setActive(r.code)}
@@ -144,7 +145,7 @@ export default function RouteMap({ destinations }) {
           <g>
             <circle cx={hx} cy={hy} r="22" className="fill-primary-900/5 stroke-primary-900/30" />
             <circle cx={hx} cy={hy} r="6" className="fill-primary-900" />
-            <text x={hx + 14} y={hy + 30} className="fill-primary-900 font-display" fontSize="22">Beirut</text>
+            <text x={hx + 14} y={hy + 30} className="fill-primary-900 font-display" fontSize="22">{tx('Beirut')}</text>
             <text x={hx + 14} y={hy + 46} className="fill-accent-700 font-sans" fontSize="10" letterSpacing="2">BEY · HOME</text>
           </g>
         </svg>
@@ -177,11 +178,11 @@ export default function RouteMap({ destinations }) {
           <p className="eyebrow text-accent-700">{current.country}</p>
           <p className="mt-1 font-display text-3xl text-primary-900">{current.city}</p>
           <div className="mt-3 flex items-end justify-between text-sm text-primary-600">
-            <span>{current.days} days · from {current.dateLabel}</span>
+            <span>{tx('{{days}} days · from {{dateLabel}}', { days: current.days, dateLabel: current.dateLabel })}</span>
             <span className="font-display text-2xl text-primary-900">{formatPrice(current.price)}</span>
           </div>
           <p className="mt-4 text-[0.65rem] font-medium uppercase tracking-[0.2em] text-primary-500 transition-colors group-hover:text-accent-700">
-            See this trip →
+            {tx('See this trip →')}
           </p>
         </div>
       </Link>

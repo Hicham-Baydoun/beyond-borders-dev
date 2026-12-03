@@ -119,7 +119,7 @@ function PhotosDialog({ destination, onClose, onSaved }) {
           {destination.photos.map((p, i) => (
             <figure key={p.id} className="relative">
               <img src={p.url} alt={`${destination.name}, photo ${i + 1}`} className="aspect-[4/3] w-full object-cover" />
-              <Button size="sm" variant="danger" className="absolute right-1 top-1" onClick={() => remove(p)} aria-label={`Delete photo ${i + 1}`}>✕</Button>
+              <Button size="sm" variant="danger" className="absolute end-1 top-1" onClick={() => remove(p)} aria-label={`Delete photo ${i + 1}`}>✕</Button>
             </figure>
           ))}
         </div>

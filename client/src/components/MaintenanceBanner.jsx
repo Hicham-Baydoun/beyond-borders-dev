@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api.js';
 import { formatWindow } from '../lib/agencyTime.js';
+import { tx } from '../lib/text.js';
 
 const buildNotice = import.meta.env.VITE_MAINTENANCE_NOTICE;
 
@@ -29,7 +30,7 @@ export default function MaintenanceBanner() {
       <div className="container-page flex items-start gap-3 py-2 text-sm">
         <span aria-hidden="true" className="font-semibold">!</span>
         <div className="min-w-0 flex-1 space-y-0.5 break-words">
-          <p className="font-semibold">Planned maintenance</p>
+          <p className="font-semibold">{tx('Planned maintenance')}</p>
           {lines.map((l) => <p key={l}>{l}</p>)}
         </div>
         <button
@@ -37,7 +38,7 @@ export default function MaintenanceBanner() {
           onClick={() => setOpen(false)}
           className="min-h-11 shrink-0 text-xs font-medium uppercase tracking-[0.18em] hover:underline"
         >
-          Dismiss
+          {tx('Dismiss')}
         </button>
       </div>
     </div>

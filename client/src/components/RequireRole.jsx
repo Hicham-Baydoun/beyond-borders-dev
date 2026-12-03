@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth.jsx';
 import Forbidden from '../pages/Forbidden.jsx';
 import Logo from './Logo.jsx';
 import { Spinner } from './ui';
+import { tx } from '../lib/text.js';
 
 export default function RequireRole({ roles, standalone = false }) {
   const { user, loading } = useAuth();
@@ -14,7 +15,7 @@ export default function RequireRole({ roles, standalone = false }) {
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
-        <Spinner label="Checking your account" />
+        <Spinner label={tx('Checking your account')} />
       </div>
     );
   }

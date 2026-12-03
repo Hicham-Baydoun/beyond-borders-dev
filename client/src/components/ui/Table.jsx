@@ -1,8 +1,9 @@
 // Staff tables scroll inside their own box on small screens, so the page never scrolls sideways (KAN-84).
 // columns: [{ key, header, align?: 'right', render?: (row) => node }]
 import { cx } from './cx.js';
+import { tx } from '../../lib/text.js';
 
-export default function Table({ columns, rows, rowKey = 'id', caption, empty = 'Nothing to show yet.', className }) {
+export default function Table({ columns, rows, rowKey = 'id', caption, empty = tx('Nothing to show yet.'), className }) {
   return (
     // relative: keeps absolutely positioned content (sr-only labels) inside the scroll box; otherwise Safari
     // counts it toward the page width and the page scrolls sideways.
@@ -16,8 +17,8 @@ export default function Table({ columns, rows, rowKey = 'id', caption, empty = '
                 key={c.key}
                 scope="col"
                 className={cx(
-                  'whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500',
-                  c.align === 'right' && 'text-right',
+                  'whitespace-nowrap px-4 py-3 text-start text-xs font-semibold uppercase tracking-wide text-slate-500',
+                  c.align === 'right' && 'text-end',
                 )}
               >
                 {c.header}
@@ -36,7 +37,7 @@ export default function Table({ columns, rows, rowKey = 'id', caption, empty = '
             rows.map((row) => (
               <tr key={row[rowKey]} className="hover:bg-slate-50/70">
                 {columns.map((c) => (
-                  <td key={c.key} className={cx('whitespace-nowrap px-4 py-3', c.align === 'right' && 'text-right')}>
+                  <td key={c.key} className={cx('whitespace-nowrap px-4 py-3', c.align === 'right' && 'text-end')}>
                     {c.render ? c.render(row) : row[c.key]}
                   </td>
                 ))}

@@ -4,6 +4,7 @@ import { forwardRef } from 'react';
 import { Link } from 'react-router-dom';
 import Spinner from './Spinner.jsx';
 import { cx } from './cx.js';
+import { tx } from '../../lib/text.js';
 
 const variants = {
   primary: 'bg-primary-900 text-paper hover:bg-primary-800 active:bg-primary-950',
@@ -58,7 +59,7 @@ const Button = forwardRef(function Button(
       aria-busy={loading || undefined}
       {...props}
     >
-      {loading && <Spinner label="Please wait" />}
+      {loading && <Spinner label={tx('Please wait')} />}
       {children}
     </button>
   );

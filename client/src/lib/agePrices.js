@@ -2,6 +2,10 @@
 // prices when the booking is created (same age rule from @bb/shared), so the total shown here is the one charged.
 // Kept free of React so it can be tested with node:test.
 import shared from '@bb/shared';
+import { mark, tx } from './text.js';
+
+// The labels of @bb/shared's price categories, for the translation check (text.test.js).
+export const PRICE_LABELS = [mark('Adult'), mark('Child (2-11)'), mark('Infant (under 2)')];
 
 const { PRICE_CATEGORY_LABEL, priceCategory, priceOfCategory } = shared;
 
@@ -25,7 +29,7 @@ export function bookingTotal(departure, travelers, rooms = [], extraIds = []) {
     const count = counts.get(category);
     return {
       category,
-      label: PRICE_CATEGORY_LABEL[category],
+      label: tx(PRICE_CATEGORY_LABEL[category]),
       unitPrice: (unit / 100).toFixed(2),
       count,
       amount: ((unit * count) / 100).toFixed(2),
@@ -36,7 +40,7 @@ export function bookingTotal(departure, travelers, rooms = [], extraIds = []) {
     const unit = cents(departure.singleSupplement);
     lines.push({
       category: 'SINGLE_SUPPLEMENT',
-      label: 'Single room supplement',
+      label: tx('Single room supplement'),
       unitPrice: (unit / 100).toFixed(2),
       count: singles,
       amount: ((unit * singles) / 100).toFixed(2),
@@ -64,9 +68,9 @@ export function bookingTotal(departure, travelers, rooms = [], extraIds = []) {
 // format: the page's money formatter (formatPrice).
 export function agePriceNote(price, format) {
   const parts = [];
-  if (price?.childPrice != null) parts.push(`Children 2-11: ${format(price.childPrice)}`);
+  if (price?.childPrice != null) parts.push(tx('Children 2-11: {{childPrice}}', { childPrice: format(price.childPrice) }));
   if (price?.infantPrice != null)
-    parts.push(`${parts.length ? 'infants' : 'Infants'} under 2: ${format(price.infantPrice)}`);
+    parts.push(`${parts.length ? 'infants' : tx('Infants')} under 2: ${format(price.infantPrice)}`);
   return parts.length ? parts.join(', ') : null;
 }
 

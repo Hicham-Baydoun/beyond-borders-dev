@@ -82,7 +82,7 @@ export default function ElementProperties({ el, entities, onChange, onRemove, on
       <aside aria-labelledby="props-title" className="space-y-2 text-sm text-primary-700">
         <h2 id="props-title" className="text-xl text-primary-900">Element</h2>
         <p>Select an element on the page to change it.</p>
-        <ul className="list-disc space-y-1 pl-5 text-xs text-primary-600">
+        <ul className="list-disc space-y-1 ps-5 text-xs text-primary-600">
           <li>Drag it to move it; drag the bar on its right edge to make it wider or narrower.</li>
           <li>Arrow keys move it by 1 point, with Shift by 10. Delete removes it.</li>
           <li>A table gets as many rows as the booking has; what is below it moves down, and long tables continue on the next page.</li>

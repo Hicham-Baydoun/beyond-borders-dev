@@ -10,6 +10,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { formatRange, dateLocale } from '../../lib/format.js';
 import { Alert, Badge, Button, EmptyState, Modal, Select, Spinner, Table, useToast } from '../../components/ui';
 import { useTranslation } from 'react-i18next';
+import { tx } from '../../lib/text.js';
 
 const when = (iso, locale = 'en-GB') =>
   new Date(iso).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -237,7 +238,7 @@ export function DepartureWaitlist({ departureId }) {
     },
     {
       key: 'actions',
-      header: <span className="sr-only">Actions</span>,
+      header: <span className="sr-only">{tx('Actions')}</span>,
       align: 'right',
       render: (e) =>
         e.status === 'WAITING' ? (

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { tx } from '../../lib/text.js';
 
 let loaded;
 function loadWidget() {
@@ -8,7 +9,7 @@ function loadWidget() {
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     script.async = true;
     script.onload = () => resolve(window.turnstile);
-    script.onerror = () => { loaded = undefined; script.remove(); reject(new Error('Verification could not load. Refresh and try again.')); };
+    script.onerror = () => { loaded = undefined; script.remove(); reject(new Error(tx('Verification could not load. Refresh and try again.'))); };
     document.head.appendChild(script);
   });
   return loaded;
@@ -30,7 +31,7 @@ function Turnstile({ onToken }) {
     let id;
     loadWidget().then(widget => {
       if (live) id = widget.render(el.current, { sitekey, callback: onToken,
-        'expired-callback': () => onToken(''), 'error-callback': () => { onToken(''); setError('Verification failed. Refresh and try again.'); } });
+        'expired-callback': () => onToken(''), 'error-callback': () => { onToken(''); setError(tx('Verification failed. Refresh and try again.')); } });
     }).catch(e => live && setError(e.message));
     return () => { live = false; if (id !== undefined) window.turnstile.remove(id); };
   }, [onToken, sitekey]);

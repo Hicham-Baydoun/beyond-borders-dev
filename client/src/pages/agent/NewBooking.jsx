@@ -17,7 +17,7 @@ function Step({ number, title, done, children, onChange }) {
     <section className="space-y-4 border border-primary-900/10 bg-surface p-6" aria-labelledby={`step-${number}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id={`step-${number}`} className="text-2xl">
-          <span className="mr-2 text-accent-700">{number}.</span>
+          <span className="me-2 text-accent-700">{number}.</span>
           {title}
         </h2>
         {done && onChange && <Button size="sm" variant="ghost" onClick={onChange}>Change</Button>}
@@ -40,7 +40,7 @@ function ChooseCustomer({ onChoose }) {
         <ul className="divide-y divide-primary-900/10 border border-primary-900/10">
           {customers.slice(0, 8).map((c) => (
             <li key={c.id}>
-              <button type="button" onClick={() => onChoose(c)} className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-2 text-left hover:bg-primary-900/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-900/30">
+              <button type="button" onClick={() => onChoose(c)} className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-2 text-start hover:bg-primary-900/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-900/30">
                 <span className="font-medium">{c.fullName} <TagBadges tags={c.tags} /></span>
                 <span className="text-sm text-primary-600">{c.phone} · {c.email}</span>
               </button>
@@ -80,7 +80,7 @@ function ChooseDeparture({ onChoose }) {
         <ul className="divide-y divide-primary-900/10 border border-primary-900/10">
           {state.results.slice(0, 12).map((r) => (
             <li key={r.departureId}>
-              <button type="button" onClick={() => onChoose(r.departureId)} className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-2 text-left hover:bg-primary-900/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-900/30">
+              <button type="button" onClick={() => onChoose(r.departureId)} className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-4 py-2 text-start hover:bg-primary-900/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-900/30">
                 <span>
                   <span className="font-medium">{r.title}</span>
                   <span className="block text-sm text-primary-600">{formatRange(r.departureDate, r.returnDate)} · {r.placesLeft} {r.placesLeft === 1 ? 'place' : 'places'} left</span>

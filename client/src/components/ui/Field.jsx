@@ -2,6 +2,7 @@
 // Every input has a label, and errors are linked with aria-describedby (accessibility rule in KAN-81).
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { cx } from './cx.js';
+import { tx } from '../../lib/text.js';
 
 const control = (error) =>
   cx(
@@ -71,13 +72,13 @@ export const Input = forwardRef(function Input({ label, hint, error, required, i
       {(a11y) =>
         revealable ? (
           <div ref={box} className="relative">
-            <input ref={ref} className={cx(control(error), 'pr-11')} {...a11y} {...props} type={shown ? 'text' : 'password'} />
+            <input ref={ref} className={cx(control(error), 'pe-11')} {...a11y} {...props} type={shown ? 'text' : 'password'} />
             <button
               type="button"
               onClick={() => setShown((s) => !s)}
-              aria-label={shown ? 'Hide password' : 'Show password'}
+              aria-label={shown ? tx('Hide password') : tx('Show password')}
               aria-pressed={shown}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-primary-600 hover:text-primary-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30"
+              className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-primary-600 hover:text-primary-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30"
             >
               <EyeIcon off={shown} />
             </button>
@@ -114,7 +115,7 @@ export const Select = forwardRef(function Select(
   return (
     <Field label={label} hint={hint} error={error} required={required} id={id} className={className}>
       {(a11y) => (
-        <select ref={ref} className={cx(control(error), 'pr-9')} {...a11y} {...props}>
+        <select ref={ref} className={cx(control(error), 'pe-9')} {...a11y} {...props}>
           {placeholder && <option value="">{placeholder}</option>}
           {options.map((o) => (
             <option key={o.value} value={o.value}>

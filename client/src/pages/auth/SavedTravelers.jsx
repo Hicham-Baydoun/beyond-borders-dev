@@ -10,11 +10,12 @@ import { passportState } from '../../lib/savedTravelers.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { Alert, Badge, Button, ConfirmDialog, Modal, Spinner, useToast } from '../../components/ui';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
+import { mark, tx } from '../../lib/text.js';
 
 const agencyToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: AGENCY_TIME_ZONE }).format(new Date());
 const PASSPORT_BADGE = {
-  expired: { tone: 'danger', icon: '✕', label: 'Passport expired' },
-  soon: { tone: 'warning', icon: '!', label: 'Expires within 6 months' },
+  expired: { tone: 'danger', icon: '✕', label: mark('Passport expired') },
+  soon: { tone: 'warning', icon: '!', label: mark('Expires within 6 months') },
 };
 
 export default function SavedTravelers() {
@@ -42,7 +43,7 @@ export default function SavedTravelers() {
     setBusy(true);
     try {
       await api(`/profile/travelers/${deleting.id}`, { method: 'DELETE' });
-      toast.success('Deleted', `${deleting.fullName} is no longer saved. Bookings already made keep their details.`);
+      toast.success(tx('Deleted'), tx('{{fullName}} is no longer saved. Bookings already made keep their details.', { fullName: deleting.fullName }));
       setDeleting(null);
       load();
     } catch (err) {
@@ -57,24 +58,23 @@ export default function SavedTravelers() {
   return (
     <section id="saved-travelers" className="space-y-3" aria-labelledby="saved-travelers-title">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="saved-travelers-title" className="text-2xl">Saved travelers</h2>
+        <h2 id="saved-travelers-title" className="text-2xl">{tx('Saved travelers')}</h2>
         {!state.loading && !state.error && (
-          <Button size="sm" variant="secondary" disabled={full} onClick={() => setEditing({})}>Add a traveler</Button>
+          <Button size="sm" variant="secondary" disabled={full} onClick={() => setEditing({})}>{tx('Add a traveler')}</Button>
         )}
       </div>
       <p className="text-sm text-primary-600">
-        The people you travel with. When you book, choose them instead of typing their passport details again.
-        {full && ` You have ${MAX_SAVED_TRAVELERS}, the most an account keeps.`}
+        {tx('The people you travel with. When you book, choose them instead of typing their passport details again.{{value}}', { value: full && tx(' You have {{MAX_SAVED_TRAVELERS}}, the most an account keeps.', { MAX_SAVED_TRAVELERS }) })}
       </p>
       {state.loading ? (
-        <Spinner label="Loading your saved travelers" />
+        <Spinner label={tx('Loading your saved travelers')} />
       ) : state.error ? (
-        <Alert tone="danger" title="Your saved travelers could not be loaded." action={<Button size="sm" variant="secondary" onClick={load}>Try again</Button>}>
+        <Alert tone="danger" title={tx('Your saved travelers could not be loaded.')} action={<Button size="sm" variant="secondary" onClick={load}>{tx('Try again')}</Button>}>
           {state.error}
         </Alert>
       ) : state.travelers.length === 0 ? (
         <p className="border border-dashed border-primary-900/20 p-4 text-sm text-primary-600">
-          No saved travelers yet. Add one here, or tick &ldquo;Save these travelers for next time&rdquo; when you book.
+          {tx('No saved travelers yet. Add one here, or tick “Save these travelers for next time” when you book.')}
         </p>
       ) : (
         <ul className="divide-y divide-primary-900/10 border border-primary-900/10 bg-surface">
@@ -85,13 +85,13 @@ export default function SavedTravelers() {
                 <div className="min-w-0 space-y-1">
                   <p className="break-words font-medium text-primary-900">{t.fullName}</p>
                   <p className="text-sm text-primary-600">
-                    Born {formatDay(t.dateOfBirth)} · Passport <span className="tabular-nums">{t.passportNo}</span>, expires {formatDay(t.passportExpiry)}
+                    {tx('Born {{dateOfBirth}} · Passport', { dateOfBirth: formatDay(t.dateOfBirth) })} <span className="tabular-nums">{t.passportNo}</span>{tx(', expires {{passportExpiry}}', { passportExpiry: formatDay(t.passportExpiry) })}
                   </p>
-                  {badge && <Badge tone={badge.tone} icon={badge.icon}>{badge.label}</Badge>}
+                  {badge && <Badge tone={badge.tone} icon={badge.icon}>{tx(badge.label)}</Badge>}
                 </div>
                 <div className="flex shrink-0 gap-2">
-                  <Button size="sm" variant="secondary" onClick={() => setEditing(t)} aria-label={`Edit ${t.fullName}`}>Edit</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setDeleting(t)} aria-label={`Delete ${t.fullName}`}>Delete</Button>
+                  <Button size="sm" variant="secondary" onClick={() => setEditing(t)} aria-label={tx('Edit {{fullName}}', { fullName: t.fullName })}>{tx('Edit')}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setDeleting(t)} aria-label={tx('Delete {{fullName}}', { fullName: t.fullName })}>{tx('Delete')}</Button>
                 </div>
               </li>
             );
@@ -105,22 +105,22 @@ export default function SavedTravelers() {
           onClose={() => setEditing(null)}
           onSaved={(r) => {
             setEditing(null);
-            toast.success('Saved', r.message);
+            toast.success(tx('Saved'), r.message);
             load();
           }}
         />
       )}
       <ConfirmDialog
         open={Boolean(deleting)}
-        title={deleting ? `Delete ${deleting.fullName}?` : ''}
-        confirmLabel="Delete"
-        cancelLabel="Keep"
+        title={deleting ? tx('Delete {{fullName}}?', { fullName: deleting.fullName }) : ''}
+        confirmLabel={tx('Delete')}
+        cancelLabel={tx('Keep')}
         danger
         loading={busy}
         onCancel={() => setDeleting(null)}
         onConfirm={remove}
       >
-        <p>They will no longer be offered when you book. Bookings you already made keep their details.</p>
+        <p>{tx('They will no longer be offered when you book. Bookings you already made keep their details.')}</p>
       </ConfirmDialog>
     </section>
   );
@@ -144,27 +144,27 @@ function SavedTravelerDialog({ traveler, onClose, onSaved }) {
       open
       onClose={onClose}
       dismissible={!form.formState.isSubmitting}
-      title={editing ? `Edit ${traveler.fullName}` : 'Add a traveler'}
+      title={editing ? tx('Edit {{fullName}}', { fullName: traveler.fullName }) : tx('Add a traveler')}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>Cancel</Button>
-          <Button type="submit" form="saved-traveler-form" loading={form.formState.isSubmitting}>Save</Button>
+          <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>{tx('Cancel')}</Button>
+          <Button type="submit" form="saved-traveler-form" loading={form.formState.isSubmitting}>{tx('Save')}</Button>
         </>
       }
     >
       <form id="saved-traveler-form" onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2"><FormError form={form} /></div>
-        <FormInput form={form} name="fullName" label="Full name, as in the passport" autoComplete="off" required />
-        <FormInput form={form} name="dateOfBirth" label="Date of birth" type="date" required />
+        <FormInput form={form} name="fullName" label={tx('Full name, as in the passport')} autoComplete="off" required />
+        <FormInput form={form} name="dateOfBirth" label={tx('Date of birth')} type="date" required />
         <FormInput
           form={form}
           name="passportNo"
-          label="Passport number"
+          label={tx('Passport number')}
           autoComplete="off"
           required={!editing}
-          hint={editing ? `Leave empty to keep the passport ending in ${traveler.passportNo.slice(-3)}.` : undefined}
+          hint={editing ? tx('Leave empty to keep the passport ending in {{value}}.', { value: traveler.passportNo.slice(-3) }) : undefined}
         />
-        <FormInput form={form} name="passportExpiry" label="Passport expiry date" type="date" required />
+        <FormInput form={form} name="passportExpiry" label={tx('Passport expiry date')} type="date" required />
       </form>
     </Modal>
   );

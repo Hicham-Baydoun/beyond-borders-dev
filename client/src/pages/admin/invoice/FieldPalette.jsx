@@ -20,7 +20,7 @@ function Item({ item, onAdd, children, title }) {
       onDragStart={drag(item)}
       onClick={() => onAdd(item)}
       title={title}
-      className="flex w-full items-baseline justify-between gap-2 px-2 py-1.5 text-left text-sm hover:bg-primary-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30"
+      className="flex w-full items-baseline justify-between gap-2 px-2 py-1.5 text-start text-sm hover:bg-primary-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30"
     >
       {children}
     </button>
@@ -70,7 +70,7 @@ export default function FieldPalette({ entities, selectedTable, onAdd }) {
                   {fields.map((f) => (
                     <li key={f.key}>
                       <Item item={{ kind: 'field', entity: e.key, field: f.key }} onAdd={onAdd} title={f.sample ? `Example: ${f.sample}` : undefined}>
-                        <span className="pl-2">{f.label}</span>
+                        <span className="ps-2">{f.label}</span>
                         <span className="max-w-[45%] truncate text-xs text-primary-500">{f.sample}</span>
                       </Item>
                     </li>

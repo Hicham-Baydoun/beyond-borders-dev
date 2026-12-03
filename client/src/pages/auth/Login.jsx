@@ -110,7 +110,7 @@ export default function Login() {
           <FormError form={form} />
           <FormInput form={form} name="email" label={t('loginPage.email')} type="email" autoComplete="email" required />
           <FormInput form={form} name="password" label={t('loginPage.password')} type="password" autoComplete="current-password" revealable required />
-          <p className="-mt-1 text-right text-sm">
+          <p className="-mt-1 text-end text-sm">
             <Link to="/forgot-password" className="font-semibold text-primary-700 hover:text-primary-900">{t('loginPage.forgotPassword')}</Link>
           </p>
           <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>{t('login')}</Button>

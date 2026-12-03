@@ -212,7 +212,7 @@ export default function Staff() {
         <span className="block">
           <span className="block font-medium text-primary-900">
             {m.fullName}
-            {m.id === user.id && <span className="ml-2 text-xs font-normal text-primary-500">(you)</span>}
+            {m.id === user.id && <span className="ms-2 text-xs font-normal text-primary-500">(you)</span>}
           </span>
           <span className="block text-xs text-primary-500">{m.email}</span>
         </span>

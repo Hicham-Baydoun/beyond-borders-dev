@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../compone
 import { PackageReviews } from '../booking/Review.jsx';
 import { JoinWaitlistButton } from '../booking/Waitlist.jsx';
 import SaveTripButton from '../../components/SaveTripButton.jsx';
+import { tx } from '../../lib/text.js';
 
 function Gallery({ photos, title }) {
   const [current, setCurrent] = useState(0);
@@ -17,7 +18,7 @@ function Gallery({ photos, title }) {
   }
   return (
     <div className="space-y-3">
-      <img src={photos[current].url} alt={`${title}, photo ${current + 1} of ${photos.length}`} className="aspect-[16/9] w-full object-cover" />
+      <img src={photos[current].url} alt={tx('{{title}}, photo {{value}} of {{length}}', { title, value: current + 1, length: photos.length })} className="aspect-[16/9] w-full object-cover" />
       {photos.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {photos.map((p, i) => (
@@ -25,7 +26,7 @@ function Gallery({ photos, title }) {
               key={p.id}
               type="button"
               onClick={() => setCurrent(i)}
-              aria-label={`Show photo ${i + 1}`}
+              aria-label={tx('Show photo {{value}}', { value: i + 1 })}
               aria-current={i === current}
               className={`h-16 w-24 shrink-0 overflow-hidden ring-2 ring-offset-2 ${i === current ? 'ring-accent-600' : 'ring-transparent'}`}
             >
@@ -40,7 +41,7 @@ function Gallery({ photos, title }) {
 
 const PriceTag = ({ price, size = 'text-2xl' }) => (
   <span>
-    {price.oldPrice && <span className="mr-2 text-sm text-primary-500 line-through">{formatPrice(price.oldPrice)}</span>}
+    {price.oldPrice && <span className="me-2 text-sm text-primary-500 line-through">{formatPrice(price.oldPrice)}</span>}
     <span className={`font-sans font-semibold tabular-nums text-primary-900 ${size}`}>{formatPrice(price.pricePerPerson)}</span>
   </span>
 );
@@ -58,10 +59,10 @@ export default function PackageDetails() {
       .catch((err) => setState({ loading: false, error: err.message, pkg: null }));
   }, [id]);
 
-  if (state.loading) return <div className="flex justify-center py-16"><Spinner label="Loading the trip" /></div>;
+  if (state.loading) return <div className="flex justify-center py-16"><Spinner label={tx('Loading the trip')} /></div>;
   if (state.error) {
     return (
-      <Alert tone="danger" title="This trip is not available" action={<Button size="sm" variant="secondary" to="/search">Search trips</Button>}>
+      <Alert tone="danger" title={tx('This trip is not available')} action={<Button size="sm" variant="secondary" to="/search">{tx('Search trips')}</Button>}>
         {state.error}
       </Alert>
     );
@@ -73,29 +74,29 @@ export default function PackageDetails() {
   const columns = [
     {
       key: 'dates',
-      header: 'Dates',
+      header: tx('Dates'),
       render: (d) => (
         <span className="block">
           <span className="block font-medium text-primary-900">{formatRange(d.departureDate, d.returnDate)}</span>
-          <span className="block text-xs text-primary-500">{nightsBetween(d.departureDate, d.returnDate)} nights</span>
+          <span className="block text-xs text-primary-500">{tx('{{departureDate}} nights', { departureDate: nightsBetween(d.departureDate, d.returnDate) })}</span>
         </span>
       ),
     },
-    { key: 'price', header: 'Per person', align: 'right', render: (d) => <PriceTag price={d} size="text-lg" /> },
+    { key: 'price', header: tx('Per person'), align: 'right', render: (d) => <PriceTag price={d} size="text-lg" /> },
     {
       key: 'placesLeft',
-      header: 'Places left',
+      header: tx('Places left'),
       align: 'right',
-      render: (d) => (d.placesLeft === 0 ? <Badge tone="neutral">Full</Badge> : <Badge tone={d.placesLeft <= 5 ? 'warning' : 'neutral'}>{d.placesLeft}</Badge>),
+      render: (d) => (d.placesLeft === 0 ? <Badge tone="neutral">{tx('Full')}</Badge> : <Badge tone={d.placesLeft <= 5 ? 'warning' : 'neutral'}>{d.placesLeft}</Badge>),
     },
     {
       key: 'book',
-      header: <span className="sr-only">Book</span>,
+      header: <span className="sr-only">{tx('Book')}</span>,
       align: 'right',
       render: (d) =>
         d.placesLeft > 0 ? (
           <Button size="sm" variant={d.id === highlight ? 'accent' : 'primary'} to={`/book/${d.id}?travelers=${travelers}`}>
-            Book now
+            {tx('Book now')}
           </Button>
         ) : (
           <JoinWaitlistButton departure={d} travelers={travelers} /> // ENH-01
@@ -112,17 +113,16 @@ export default function PackageDetails() {
           <SaveTripButton packageId={p.id} title={p.title} className="mt-1" /> {/* ENH-08 */}
         </div>
         <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-primary-600">
-          <span>{p.durationDays} days</span>
+          <span>{tx('{{durationDays}} days', { durationDays: p.durationDays })}</span>
           <span aria-hidden="true">·</span>
-          <span>From <PriceTag price={p.fromPrice} size="text-lg" /> per person</span>
+          <span>{tx('From')} <PriceTag price={p.fromPrice} size="text-lg" /> {tx('per person')}</span>
           <span aria-hidden="true">·</span>
-          <span>{p.reviewCount ? `${p.averageRating} ★ from ${p.reviewCount} ${p.reviewCount === 1 ? 'review' : 'reviews'}` : 'No reviews yet'}</span>
+          <span>{p.reviewCount ? tx('{{averageRating}} ★ from {{reviewCount}} {{value}}', { averageRating: p.averageRating, reviewCount: p.reviewCount, value: p.reviewCount === 1 ? tx('review') : tx('reviews') }) : tx('No reviews yet')}</span>
         </p>
         {ageNote && <p className="mt-1 text-sm text-primary-600">{ageNote}</p>}
         {/* ENH-03: prices are per person sharing a room. */}
         <p className="mt-1 text-sm text-primary-600">
-          Per person sharing a double or twin room.{' '}
-          {p.singleSupplement != null ? `Single room: ${formatPrice(p.singleSupplement)} more.` : 'Single rooms are not offered on this trip.'}
+          {tx('Per person sharing a double or twin room. {{value}}', { value: p.singleSupplement != null ? tx('Single room: {{singleSupplement}} more.', { singleSupplement: formatPrice(p.singleSupplement) }) : tx('Single rooms are not offered on this trip.') })}
         </p>
       </header>
 
@@ -130,11 +130,11 @@ export default function PackageDetails() {
         <Gallery photos={p.photos} title={p.title} />
         <div className="space-y-6">
           <section>
-            <h2 className="text-2xl">About this trip</h2>
+            <h2 className="text-2xl">{tx('About this trip')}</h2>
             <p className="mt-2 whitespace-pre-line text-primary-700">{p.description}</p>
           </section>
           <section>
-            <h2 className="text-2xl">Included</h2>
+            <h2 className="text-2xl">{tx('Included')}</h2>
             <ul className="mt-2 space-y-1 text-primary-700">
               {services.map((s) => (
                 <li key={s} className="flex gap-2"><span aria-hidden="true" className="text-accent-700">✓</span>{s}</li>
@@ -146,14 +146,14 @@ export default function PackageDetails() {
 
       {p.extras?.length > 0 && (
         <section aria-labelledby="extras-title">
-          <h2 id="extras-title" className="text-2xl">Optional extras</h2>
+          <h2 id="extras-title" className="text-2xl">{tx('Optional extras')}</h2>
           <ul className="mt-2 space-y-1 text-primary-700">
             {p.extras.map((e) => (
               <li key={e.id} className="flex flex-wrap gap-x-2">
                 <span>{e.name}</span>
                 <span className="text-primary-500">
-                  {formatPrice(e.price)} {e.per === 'PERSON' ? 'per traveler' : 'per booking'}
-                  {!e.refundable && ', not refunded on cancellation'}
+                  {formatPrice(e.price)} {e.per === 'PERSON' ? tx('per traveler') : tx('per booking')}
+                  {!e.refundable && tx(', not refunded on cancellation')}
                 </span>
               </li>
             ))}
@@ -162,9 +162,9 @@ export default function PackageDetails() {
       )}
 
       <section aria-labelledby="dates-title">
-        <h2 id="dates-title" className="text-3xl">Dates and prices</h2>
+        <h2 id="dates-title" className="text-3xl">{tx('Dates and prices')}</h2>
         <div className="mt-4">
-          <Table columns={columns} rows={p.departures} caption="Upcoming departures" empty="No upcoming departures for this trip right now. Check back soon." />
+          <Table columns={columns} rows={p.departures} caption={tx('Upcoming departures')} empty={tx('No upcoming departures for this trip right now. Check back soon.')} />
         </div>
       </section>
 

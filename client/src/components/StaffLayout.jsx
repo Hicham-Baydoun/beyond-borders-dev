@@ -163,7 +163,7 @@ export default function StaffLayout() {
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
-      <a href="#staff-main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-paper focus:px-4 focus:py-2">
+      <a href="#staff-main" className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:bg-paper focus:px-4 focus:py-2">
         Skip to content
       </a>
 
@@ -188,7 +188,7 @@ export default function StaffLayout() {
           <button
             ref={openerRef}
             type="button"
-            className="-ml-2 flex h-11 w-11 items-center justify-center lg:hidden"
+            className="-ms-2 flex h-11 w-11 items-center justify-center lg:hidden"
             aria-label="Open menu"
             aria-expanded={drawer}
             onClick={() => setDrawer(true)}
@@ -198,7 +198,7 @@ export default function StaffLayout() {
             </svg>
           </button>
           <p className="eyebrow text-primary-500">Beyond Borders · Staff</p>
-          <div className="ml-auto">
+          <div className="ms-auto">
             <SettingsMenu />
           </div>
         </header>

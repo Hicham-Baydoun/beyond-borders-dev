@@ -4,16 +4,17 @@
 import { ROOM_TYPE_LABEL, isInfant, roomProblem } from '@bb/shared';
 import { Button, Select, formatPrice } from '../../components/ui';
 import { fieldError } from '../../components/ui/FormField.jsx';
+import { tx } from '../../lib/text.js';
 
-const nameOf = (t, i) => (t?.fullName?.trim() ? t.fullName.trim() : `Traveler ${i + 1}`);
+const nameOf = (t, i) => (t?.fullName?.trim() ? t.fullName.trim() : tx('Traveler {{value}}', { value: i + 1 }));
 
 export default function RoomsStep({ form, departure, travelers, onChange }) {
   const rooms = form.watch('rooms') ?? [];
   const singlesOffered = departure.singleSupplement != null;
   const typeOptions = [
-    { value: 'DOUBLE', label: 'Double (one bed for two)' },
-    { value: 'TWIN', label: 'Twin (two beds)' },
-    ...(singlesOffered ? [{ value: 'SINGLE', label: `Single (+${formatPrice(departure.singleSupplement)})` }] : []),
+    { value: 'DOUBLE', label: tx('Double (one bed for two)') },
+    { value: 'TWIN', label: tx('Twin (two beds)') },
+    ...(singlesOffered ? [{ value: 'SINGLE', label: tx('Single (+{{singleSupplement}})', { singleSupplement: formatPrice(departure.singleSupplement) }) }] : []),
   ];
   const roomOf = (i) => rooms.findIndex((r) => r.travelers.includes(i));
   const set = (next) => {
@@ -48,31 +49,29 @@ export default function RoomsStep({ form, departure, travelers, onChange }) {
   const problem = fieldError(form, 'rooms') ?? roomProblem(rooms, travelers, departure.departureDate, singlesOffered);
   const roomOptions = rooms.map((room, r) => ({
     value: String(r),
-    label: `Room ${r + 1} (${ROOM_TYPE_LABEL[room.type].toLowerCase()})`,
+    label: tx('Room {{value}} ({{value2}})', { value: r + 1, value2: tx(ROOM_TYPE_LABEL[room.type]).toLowerCase() }),
   }));
 
   return (
     <fieldset className="space-y-5 border border-primary-900/10 bg-surface p-5">
-      <legend className="px-2 font-display text-xl text-primary-900">Rooms</legend>
+      <legend className="px-2 font-display text-xl text-primary-900">{tx('Rooms')}</legend>
       <p className="text-sm text-primary-600">
-        Prices are per person sharing a double or twin room.{' '}
-        {singlesOffered
-          ? `A single room costs ${formatPrice(departure.singleSupplement)} more.`
-          : 'Single rooms are not offered on this trip.'}{' '}
-        Infants under 2 need no bed and share a room.
+        {tx('Prices are per person sharing a double or twin room. {{value}} Infants under 2 need no bed and share a room.', { value: singlesOffered
+          ? tx('A single room costs {{singleSupplement}} more.', { singleSupplement: formatPrice(departure.singleSupplement) })
+          : tx('Single rooms are not offered on this trip.') })}
       </p>
 
       <ol className="space-y-3">
         {rooms.map((room, r) => (
           <li key={r} className="grid gap-3 sm:grid-cols-[minmax(0,14rem)_1fr_auto] sm:items-end">
             <Select
-              label={`Room ${r + 1}`}
+              label={tx('Room {{value}}', { value: r + 1 })}
               value={room.type}
               onChange={(e) => setType(r, e.target.value)}
               options={typeOptions}
             />
             <p className="text-sm text-primary-700 sm:pb-2">
-              {room.travelers.length ? room.travelers.map((i) => nameOf(travelers[i], i)).join(', ') : 'Nobody yet'}
+              {room.travelers.length ? room.travelers.map((i) => nameOf(travelers[i], i)).join(', ') : tx('Nobody yet')}
             </p>
             <Button
               type="button"
@@ -80,9 +79,9 @@ export default function RoomsStep({ form, departure, travelers, onChange }) {
               className="justify-self-start"
               onClick={() => removeRoom(r)}
               disabled={rooms.length === 1}
-              aria-label={`Remove room ${r + 1}`}
+              aria-label={tx('Remove room {{value}}', { value: r + 1 })}
             >
-              Remove
+              {tx('Remove')}
             </Button>
           </li>
         ))}
@@ -93,11 +92,11 @@ export default function RoomsStep({ form, departure, travelers, onChange }) {
           {travelers.map((t, i) => (
             <Select
               key={i}
-              label={`${nameOf(t, i)} sleeps in`}
+              label={tx('{{t}} sleeps in', { t: nameOf(t, i) })}
               value={String(Math.max(roomOf(i), 0))}
               onChange={(e) => moveTraveler(i, Number(e.target.value))}
               options={roomOptions}
-              hint={isInfant(t, departure.departureDate) ? 'Infant: no bed needed.' : undefined}
+              hint={isInfant(t, departure.departureDate) ? tx('Infant: no bed needed.') : undefined}
             />
           ))}
         </div>
@@ -110,7 +109,7 @@ export default function RoomsStep({ form, departure, travelers, onChange }) {
           onClick={addRoom}
           disabled={rooms.length >= travelers.length}
         >
-          Add a room
+          {tx('Add a room')}
         </Button>
         {problem && (
           <p role="alert" className="text-sm font-medium text-danger-700">
