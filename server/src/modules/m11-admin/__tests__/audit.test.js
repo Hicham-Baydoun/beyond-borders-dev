@@ -41,7 +41,7 @@ afterAll(async () => {
 describe('FR-ADM-01 the audit log', () => {
   test('TC-ADM-01-01: login, booking change, office payment, price change and staff change each make an entry with user, time, action and record', async () => {
     const asNour = await f.loggedIn(app, nour);
-    expect(await entry({ action: 'auth.login.succeeded', actorId: nour.id })).toMatchObject({ actorType: 'STAFF', actorName: 'Nour Saleh', entity: 'staff' });
+    expect(await entry({ action: 'auth.login.succeeded', actorType: 'STAFF', actorId: nour.id })).toMatchObject({ actorType: 'STAFF', actorName: 'Nour Saleh', entity: 'staff' });
 
     const t = await f.trip({ price: 890, departures: [['2027-07-03', '2027-07-08']] });
     const b = await f.booking({ departure: t.departure, customerId: rana.id, total: 890, holdUntil: new Date(Date.now() + 3_600_000) });
