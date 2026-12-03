@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { LogoMark } from '../components/Logo.jsx';
 import FlapText from '../components/FlapText.jsx';
 import RouteMap from '../components/RouteMap.jsx';
+import DestinationField from '../components/DestinationField.jsx';
 import useReveal from '../hooks/useReveal.js';
 import { photos, windowViews } from '../data/photos.js';
 import { Button, DateCalendar, cx } from '../components/ui';
@@ -201,16 +202,16 @@ function BoardingPass() {
               <path d="M0 8h54" stroke="currentColor" strokeDasharray="3 3" />
               <path d="M54 3l8 5-8 5z" fill="currentColor" />
             </svg>
-            <div className="min-w-0 flex-1 border-b border-primary-900/20 pb-2">
+            <div className="relative min-w-0 flex-1 border-b border-primary-900/20 pb-2">
               <label htmlFor="bp-dest" className={label}>
                 {t('home.destination')}
               </label>
-              <input
+              <DestinationField
                 id="bp-dest"
                 className={input}
                 placeholder={t('home.destinationPlaceholder')}
                 value={form.destination}
-                onChange={set('destination')}
+                onChange={(destination) => setForm((f) => ({ ...f, destination }))}
               />
             </div>
           </div>
