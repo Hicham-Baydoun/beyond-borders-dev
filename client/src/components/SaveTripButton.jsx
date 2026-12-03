@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 import { useSavedTrips } from '../lib/savedTrips.jsx';
 import { Button, cx, useToast } from './ui';
+import { tx } from '../lib/text.js';
 
 export function HeartIcon({ filled, className }) {
   return (
@@ -33,8 +34,8 @@ export default function SaveTripButton({ packageId, title, tone = 'plain', class
     setBusy(true);
     try {
       const now = await savedTrips.toggle(packageId, saved);
-      if (now) toast.success('Saved to your trips', 'Turn on alerts on Saved trips to hear about new dates and price drops.');
-      else toast.success('Removed from your saved trips');
+      if (now) toast.success(tx('Saved to your trips'), tx('Turn on alerts on Saved trips to hear about new dates and price drops.'));
+      else toast.success(tx('Removed from your saved trips'));
     } catch (err) {
       toast.error(saved ? 'Not removed' : 'Not saved', err.message);
     } finally {
@@ -49,8 +50,8 @@ export default function SaveTripButton({ packageId, title, tone = 'plain', class
       onClick={onClick}
       disabled={busy}
       aria-pressed={saved}
-      aria-label={saved ? `Remove ${title} from saved trips` : `Save ${title}`}
-      title={saved ? 'Saved. Click to remove.' : 'Save this trip'}
+      aria-label={saved ? tx('Remove {{title}} from saved trips', { title }) : tx('Save {{title}}', { title })}
+      title={saved ? tx('Saved. Click to remove.') : tx('Save this trip')}
       className={cx(tone !== 'overlay' && 'ring-1 ring-inset ring-primary-900/20', className)}
     >
       {/* The color is on the icon, so it never competes with the button's own text color. */}

@@ -2,6 +2,7 @@
 // dismissible={false} blocks Esc and backdrop clicks, for example while an action is running.
 import { useEffect, useId, useRef } from 'react';
 import Button from './Button.jsx';
+import { tx } from '../../lib/text.js';
 
 export default function Modal({ open, onClose, title, children, footer, dismissible = true }) {
   const ref = useRef(null);
@@ -29,7 +30,7 @@ export default function Modal({ open, onClose, title, children, footer, dismissi
     >
       <div className="p-6">
         <h2 id={titleId} className="text-lg font-semibold">
-          {title}
+          {tx(title)}
         </h2>
         <div className="mt-2 text-sm text-slate-600">{children}</div>
       </div>
@@ -50,8 +51,8 @@ export function ConfirmDialog({
   onConfirm,
   title,
   children,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Go back',
+  confirmLabel = tx('Confirm'),
+  cancelLabel = tx('Go back'),
   danger = false,
   loading = false,
 }) {

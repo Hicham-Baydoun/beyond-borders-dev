@@ -11,6 +11,7 @@ import { useApiForm } from '../../lib/useApiForm.js';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 import { Alert, Badge, Button, Input, Modal, Select, Table, formatPrice, useToast } from '../../components/ui';
 import { methodLabel } from '../booking/BookingActions.jsx';
+import { tx } from '../../lib/text.js';
 
 export const localToday = () => {
   const d = new Date();
@@ -26,16 +27,16 @@ export function RefundCompleteDialog({ refund, reference, onClose, onDone }) {
   });
   const busy = form.formState.isSubmitting;
   return (
-    <Modal open onClose={onClose} title={`Pay back ${formatPrice(refund.amount)}${reference ? ` for ${reference}` : ''}`} dismissible={!busy}>
+    <Modal open onClose={onClose} title={tx('Pay back {{amount}}{{value}}', { amount: formatPrice(refund.amount), value: reference ? ` for ${reference}` : '' })} dismissible={!busy}>
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
-        <p>Record this once the {refund.method === 'CASH' ? 'cash has been handed to the customer' : 'bank transfer has been sent'}. The booking becomes Refunded.</p>
+        <p>{tx('Record this once the {{value}}. The booking becomes Refunded.', { value: refund.method === 'CASH' ? tx('cash has been handed to the customer') : tx('bank transfer has been sent') })}</p>
         <FormError form={form} />
-        <Input label="Amount" value={formatPrice(refund.amount)} readOnly hint="Set by the cancellation policy; it cannot be changed." />
-        <FormInput form={form} name="paidOn" label="Date paid" type="date" max={localToday()} required />
-        <FormInput form={form} name="receiptNo" label={refund.method === 'CASH' ? 'Receipt number' : 'Transfer number'} autoComplete="off" required />
+        <Input label={tx('Amount')} value={formatPrice(refund.amount)} readOnly hint={tx('Set by the cancellation policy; it cannot be changed.')} />
+        <FormInput form={form} name="paidOn" label={tx('Date paid')} type="date" max={localToday()} required />
+        <FormInput form={form} name="receiptNo" label={refund.method === 'CASH' ? tx('Receipt number') : tx('Transfer number')} autoComplete="off" required />
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" loading={busy}>Record refund paid</Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>{tx('Cancel')}</Button>
+          <Button type="submit" loading={busy}>{tx('Record refund paid')}</Button>
         </div>
       </form>
     </Modal>
@@ -59,25 +60,25 @@ export default function Payments() {
   useEffect(load, [load]);
 
   const columns = [
-    { key: 'ref', header: 'Booking', render: (r) => (r.booking ? <Link className="font-mono font-semibold underline-offset-2 hover:underline" to={`/agent/bookings/${r.booking.reference}`}>{r.booking.reference}</Link> : '—') },
-    { key: 'customer', header: 'Customer', render: (r) => r.booking?.customerName ?? '—' },
-    { key: 'branch', header: 'Branch', render: (r) => r.booking?.branchName ?? 'Online' },
-    { key: 'trip', header: 'Trip', render: (r) => <span className="block max-w-[14rem] truncate">{r.booking?.tripTitle ?? '—'}</span> },
-    { key: 'method', header: 'Method', render: (r) => methodLabel(r.method) },
-    { key: 'reason', header: 'Reason', render: (r) => <span className="block max-w-[14rem] truncate">{r.reason ?? '—'}</span> },
-    { key: 'date', header: tab === 'PENDING' ? 'Cancelled on' : 'Paid on', render: (r) => formatDay(new Date(r.paidOn).toISOString().slice(0, 10)) },
-    { key: 'amount', header: 'Amount', align: 'right', render: (r) => <span className="tabular-nums">{formatPrice(r.amount)}</span> },
+    { key: 'ref', header: tx('Booking'), render: (r) => (r.booking ? <Link className="font-mono font-semibold underline-offset-2 hover:underline" to={`/agent/bookings/${r.booking.reference}`}>{r.booking.reference}</Link> : '—') },
+    { key: 'customer', header: tx('Customer'), render: (r) => r.booking?.customerName ?? '—' },
+    { key: 'branch', header: tx('Branch'), render: (r) => r.booking?.branchName ?? tx('Online') },
+    { key: 'trip', header: tx('Trip'), render: (r) => <span className="block max-w-[14rem] truncate">{r.booking?.tripTitle ?? '—'}</span> },
+    { key: 'method', header: tx('Method'), render: (r) => methodLabel(r.method) },
+    { key: 'reason', header: tx('Reason'), render: (r) => <span className="block max-w-[14rem] truncate">{r.reason ?? '—'}</span> },
+    { key: 'date', header: tab === 'PENDING' ? tx('Cancelled on') : tx('Paid on'), render: (r) => formatDay(new Date(r.paidOn).toISOString().slice(0, 10)) },
+    { key: 'amount', header: tx('Amount'), align: 'right', render: (r) => <span className="tabular-nums">{formatPrice(r.amount)}</span> },
     {
       key: 'action',
-      header: <span className="sr-only">Action</span>,
+      header: <span className="sr-only">{tx('Action')}</span>,
       align: 'right',
       render: (r) =>
         r.refundStatus === 'COMPLETED' ? (
-          <Badge tone="success" icon="✓">Paid back</Badge>
+          <Badge tone="success" icon="✓">{tx('Paid back')}</Badge>
         ) : r.method === 'CARD' ? (
-          <Badge tone="warning" icon="◷">With the payment provider</Badge>
+          <Badge tone="warning" icon="◷">{tx('With the payment provider')}</Badge>
         ) : (
-          <Button size="sm" onClick={() => setPaying(r)}>Record paid</Button>
+          <Button size="sm" onClick={() => setPaying(r)}>{tx('Record paid')}</Button>
         ),
     },
   ];
@@ -85,23 +86,23 @@ export default function Payments() {
   return (
     <div className="space-y-6">
       <header>
-        <p className="eyebrow text-accent-700">Front desk</p>
-        <h1 className="mt-2 text-4xl">Refunds</h1>
-        <p className="mt-2 max-w-2xl text-primary-600">Office payments are recorded on each booking&apos;s page. Here are the refunds to pay back after cancellations.</p>
+        <p className="eyebrow text-accent-700">{tx('Front desk')}</p>
+        <h1 className="mt-2 text-4xl">{tx('Refunds')}</h1>
+        <p className="mt-2 max-w-2xl text-primary-600">{tx('Office payments are recorded on each booking\'s page. Here are the refunds to pay back after cancellations.')}</p>
       </header>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
-      <div role="group" aria-label="Show refunds" className="flex gap-2">
-        <Button size="sm" variant={tab === 'PENDING' ? 'primary' : 'secondary'} aria-pressed={tab === 'PENDING'} onClick={() => setTab('PENDING')}>To pay back</Button>
-        <Button size="sm" variant={tab === 'COMPLETED' ? 'primary' : 'secondary'} aria-pressed={tab === 'COMPLETED'} onClick={() => setTab('COMPLETED')}>Paid back</Button>
+      <div role="group" aria-label={tx('Show refunds')} className="flex gap-2">
+        <Button size="sm" variant={tab === 'PENDING' ? 'primary' : 'secondary'} aria-pressed={tab === 'PENDING'} onClick={() => setTab('PENDING')}>{tx('To pay back')}</Button>
+        <Button size="sm" variant={tab === 'COMPLETED' ? 'primary' : 'secondary'} aria-pressed={tab === 'COMPLETED'} onClick={() => setTab('COMPLETED')}>{tx('Paid back')}</Button>
       </div>
-      {isSuper && <Select label="Branch" className="w-56" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
+      {isSuper && <Select label={tx('Branch')} className="w-56" value={branchId} onChange={(e) => setBranchId(e.target.value)} options={branchFilterOptions(branches)} />}
       </div>
 
       {state.error ? (
-        <Alert tone="danger" title="We could not load the refunds">{state.error}</Alert>
+        <Alert tone="danger" title={tx('We could not load the refunds')}>{state.error}</Alert>
       ) : (
-        <Table columns={columns} rows={state.refunds} caption="Refunds" empty={state.loading ? 'Loading…' : tab === 'PENDING' ? 'Nothing to pay back.' : 'No refunds yet.'} />
+        <Table columns={columns} rows={state.refunds} caption={tx('Refunds')} empty={state.loading ? tx('Loading…') : tab === 'PENDING' ? tx('Nothing to pay back.') : tx('No refunds yet.')} />
       )}
 
       {paying && (
@@ -111,7 +112,7 @@ export default function Payments() {
           onClose={() => setPaying(null)}
           onDone={(r) => {
             setPaying(null);
-            toast.success('Refund recorded', r.message);
+            toast.success(tx('Refund recorded'), r.message);
             load();
           }}
         />

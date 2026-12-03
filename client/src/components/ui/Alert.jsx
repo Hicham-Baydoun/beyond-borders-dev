@@ -1,5 +1,6 @@
 // Errors say what went wrong (title) and what to do next (children or action), per SRS Section 6.6.
 import { cx } from './cx.js';
+import { tx } from '../../lib/text.js';
 
 const tones = {
   info: { box: 'border-primary-200 bg-primary-50 text-primary-900', icon: 'i' },
@@ -22,8 +23,8 @@ export default function Alert({ tone = 'info', title, action, className, childre
         {t.icon}
       </span>
       <div className="min-w-0 flex-1 space-y-1">
-        {title && <p className="font-semibold">{title}</p>}
-        {children && <div className="opacity-90">{children}</div>}
+        {title && <p className="font-semibold">{tx(title)}</p>}
+        {children && <div className="opacity-90">{tx(children)}</div>}
         {action && <div className="pt-1">{action}</div>}
       </div>
     </div>

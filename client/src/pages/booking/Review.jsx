@@ -9,8 +9,9 @@ import { api } from '../../lib/api.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { fieldError, FormError } from '../../components/ui/FormField.jsx';
 import { Button, Spinner, Textarea, useToast } from '../../components/ui';
+import { mark, tx } from '../../lib/text.js';
 
-const LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
+const LABELS = ['', mark('Poor'), mark('Fair'), mark('Good'), mark('Very good'), mark('Excellent')];
 
 // ENH-10 (KAN-115): the agency's reply, under the review it answers.
 export function AgencyReply({ reply }) {
@@ -41,18 +42,18 @@ function StarPicker({ form }) {
   const error = fieldError(form, 'rating');
   return (
     <fieldset>
-      <legend className="text-sm font-medium">Your rating <span aria-hidden="true">*</span></legend>
+      <legend className="text-sm font-medium">{tx('Your rating')} <span aria-hidden="true">*</span></legend>
       <div className="mt-1 flex items-center gap-3" onMouseLeave={() => setHover(0)}>
         <div className="flex">
           {[1, 2, 3, 4, 5].map((n) => (
             <label key={n} className="cursor-pointer p-0.5" onMouseEnter={() => setHover(n)}>
               <input type="radio" value={n} className="peer sr-only" {...form.register('rating')} aria-describedby={error ? 'rating-error' : undefined} />
               <span aria-hidden="true" className={`text-3xl leading-none peer-focus-visible:outline peer-focus-visible:outline-2 ${n <= shown ? 'text-accent-700' : 'text-primary-900/20'}`}>★</span>
-              <span className="sr-only">{n} {n === 1 ? 'star' : 'stars'}, {LABELS[n]}</span>
+              <span className="sr-only">{tx('{{n}} {{stars}}, {{label}}', { n, stars: n === 1 ? tx('star') : tx('stars'), label: tx(LABELS[n]) })}</span>
             </label>
           ))}
         </div>
-        <span className="text-sm text-primary-600" aria-live="polite">{LABELS[shown]}</span>
+        <span className="text-sm text-primary-600" aria-live="polite">{tx(LABELS[shown])}</span>
       </div>
       {error && <p id="rating-error" className="mt-1 text-sm text-danger-700">{error}</p>}
     </fieldset>
@@ -74,14 +75,14 @@ function ReviewForm({ reference, onDone, initialRating = '' }) {
       <FormError form={form} />
       <StarPicker form={form} />
       <Textarea
-        label="Comment (optional)"
+        label={tx('Comment (optional)')}
         rows={4}
         maxLength={REVIEW_MAX}
-        hint={`${length.toLocaleString('en-US')} / ${REVIEW_MAX.toLocaleString('en-US')} characters`}
+        hint={tx('{{value}} / {{value2}} characters', { value: length.toLocaleString('en-US'), value2: REVIEW_MAX.toLocaleString('en-US') })}
         error={fieldError(form, 'comment')}
         {...form.register('comment')}
       />
-      <Button type="submit" loading={form.formState.isSubmitting}>Send review</Button>
+      <Button type="submit" loading={form.formState.isSubmitting}>{tx('Send review')}</Button>
     </form>
   );
 }
@@ -101,7 +102,7 @@ export function ReviewSection({ reference, initialRating }) {
   if (state.loading || (!state.review && !state.canReview)) return null;
   return (
     <section id="review" className="scroll-mt-24 space-y-3" aria-labelledby="review-title">
-      <h2 id="review-title" className="text-2xl">{state.review ? 'Your review' : 'How was your trip?'}</h2>
+      <h2 id="review-title" className="text-2xl">{state.review ? tx('Your review') : tx('How was your trip?')}</h2>
       {state.review ? (
         <div className="border border-primary-900/10 bg-surface p-5">
           <Stars rating={state.review.rating} />

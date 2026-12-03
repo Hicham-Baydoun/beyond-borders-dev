@@ -2,6 +2,7 @@
 // Every input has a label, and errors are linked with aria-describedby (accessibility rule in KAN-81).
 import { forwardRef, useEffect, useId, useRef, useState } from 'react';
 import { cx } from './cx.js';
+import { tx } from '../../lib/text.js';
 
 const control = (error) =>
   cx(
@@ -21,7 +22,7 @@ export function Field({ label, hint, error, required, id, className, children })
     <div className={cx('space-y-1.5', className)}>
       {label && (
         <label htmlFor={fieldId} className="block text-[0.65rem] font-medium uppercase tracking-[0.22em] text-primary-600">
-          {label}
+          {tx(label)}
           {required && (
             <span className="text-danger-600" aria-hidden="true">
               {' '}*
@@ -32,13 +33,13 @@ export function Field({ label, hint, error, required, id, className, children })
       {children({ id: fieldId, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined, required })}
       {hint && !error && (
         <p id={`${fieldId}-hint`} className="text-xs text-slate-500">
-          {hint}
+          {tx(hint)}
         </p>
       )}
       {error && (
         <p id={`${fieldId}-error`} className="flex items-start gap-1 text-xs font-medium text-danger-700">
           <span aria-hidden="true">⚠</span>
-          {error}
+          {tx(error)}
         </p>
       )}
     </div>
@@ -71,13 +72,13 @@ export const Input = forwardRef(function Input({ label, hint, error, required, i
       {(a11y) =>
         revealable ? (
           <div ref={box} className="relative">
-            <input ref={ref} className={cx(control(error), 'pr-11')} {...a11y} {...props} type={shown ? 'text' : 'password'} />
+            <input ref={ref} className={cx(control(error), 'pe-11')} {...a11y} {...props} type={shown ? 'text' : 'password'} />
             <button
               type="button"
               onClick={() => setShown((s) => !s)}
-              aria-label={shown ? 'Hide password' : 'Show password'}
+              aria-label={shown ? tx('Hide password') : tx('Show password')}
               aria-pressed={shown}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-primary-600 hover:text-primary-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30"
+              className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-primary-600 hover:text-primary-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30"
             >
               <EyeIcon off={shown} />
             </button>
@@ -114,11 +115,11 @@ export const Select = forwardRef(function Select(
   return (
     <Field label={label} hint={hint} error={error} required={required} id={id} className={className}>
       {(a11y) => (
-        <select ref={ref} className={cx(control(error), 'pr-9')} {...a11y} {...props}>
-          {placeholder && <option value="">{placeholder}</option>}
+        <select ref={ref} className={cx(control(error), 'pe-9')} {...a11y} {...props}>
+          {placeholder && <option value="">{tx(placeholder)}</option>}
           {options.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {tx(o.label)}
             </option>
           ))}
           {children}

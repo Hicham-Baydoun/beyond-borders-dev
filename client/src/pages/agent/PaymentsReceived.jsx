@@ -8,11 +8,12 @@ import { api } from '../../lib/api.js';
 import { branchFilterOptions, useBranches } from '../../lib/useBranches.js';
 import { Alert, Badge, Button, Select, Table, formatPrice } from '../../components/ui';
 import { methodLabel, paymentDetail } from '../booking/BookingActions.jsx';
+import { mark, tx } from '../../lib/text.js';
 
 const FILTERS = [
-  { value: '', label: 'All' },
-  { value: 'CARD', label: 'Card' },
-  { value: 'CASH', label: 'Cash' },
+  { value: '', label: mark('All') },
+  { value: 'CARD', label: mark('Card') },
+  { value: 'CASH', label: mark('Cash') },
 ];
 const METHOD_TONE = { CARD: 'primary', CASH: 'success', BANK_TRANSFER: 'neutral' };
 const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -42,10 +43,10 @@ export default function PaymentsReceived() {
   const pages = Math.max(1, Math.ceil(state.count / state.pageSize));
   const from = (page - 1) * state.pageSize + 1;
   const columns = [
-    { key: 'when', header: 'Received', render: (p) => <span className="whitespace-nowrap">{when.format(new Date(p.paidOn))}</span> },
+    { key: 'when', header: tx('Received'), render: (p) => <span className="whitespace-nowrap">{when.format(new Date(p.paidOn))}</span> },
     {
       key: 'ref',
-      header: 'Booking',
+      header: tx('Booking'),
       render: (p) =>
         p.booking ? (
           <Link className="font-mono font-semibold underline-offset-2 hover:underline" to={`/agent/bookings/${p.booking.reference}`}>
@@ -55,57 +56,55 @@ export default function PaymentsReceived() {
           '—'
         ),
     },
-    { key: 'customer', header: 'Customer', render: (p) => p.booking?.customerName ?? '—' },
-    { key: 'branch', header: 'Branch', render: (p) => p.branchName ?? 'Online' },
-    { key: 'method', header: 'Method', render: (p) => <Badge tone={METHOD_TONE[p.method] ?? 'neutral'}>{methodLabel(p.method)}</Badge> },
-    { key: 'detail', header: 'Card or receipt', render: (p) => <span className="whitespace-nowrap font-mono text-xs">{paymentDetail(p)}</span> },
-    { key: 'by', header: 'Recorded by', render: (p) => p.recordedBy ?? (p.method === 'CARD' ? 'Customer, online' : '—') },
-    { key: 'amount', header: 'Amount', align: 'right', render: (p) => <span className="tabular-nums">{formatPrice(p.amount)}</span> },
+    { key: 'customer', header: tx('Customer'), render: (p) => p.booking?.customerName ?? '—' },
+    { key: 'branch', header: tx('Branch'), render: (p) => p.branchName ?? tx('Online') },
+    { key: 'method', header: tx('Method'), render: (p) => <Badge tone={METHOD_TONE[p.method] ?? 'neutral'}>{methodLabel(p.method)}</Badge> },
+    { key: 'detail', header: tx('Card or receipt'), render: (p) => <span className="whitespace-nowrap font-mono text-xs">{paymentDetail(p)}</span> },
+    { key: 'by', header: tx('Recorded by'), render: (p) => p.recordedBy ?? (p.method === 'CARD' ? tx('Customer, online') : '—') },
+    { key: 'amount', header: tx('Amount'), align: 'right', render: (p) => <span className="tabular-nums">{formatPrice(p.amount)}</span> },
   ];
 
   return (
     <div className="space-y-6">
       <header>
-        <p className="eyebrow text-accent-700">Front desk</p>
-        <h1 className="mt-2 text-4xl">Payments</h1>
+        <p className="eyebrow text-accent-700">{tx('Front desk')}</p>
+        <h1 className="mt-2 text-4xl">{tx('Payments')}</h1>
         <p className="mt-2 max-w-2xl text-primary-600">
-          Money received for bookings, newest first. Cards show only their last 4 digits. Customers waiting to pay cash at the counter are in Alerts; once the code is typed, their payment
-          shows here.
+          {tx('Money received for bookings, newest first. Cards show only their last 4 digits. Customers waiting to pay cash at the counter are in Alerts; once the code is typed, their payment shows here.')}
         </p>
       </header>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div role="group" aria-label="Show payments" className="flex gap-2">
+        <div role="group" aria-label={tx('Show payments')} className="flex gap-2">
           {FILTERS.map((f) => (
             <Button key={f.value || 'all'} size="sm" variant={method === f.value ? 'primary' : 'secondary'} aria-pressed={method === f.value} onClick={() => filter({ method: f.value })}>
-              {f.label}
+              {tx(f.label)}
             </Button>
           ))}
         </div>
-        {isSuper && <Select label="Branch" className="w-56" value={branchId} onChange={(e) => filter({ branchId: e.target.value })} options={branchFilterOptions(branches)} />}
+        {isSuper && <Select label={tx('Branch')} className="w-56" value={branchId} onChange={(e) => filter({ branchId: e.target.value })} options={branchFilterOptions(branches)} />}
       </div>
 
       {state.error ? (
-        <Alert tone="danger" title="We could not load the payments">{state.error}</Alert>
+        <Alert tone="danger" title={tx('We could not load the payments')}>{state.error}</Alert>
       ) : (
         <>
           {state.count > 0 && (
             <p className="text-sm text-primary-600" aria-live="polite">
-              {state.count} {state.count === 1 ? 'payment' : 'payments'}, <strong className="tabular-nums text-primary-900">{formatPrice(state.total)}</strong> in total
-              {pages > 1 && ` · showing ${from}–${from + state.payments.length - 1}`}
+              {state.count} {state.count === 1 ? tx('payment') : tx('payments')}, <strong className="tabular-nums text-primary-900">{formatPrice(state.total)}</strong> {tx('in total{{value}}', { value: pages > 1 && tx(' · showing {{from}}–{{value}}', { from, value: from + state.payments.length - 1 }) })}
             </p>
           )}
-          <Table columns={columns} rows={state.payments} caption="Payments received" empty={state.loading ? 'Loading…' : 'No payments yet.'} />
+          <Table columns={columns} rows={state.payments} caption={tx('Payments received')} empty={state.loading ? tx('Loading…') : tx('No payments yet.')} />
           {pages > 1 && (
-            <nav aria-label="Pages" className="flex items-center justify-end gap-3">
+            <nav aria-label={tx('Pages')} className="flex items-center justify-end gap-3">
               <Button size="sm" variant="secondary" disabled={page === 1 || state.loading} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}>
-                Newer
+                {tx('Newer')}
               </Button>
               <span className="text-sm tabular-nums text-primary-600">
-                Page {page} of {pages}
+                {tx('Page {{page}} of {{pages}}', { page, pages })}
               </span>
               <Button size="sm" variant="secondary" disabled={page >= pages || state.loading} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}>
-                Older
+                {tx('Older')}
               </Button>
             </nav>
           )}

@@ -1,5 +1,6 @@
 // Route map of the three areas in SRS Table 8. Pages not built yet show ComingSoon with their Jira ticket.
 // Staff pages come from config/menus.js, so a menu entry and its route are added in one place.
+import { useTranslation } from 'react-i18next';
 import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import RequireRole from './components/RequireRole.jsx';
@@ -87,6 +88,8 @@ const route = (item) => {
 };
 
 export default function App() {
+  // KAN-116: a language change draws every page again, so the texts shown with tx() (lib/text.js) follow it at once.
+  useTranslation();
   return (
     <Routes>
       {/* Public site: visitors and customers */}

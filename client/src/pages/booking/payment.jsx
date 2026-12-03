@@ -5,6 +5,7 @@ import { api } from '../../lib/api.js';
 import { useApiForm } from '../../lib/useApiForm.js';
 import { fieldError, FormError } from '../../components/ui/FormField.jsx';
 import { Alert, Button, Input, formatPrice } from '../../components/ui';
+import { tx } from '../../lib/text.js';
 
 // Which card flow the server uses: 'demo' (the card form below) or 'stripe' (Stripe Checkout). null while loading.
 export function usePaymentOptions() {
@@ -39,11 +40,11 @@ function CardPreview({ number, name, expiry }) {
       <p className="font-mono text-[1.05rem] tracking-[0.12em] tabular-nums">{shown}</p>
       <div className="flex justify-between gap-4 text-[0.55rem] uppercase tracking-[0.22em] text-primary-200">
         <span className="min-w-0">
-          Name on card
-          <span className="mt-0.5 block truncate text-xs normal-case tracking-normal text-paper">{name || 'Your name'}</span>
+          {tx('Name on card')}
+          <span className="mt-0.5 block truncate text-xs normal-case tracking-normal text-paper">{name || tx('Your name')}</span>
         </span>
-        <span className="shrink-0 text-right">
-          Expires
+        <span className="shrink-0 text-end">
+          {tx('Expires')}
           <span className="mt-0.5 block font-mono text-xs tracking-normal text-paper">{expiry || 'MM/YY'}</span>
         </span>
       </div>
@@ -78,9 +79,9 @@ export function CardForm({ amount, path, body = {}, onPaid }) {
       </div>
       <div className="space-y-4">
         <FormError form={form} />
-        <Input label="Name on card" autoComplete="off" required error={fieldError(form, 'cardholder')} {...form.register('cardholder')} />
+        <Input label={tx('Name on card')} autoComplete="off" required error={fieldError(form, 'cardholder')} {...form.register('cardholder')} />
         <Input
-          label="Card number"
+          label={tx('Card number')}
           inputMode="numeric"
           autoComplete="off"
           placeholder="1234 5678 9012 3456"
@@ -89,12 +90,12 @@ export function CardForm({ amount, path, body = {}, onPaid }) {
           {...formatted('cardNumber', formatCardNumber)}
         />
         <div className="grid grid-cols-2 gap-4">
-          <Input label="Expiry" inputMode="numeric" autoComplete="off" placeholder="MM/YY" maxLength={5} required error={fieldError(form, 'expiry')} {...formatted('expiry', formatExpiry)} />
+          <Input label={tx('Expiry')} inputMode="numeric" autoComplete="off" placeholder="MM/YY" maxLength={5} required error={fieldError(form, 'expiry')} {...formatted('expiry', formatExpiry)} />
           <Input
-            label="Security code"
+            label={tx('Security code')}
             inputMode="numeric"
             autoComplete="off"
-            placeholder={amex ? '4 digits' : '3 digits'}
+            placeholder={amex ? tx('4 digits') : tx('3 digits')}
             maxLength={4}
             required
             error={fieldError(form, 'cvc')}
@@ -102,11 +103,10 @@ export function CardForm({ amount, path, body = {}, onPaid }) {
           />
         </div>
         <Button type="submit" variant="accent" className="w-full" loading={busy}>
-          Pay {formatPrice(amount)}
+          {tx('Pay {{amount}}', { amount: formatPrice(amount) })}
         </Button>
         <p className="text-xs text-primary-500">
-          Demo payment: no real money is taken. Use 4242 4242 4242 4242 with any future date and any 3-digit code;
-          4000 0000 0000 0002 shows a declined card.
+          {tx('Demo payment: no real money is taken. Use 4242 4242 4242 4242 with any future date and any 3-digit code; 4000 0000 0000 0002 shows a declined card.')}
         </p>
       </div>
     </form>
@@ -138,7 +138,7 @@ export const holdEndsAt = (secondsLeft) =>
 
 // "Pay by card": asks the server for a Stripe Checkout page and goes there. Card numbers are typed on Stripe's
 // page only; BBTMS never sees them (FR-PAY-01).
-export function PayButton({ reference, label = 'Pay by card', disabled }) {
+export function PayButton({ reference, label = tx('Pay by card'), disabled }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const pay = async () => {
@@ -154,7 +154,7 @@ export function PayButton({ reference, label = 'Pay by card', disabled }) {
   };
   return (
     <div className="space-y-3">
-      {error && <Alert tone="danger" title="We could not start the payment">{error}</Alert>}
+      {error && <Alert tone="danger" title={tx('We could not start the payment')}>{error}</Alert>}
       <Button variant="accent" className="w-full" loading={busy} disabled={disabled} onClick={pay}>
         {label}
       </Button>

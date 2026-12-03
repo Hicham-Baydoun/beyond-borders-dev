@@ -3,6 +3,7 @@
 // ring is visible. Works with react-hook-form's register() or as a plain controlled checkbox.
 import { forwardRef, useId } from 'react';
 import { cx } from './cx.js';
+import { tx } from '../../lib/text.js';
 
 const Checkbox = forwardRef(function Checkbox({ label, description, hint, error, id, className, ...props }, ref) {
   const autoId = useId();
@@ -32,19 +33,19 @@ const Checkbox = forwardRef(function Checkbox({ label, description, hint, error,
           {...props}
         />
         <span className="min-w-0">
-          {label}
-          {description && <span className="mt-0.5 block text-xs text-primary-600">{description}</span>}
+          {tx(label)}
+          {description && <span className="mt-0.5 block text-xs text-primary-600">{tx(description)}</span>}
         </span>
       </label>
       {hint && !error && (
         <p id={`${fieldId}-hint`} className="text-xs text-slate-500">
-          {hint}
+          {tx(hint)}
         </p>
       )}
       {error && (
         <p id={`${fieldId}-error`} className="flex items-start gap-1 text-xs font-medium text-danger-700">
           <span aria-hidden="true">⚠</span>
-          {error}
+          {tx(error)}
         </p>
       )}
     </div>

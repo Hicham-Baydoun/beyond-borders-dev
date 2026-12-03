@@ -8,6 +8,7 @@ import { useApiForm } from '../../lib/useApiForm.js';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
 import { Alert, Button, Select, Spinner, formatPrice } from '../../components/ui';
 import { holdEndsAt } from './payment.jsx';
+import { tx } from '../../lib/text.js';
 
 // While the customer waits at the counter, the page checks every 5 s whether the staff have a code ready.
 const POLL_MS = 5000;
@@ -51,15 +52,15 @@ function ChooseBranch({ booking, secondsLeft, data, onRequested }) {
 
   if (!branches.length) {
     return (
-      <Alert tone="warning" title={fixedBranchId ? 'The branch that made this booking is closed' : 'No branch is open right now'}>
-        Pay by card, or call the agency.
+      <Alert tone="warning" title={fixedBranchId ? tx('The branch that made this booking is closed') : tx('No branch is open right now')}>
+        {tx('Pay by card, or call the agency.')}
       </Alert>
     );
   }
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!branchId) return setState({ busy: false, error: 'Choose the branch where you will pay.' });
+    if (!branchId) return setState({ busy: false, error: tx('Choose the branch where you will pay.') });
     setState({ busy: true, error: null });
     try {
       await api('/payments/cash', { method: 'POST', body: { reference: booking.reference, branchId: Number(branchId) } });
@@ -74,23 +75,22 @@ function ChooseBranch({ booking, secondsLeft, data, onRequested }) {
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
       <p className="text-sm text-primary-600">
-        Pay {formatPrice(booking.totalPrice)} in cash at the counter of a branch before {holdEndsAt(secondsLeft)}, when the places are released. The staff take the cash and type a
-        code on this screen to confirm your booking.
+        {tx('Pay {{totalPrice}} in cash at the counter of a branch before {{secondsLeft}}, when the places are released. The staff take the cash and type a code on this screen to confirm your booking.', { totalPrice: formatPrice(booking.totalPrice), secondsLeft: holdEndsAt(secondsLeft) })}
       </p>
       {fixed ? (
         <p>
-          Your booking is paid at <strong>{fixed.name}</strong>, {fixed.city}.
+          {tx('Your booking is paid at')} <strong>{fixed.name}</strong>, {fixed.city}.
         </p>
       ) : (
         <Select
-          label="Branch"
+          label={tx('Branch')}
           className="max-w-sm"
           value={branchId}
           onChange={(e) => {
             setBranchId(e.target.value);
             setState({ busy: false, error: null });
           }}
-          placeholder="Choose a branch"
+          placeholder={tx('Choose a branch')}
           options={branches.map((b) => ({ value: String(b.id), label: `${b.name}, ${b.city}` }))}
           error={state.error}
           required
@@ -98,7 +98,7 @@ function ChooseBranch({ booking, secondsLeft, data, onRequested }) {
       )}
       {fixed && state.error && <Alert tone="danger" title={state.error} />}
       <Button type="submit" variant="accent" loading={state.busy}>
-        Pay cash at this branch
+        {tx('Pay cash at this branch')}
       </Button>
     </form>
   );
@@ -128,17 +128,17 @@ function AtTheCounter({ booking, request, reload, onPaid }) {
   return (
     <div className="space-y-5">
       <div className="space-y-2 border border-primary-900/10 bg-surface p-5">
-        <p className="eyebrow text-primary-500">Paying in cash at</p>
+        <p className="eyebrow text-primary-500">{tx('Paying in cash at')}</p>
         <p className="font-display text-2xl text-primary-900">
           {request.branch.name}, {request.branch.city}
         </p>
         <p className="text-sm text-primary-600">
-          Hand {formatPrice(booking.totalPrice)} to the staff at the counter and tell them your booking reference, <strong className="font-mono">{booking.reference}</strong>.
+          {tx('Hand {{totalPrice}} to the staff at the counter and tell them your booking reference,', { totalPrice: formatPrice(booking.totalPrice) })} <strong className="font-mono">{booking.reference}</strong>.
         </p>
         <p role="status" aria-live="polite" className="text-sm font-medium text-primary-800">
           {request.codeReady
-            ? `✓ ${request.codeIssuedBy ?? 'The staff'} took your cash and has the code. They type it below (it works until ${clockTime(request.codeExpiresAt)}).`
-            : '◷ Waiting for the staff to take your cash.'}
+            ? tx('✓ {{value}} took your cash and has the code. They type it below (it works until {{codeExpiresAt}}).', { value: request.codeIssuedBy ?? tx('The staff'), codeExpiresAt: clockTime(request.codeExpiresAt) })
+            : tx('◷ Waiting for the staff to take your cash.')}
         </p>
       </div>
       <form onSubmit={onSubmit} noValidate className="max-w-xs space-y-3">
@@ -146,12 +146,12 @@ function AtTheCounter({ booking, request, reload, onPaid }) {
         <FormInput
           form={form}
           name="cashCode"
-          label="Code from the staff"
-          hint="The staff type it after taking your cash."
+          label={tx('Code from the staff')}
+          hint={tx('The staff type it after taking your cash.')}
           inputMode="numeric"
           autoComplete="off"
           maxLength={6}
-          placeholder="6 digits"
+          placeholder={tx('6 digits')}
           {...code}
           onChange={(e) => {
             e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
@@ -159,11 +159,11 @@ function AtTheCounter({ booking, request, reload, onPaid }) {
           }}
         />
         <Button type="submit" className="w-full" loading={form.formState.isSubmitting}>
-          Confirm payment
+          {tx('Confirm payment')}
         </Button>
       </form>
       <Button variant="ghost" size="sm" onClick={chooseAgain} loading={leaving}>
-        Choose another branch
+        {tx('Choose another branch')}
       </Button>
     </div>
   );
@@ -171,8 +171,8 @@ function AtTheCounter({ booking, request, reload, onPaid }) {
 
 // cash: useCash() from the pay section (it also decides which tab opens first).
 export default function CashPayment({ booking, secondsLeft, cash, onPaid }) {
-  if (cash.loading) return <Spinner label="Loading the branches" />;
-  if (cash.error || !cash.data) return <Alert tone="danger" title="We could not load the branches">{cash.error}</Alert>;
+  if (cash.loading) return <Spinner label={tx('Loading the branches')} />;
+  if (cash.error || !cash.data) return <Alert tone="danger" title={tx('We could not load the branches')}>{cash.error}</Alert>;
   if (cash.data.request) return <AtTheCounter booking={booking} request={cash.data.request} reload={cash.reload} onPaid={onPaid} />;
   return <ChooseBranch booking={booking} secondsLeft={secondsLeft} data={cash.data} onRequested={cash.reload} />;
 }

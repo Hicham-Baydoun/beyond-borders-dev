@@ -9,9 +9,10 @@ import { useApiForm } from '../../lib/useApiForm.js';
 import { Alert, Badge, Button, Checkbox, EmptyState, Modal, Select, Spinner, Table, formatPrice, useToast } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 import { DialogButtons } from './Catalog.jsx';
+import { mark, tx } from '../../lib/text.js';
 
-const KIND_LABEL = { PERCENT: 'Percentage off', AMOUNT: 'Fixed amount off' };
-const discountText = (c) => (c.kind === 'PERCENT' ? `${Number(c.value)}% off` : `${formatPrice(c.value)} off`);
+const KIND_LABEL = { PERCENT: mark('Percentage off'), AMOUNT: mark('Fixed amount off') };
+const discountText = (c) => (c.kind === 'PERCENT' ? tx('{{value}}% off', { value: Number(c.value) }) : `${formatPrice(c.value)} off`);
 
 function NewCodeDialog({ packages, onClose, onSaved }) {
   const form = useApiForm(promoCodeSchema, {
@@ -38,17 +39,16 @@ function NewCodeDialog({ packages, onClose, onSaved }) {
     onSaved((await api('/promo-codes', { method: 'POST', body: values })).promoCode),
   );
   return (
-    <Modal open onClose={onClose} title="New promo code" dismissible={!form.formState.isSubmitting}>
+    <Modal open onClose={onClose} title={tx('New promo code')} dismissible={!form.formState.isSubmitting}>
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
         <p className="text-sm text-primary-600">
-          Only one discount applies to a booking: the code replaces the trip&apos;s automatic discount when it saves
-          more. It comes off the trip price, not the extras.
+          {tx('Only one discount applies to a booking: the code replaces the trip\'s automatic discount when it saves more. It comes off the trip price, not the extras.')}
         </p>
         <FormError form={form} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormInput form={form} name="code" label="Code" placeholder="SUMMER10" autoComplete="off" required />
+          <FormInput form={form} name="code" label={tx('Code')} placeholder="SUMMER10" autoComplete="off" required />
           <Select
-            label="Discount"
+            label={tx('Discount')}
             required
             options={PROMO_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))}
             error={fieldError(form, 'kind')}
@@ -57,26 +57,26 @@ function NewCodeDialog({ packages, onClose, onSaved }) {
           <FormInput
             form={form}
             name="value"
-            label={kind === 'PERCENT' ? 'Percentage' : 'Amount (USD)'}
+            label={kind === 'PERCENT' ? tx('Percentage') : tx('Amount (USD)')}
             inputMode="decimal"
             required
           />
           <div />
-          <FormInput form={form} name="validFrom" label="First day" type="date" required />
-          <FormInput form={form} name="validTo" label="Last day" type="date" required />
-          <FormInput form={form} name="maxUses" label="Uses in total" inputMode="numeric" hint="Empty: no limit." />
+          <FormInput form={form} name="validFrom" label={tx('First day')} type="date" required />
+          <FormInput form={form} name="validTo" label={tx('Last day')} type="date" required />
+          <FormInput form={form} name="maxUses" label={tx('Uses in total')} inputMode="numeric" hint={tx('Empty: no limit.')} />
           <FormInput
             form={form}
             name="maxPerCustomer"
-            label="Uses per customer"
+            label={tx('Uses per customer')}
             inputMode="numeric"
-            hint="Empty: no limit."
+            hint={tx('Empty: no limit.')}
           />
         </div>
         <fieldset className="space-y-2" aria-describedby={`packages-hint${packagesError ? ' packages-error' : ''}`}>
-          <legend className="text-sm font-medium text-primary-900">Packages</legend>
+          <legend className="text-sm font-medium text-primary-900">{tx('Packages')}</legend>
           <p id="packages-hint" className="text-xs text-primary-500">
-            None ticked: the code works on every package.
+            {tx('None ticked: the code works on every package.')}
           </p>
           <div
             className={`max-h-48 overflow-y-auto border px-3 ${packagesError ? 'border-danger-600' : 'border-primary-900/10'}`}
@@ -100,7 +100,7 @@ function NewCodeDialog({ packages, onClose, onSaved }) {
             </p>
           )}
         </fieldset>
-        <DialogButtons form={form} onCancel={onClose} label="Create code" />
+        <DialogButtons form={form} onCancel={onClose} label={tx('Create code')} />
       </form>
     </Modal>
   );
@@ -131,8 +131,8 @@ export default function PromoCodes() {
     try {
       await api(`/promo-codes/${c.id}`, { method: 'PATCH', body: { active } });
       toast.success(
-        active ? `${c.code} works again` : `${c.code} deactivated`,
-        active ? undefined : 'Bookings already made keep their discount.',
+        active ? tx('{{code}} works again', { code: c.code }) : `${c.code} deactivated`,
+        active ? undefined : tx('Bookings already made keep their discount.'),
       );
       load();
     } catch (err) {
@@ -143,17 +143,17 @@ export default function PromoCodes() {
   if (state.loading)
     return (
       <div className="flex justify-center py-16">
-        <Spinner label="Loading the promo codes" />
+        <Spinner label={tx('Loading the promo codes')} />
       </div>
     );
   if (state.error)
     return (
       <Alert
         tone="danger"
-        title="We could not load the promo codes"
+        title={tx('We could not load the promo codes')}
         action={
           <Button size="sm" variant="secondary" onClick={load}>
-            Try again
+            {tx('Try again')}
           </Button>
         }
       >
@@ -165,27 +165,27 @@ export default function PromoCodes() {
   const columns = [
     {
       key: 'code',
-      header: 'Code',
+      header: tx('Code'),
       render: (c) => <span className="font-mono font-semibold text-primary-900">{c.code}</span>,
     },
-    { key: 'discount', header: 'Discount', render: discountText },
-    { key: 'dates', header: 'Valid', render: (c) => `${formatDay(c.validFrom)} to ${formatDay(c.validTo)}` },
+    { key: 'discount', header: tx('Discount'), render: discountText },
+    { key: 'dates', header: tx('Valid'), render: (c) => `${formatDay(c.validFrom)} to ${formatDay(c.validTo)}` },
     {
       key: 'packages',
-      header: 'Packages',
+      header: tx('Packages'),
       render: (c) =>
-        c.packageIds.length ? c.packageIds.map((id) => packageTitle.get(id) ?? `#${id}`).join(', ') : 'All',
+        c.packageIds.length ? c.packageIds.map((id) => packageTitle.get(id) ?? `#${id}`).join(', ') : tx('All'),
     },
-    { key: 'uses', header: 'Uses', align: 'right', render: (c) => `${c.uses}${c.maxUses ? ` of ${c.maxUses}` : ''}` },
+    { key: 'uses', header: tx('Uses'), align: 'right', render: (c) => `${c.uses}${c.maxUses ? ` of ${c.maxUses}` : ''}` },
     {
       key: 'revenue',
-      header: 'Revenue',
+      header: tx('Revenue'),
       align: 'right',
       render: (c) => (
         <Link
           className="tabular-nums underline-offset-4 hover:underline"
           to={`/admin/reports?promoCodeId=${c.id}`}
-          title="See the sales report for this code"
+          title={tx('See the sales report for this code')}
         >
           {formatPrice(c.revenue)}
         </Link>
@@ -193,16 +193,16 @@ export default function PromoCodes() {
     },
     {
       key: 'status',
-      header: 'Status',
-      render: (c) => <Badge tone={c.active ? 'success' : 'neutral'}>{c.active ? 'Active' : 'Deactivated'}</Badge>,
+      header: tx('Status'),
+      render: (c) => <Badge tone={c.active ? 'success' : 'neutral'}>{c.active ? tx('Active') : tx('Deactivated')}</Badge>,
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: tx('Actions'),
       align: 'right',
       render: (c) => (
         <Button size="sm" variant={c.active ? 'ghost' : 'secondary'} onClick={() => setActive(c, !c.active)}>
-          {c.active ? 'Deactivate' : 'Activate'}
+          {c.active ? tx('Deactivate') : tx('Activate')}
         </Button>
       ),
     },
@@ -212,20 +212,19 @@ export default function PromoCodes() {
     <div className="space-y-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow text-accent-700">Administration</p>
-          <h1 className="mt-2 text-4xl">Promo codes</h1>
+          <p className="eyebrow text-accent-700">{tx('Administration')}</p>
+          <h1 className="mt-2 text-4xl">{tx('Promo codes')}</h1>
         </div>
-        <Button onClick={() => setAdding(true)}>New code</Button>
+        <Button onClick={() => setAdding(true)}>{tx('New code')}</Button>
       </header>
       <p className="text-sm text-primary-600">
-        A use is a paid booking, or one whose places are still held. A hold that runs out, or a booking cancelled before
-        payment, gives its use back.
+        {tx('A use is a paid booking, or one whose places are still held. A hold that runs out, or a booking cancelled before payment, gives its use back.')}
       </p>
       {state.codes.length ? (
-        <Table columns={columns} rows={state.codes} caption="Promo codes" />
+        <Table columns={columns} rows={state.codes} caption={tx('Promo codes')} />
       ) : (
-        <EmptyState title="No promo codes yet">
-          Promo codes and their usage will appear here. Select New code to create one for a campaign or partner.
+        <EmptyState title={tx('No promo codes yet')}>
+          {tx('Promo codes and their usage will appear here. Select New code to create one for a campaign or partner.')}
         </EmptyState>
       )}
       {adding && (

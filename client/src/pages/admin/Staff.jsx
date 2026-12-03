@@ -12,13 +12,14 @@ import { useApiForm } from '../../lib/useApiForm.js';
 import { STAFF_ROLES, roleLabel } from '../../config/menus.js';
 import { Alert, Badge, Button, ConfirmDialog, Modal, Select, Spinner, Table, useToast } from '../../components/ui';
 import { FormError, FormInput } from '../../components/ui/FormField.jsx';
+import { mark, tx } from '../../lib/text.js';
 
 const roleOptions = STAFF_ROLES.map((value) => ({ value, label: roleLabel[value] }));
 
 function StatusBadge({ member }) {
-  if (member.status === 'DEACTIVATED') return <Badge tone="neutral" icon="–">Deactivated</Badge>;
-  if (!member.hasPassword) return <Badge tone="warning" icon="✉">Invitation sent</Badge>;
-  return <Badge tone="success" icon="✓">Active</Badge>;
+  if (member.status === 'DEACTIVATED') return <Badge tone="neutral" icon="–">{tx('Deactivated')}</Badge>;
+  if (!member.hasPassword) return <Badge tone="warning" icon="✉">{tx('Invitation sent')}</Badge>;
+  return <Badge tone="success" icon="✓">{tx('Active')}</Badge>;
 }
 
 // Super admin only: the role, and the branch unless the role is super admin (head office has no branch).
@@ -27,14 +28,14 @@ function RoleAndBranch({ form, branches }) {
   const err = form.formState.errors;
   return (
     <>
-      <Select label="Role" required options={roleOptions} error={err.role?.message} {...form.register('role')} />
+      <Select label={tx('Role')} required options={roleOptions} error={err.role?.message} {...form.register('role')} />
       {role === 'SUPER_ADMIN' ? (
-        <p className="text-sm text-primary-600">Super admins work for head office and see every branch.</p>
+        <p className="text-sm text-primary-600">{tx('Super admins work for head office and see every branch.')}</p>
       ) : (
         <Select
-          label="Branch"
+          label={tx('Branch')}
           required
-          placeholder="Choose a branch"
+          placeholder={tx('Choose a branch')}
           options={branches.filter((b) => b.active).map((b) => ({ value: String(b.id), label: b.name }))}
           error={err.branchId?.message}
           {...form.register('branchId')}
@@ -61,19 +62,18 @@ function AddStaffDialog({ open, onClose, onCreated, isSuper, branches, branchNam
     onCreated(r);
   });
   return (
-    <Modal open={open} onClose={close} title={isSuper ? 'Add a staff member' : 'Add a travel agent'} dismissible={!form.formState.isSubmitting}>
+    <Modal open={open} onClose={close} title={isSuper ? tx('Add a staff member') : tx('Add a travel agent')} dismissible={!form.formState.isSubmitting}>
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
         <p>
-          {isSuper ? 'They get' : `They will work at ${branchName} as a travel agent, and get`} an email with a link to
-          choose their password. The link is valid for 24 hours.
+          {tx('{{value}} an email with a link to choose their password. The link is valid for 24 hours.', { value: isSuper ? tx('They get') : tx('They will work at {{branchName}} as a travel agent, and get', { branchName }) })}
         </p>
         <FormError form={form} />
-        <FormInput form={form} name="fullName" label="Full name" autoComplete="off" required />
-        <FormInput form={form} name="email" label="Work email" type="email" autoComplete="off" required />
+        <FormInput form={form} name="fullName" label={tx('Full name')} autoComplete="off" required />
+        <FormInput form={form} name="email" label={tx('Work email')} type="email" autoComplete="off" required />
         {isSuper && <RoleAndBranch form={form} branches={branches} />}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={close} disabled={form.formState.isSubmitting}>Cancel</Button>
-          <Button type="submit" loading={form.formState.isSubmitting}>Create account</Button>
+          <Button variant="secondary" onClick={close} disabled={form.formState.isSubmitting}>{tx('Cancel')}</Button>
+          <Button type="submit" loading={form.formState.isSubmitting}>{tx('Create account')}</Button>
         </div>
       </form>
     </Modal>
@@ -92,15 +92,15 @@ function EditStaffDialog({ member, onClose, onSaved, isSuper, branches }) {
     onSaved(r.staff);
   });
   return (
-    <Modal open onClose={onClose} title={`Edit ${member.fullName}`} dismissible={!form.formState.isSubmitting}>
+    <Modal open onClose={onClose} title={tx('Edit {{fullName}}', { fullName: member.fullName })} dismissible={!form.formState.isSubmitting}>
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
-        <p>{isSuper ? 'A role or branch change applies from their next click. ' : ''}The email address cannot be changed.</p>
+        <p>{tx('{{value}}The email address cannot be changed.', { value: isSuper ? tx('A role or branch change applies from their next click. ') : '' })}</p>
         <FormError form={form} />
-        <FormInput form={form} name="fullName" label="Full name" autoComplete="off" required />
+        <FormInput form={form} name="fullName" label={tx('Full name')} autoComplete="off" required />
         {isSuper && <RoleAndBranch form={form} branches={branches} />}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>Cancel</Button>
-          <Button type="submit" loading={form.formState.isSubmitting}>Save changes</Button>
+          <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>{tx('Cancel')}</Button>
+          <Button type="submit" loading={form.formState.isSubmitting}>{tx('Save changes')}</Button>
         </div>
       </form>
     </Modal>
@@ -111,7 +111,7 @@ function EditStaffDialog({ member, onClose, onSaved, isSuper, branches }) {
 // set a new one. The person is logged out everywhere and told by email.
 const setPasswordSchema = z
   .object({ newPassword, repeat: z.string() })
-  .refine((v) => v.newPassword === v.repeat, { path: ['repeat'], message: 'The two passwords are different. Type the same password twice.' });
+  .refine((v) => v.newPassword === v.repeat, { path: ['repeat'], message: mark('The two passwords are different. Type the same password twice.') });
 
 function SetPasswordDialog({ member, onClose, onDone }) {
   const form = useApiForm(setPasswordSchema, { newPassword: '', repeat: '' });
@@ -120,19 +120,17 @@ function SetPasswordDialog({ member, onClose, onDone }) {
     onDone(r);
   });
   return (
-    <Modal open onClose={onClose} title={`Set a new password for ${member.fullName}`} dismissible={!form.formState.isSubmitting}>
+    <Modal open onClose={onClose} title={tx('Set a new password for {{fullName}}', { fullName: member.fullName })} dismissible={!form.formState.isSubmitting}>
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
         <p className="text-sm text-primary-600">
-          Passwords are stored encrypted one way, so the current one can never be shown. The new password replaces it,
-          {' '}{member.fullName} is logged out on every device and gets an email about the change. Give them the new
-          password privately and ask them to change it with &quot;Forgot password?&quot;.
+          {tx('Passwords are stored encrypted one way, so the current one can never be shown. The new password replaces it, {{fullName}} is logged out on every device and gets an email about the change. Give them the new password privately and ask them to change it with "Forgot password?".', { fullName: member.fullName })}
         </p>
         <FormError form={form} />
-        <FormInput form={form} name="newPassword" label="New password" type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
-        <FormInput form={form} name="repeat" label="Type it again" type="password" autoComplete="new-password" revealable required />
+        <FormInput form={form} name="newPassword" label={tx('New password')} type="password" autoComplete="new-password" hint={PASSWORD_HINT} revealable required />
+        <FormInput form={form} name="repeat" label={tx('Type it again')} type="password" autoComplete="new-password" revealable required />
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>Cancel</Button>
-          <Button type="submit" loading={form.formState.isSubmitting}>Set password</Button>
+          <Button variant="secondary" onClick={onClose} disabled={form.formState.isSubmitting}>{tx('Cancel')}</Button>
+          <Button type="submit" loading={form.formState.isSubmitting}>{tx('Set password')}</Button>
         </div>
       </form>
     </Modal>
@@ -171,11 +169,11 @@ export default function Staff() {
   const canManage = (m) => isSuper || m.role === 'AGENT';
 
   const changeTwoStep = async (member, reset) => {
-    if (reset && !window.confirm('Reset two-step sign-in for ' + member.fullName + '? Their sessions will end.')) return;
+    if (reset && !window.confirm(tx('Reset two-step sign-in for ') + member.fullName + tx('? Their sessions will end.'))) return;
     try {
       await api('/staff/' + member.id + '/two-step' + (reset ? '/reset' : ''), reset
         ? { method: 'POST' } : { method: 'PUT', body: { required: !member.mfaRequired } });
-      toast.success('Two-step sign-in updated'); load();
+      toast.success(tx('Two-step sign-in updated')); load();
     } catch (err) { toast.error('Could not update two-step sign-in', err.message); }
   };
 
@@ -186,7 +184,7 @@ export default function Staff() {
     try {
       const r = await api(`/staff/${deactivating.id}/deactivate`, { method: 'POST' });
       replace(r.staff);
-      toast.success('Account deactivated', r.message);
+      toast.success(tx('Account deactivated'), r.message);
       setDeactivating(null);
     } catch (err) {
       toast.error('Not deactivated', err.message);
@@ -198,7 +196,7 @@ export default function Staff() {
   const resendInvitation = async (member) => {
     try {
       const r = await api(`/staff/${member.id}/invitation`, { method: 'POST' });
-      toast.success('Invitation sent', r.message);
+      toast.success(tx('Invitation sent'), r.message);
     } catch (err) {
       toast.error('Invitation not sent', err.message);
     }
@@ -207,42 +205,42 @@ export default function Staff() {
   const columns = [
     {
       key: 'fullName',
-      header: 'Name',
+      header: tx('Name'),
       render: (m) => (
         <span className="block">
           <span className="block font-medium text-primary-900">
             {m.fullName}
-            {m.id === user.id && <span className="ml-2 text-xs font-normal text-primary-500">(you)</span>}
+            {m.id === user.id && <span className="ms-2 text-xs font-normal text-primary-500">{tx('(you)')}</span>}
           </span>
           <span className="block text-xs text-primary-500">{m.email}</span>
         </span>
       ),
     },
-    { key: 'role', header: 'Role', render: (m) => roleLabel[m.role] },
+    { key: 'role', header: tx('Role'), render: (m) => roleLabel[m.role] },
     ...(isSuper
-      ? [{ key: 'branch', header: 'Branch', render: (m) => (m.role === 'SUPER_ADMIN' ? 'All branches' : (m.branch?.name ?? '–')) }]
+      ? [{ key: 'branch', header: tx('Branch'), render: (m) => (m.role === 'SUPER_ADMIN' ? tx('All branches') : (m.branch?.name ?? '–')) }]
       : []),
-    { key: 'status', header: 'Status', render: (m) => <StatusBadge member={m} /> },
+    { key: 'status', header: tx('Status'), render: (m) => <StatusBadge member={m} /> },
     {
       key: 'actions',
-      header: 'Actions',
+      header: tx('Actions'),
       align: 'right',
       render: (m) =>
         m.status === 'DEACTIVATED' || !canManage(m) ? (
-          <span className="text-xs text-primary-400">No actions</span>
+          <span className="text-xs text-primary-400">{tx('No actions')}</span>
         ) : (
           <span className="inline-flex gap-2">
-            {isSuper && m.hasPassword && <Button size="sm" variant="ghost" onClick={() => changeTwoStep(m, true)}>Reset two-step</Button>}
-            {m.role === 'AGENT' && <Button size="sm" variant="ghost" onClick={() => changeTwoStep(m, false)}>{m.mfaRequired ? 'Make two-step optional' : 'Require two-step'}</Button>}
+            {isSuper && m.hasPassword && <Button size="sm" variant="ghost" onClick={() => changeTwoStep(m, true)}>{tx('Reset two-step')}</Button>}
+            {m.role === 'AGENT' && <Button size="sm" variant="ghost" onClick={() => changeTwoStep(m, false)}>{m.mfaRequired ? tx('Make two-step optional') : tx('Require two-step')}</Button>}
             {!m.hasPassword && (
-              <Button size="sm" variant="ghost" onClick={() => resendInvitation(m)}>Send invitation again</Button>
+              <Button size="sm" variant="ghost" onClick={() => resendInvitation(m)}>{tx('Send invitation again')}</Button>
             )}
             {isSuper && m.id !== user.id && m.hasPassword && (
-              <Button size="sm" variant="ghost" onClick={() => setSettingPassword(m)}>Set password</Button>
+              <Button size="sm" variant="ghost" onClick={() => setSettingPassword(m)}>{tx('Set password')}</Button>
             )}
-            <Button size="sm" variant="secondary" onClick={() => setEditing(m)}>Edit</Button>
+            <Button size="sm" variant="secondary" onClick={() => setEditing(m)}>{tx('Edit')}</Button>
             {m.id !== user.id && (
-              <Button size="sm" variant="danger" onClick={() => setDeactivating(m)}>Deactivate</Button>
+              <Button size="sm" variant="danger" onClick={() => setDeactivating(m)}>{tx('Deactivate')}</Button>
             )}
           </span>
         ),
@@ -253,35 +251,35 @@ export default function Staff() {
     <div className="space-y-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow text-accent-700">Administration</p>
-          <h1 className="mt-2 text-4xl">Staff accounts</h1>
+          <p className="eyebrow text-accent-700">{tx('Administration')}</p>
+          <h1 className="mt-2 text-4xl">{tx('Staff accounts')}</h1>
           <p className="mt-2 max-w-xl text-primary-600">
             {isSuper
-              ? 'Everyone who can use the staff area, in every branch. Deactivated people cannot log in.'
-              : `The team at ${user.branchName}. You can add and manage its travel agents; a super admin manages administrators.`}
+              ? tx('Everyone who can use the staff area, in every branch. Deactivated people cannot log in.')
+              : tx('The team at {{branchName}}. You can add and manage its travel agents; a super admin manages administrators.', { branchName: user.branchName })}
           </p>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           {isSuper && (
             <Select
-              label="Show"
+              label={tx('Show')}
               value={branchFilter}
               onChange={(e) => setBranchFilter(e.target.value)}
-              options={[{ value: '', label: 'All branches' }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]}
+              options={[{ value: '', label: tx('All branches') }, ...branches.map((b) => ({ value: String(b.id), label: b.name }))]}
             />
           )}
-          <Button onClick={() => setAdding(true)}>{isSuper ? 'Add staff member' : 'Add travel agent'}</Button>
+          <Button onClick={() => setAdding(true)}>{isSuper ? tx('Add staff member') : tx('Add travel agent')}</Button>
         </div>
       </header>
 
       {state.loading ? (
-        <div className="flex justify-center py-12"><Spinner label="Loading staff" /></div>
+        <div className="flex justify-center py-12"><Spinner label={tx('Loading staff')} /></div>
       ) : state.error ? (
-        <Alert tone="danger" title="We could not load the staff list" action={<Button size="sm" variant="secondary" onClick={load}>Try again</Button>}>
+        <Alert tone="danger" title={tx('We could not load the staff list')} action={<Button size="sm" variant="secondary" onClick={load}>{tx('Try again')}</Button>}>
           {state.error}
         </Alert>
       ) : (
-        <Table columns={columns} rows={state.staff} caption="Staff accounts" empty="No staff accounts yet." />
+        <Table columns={columns} rows={state.staff} caption={tx('Staff accounts')} empty={tx('No staff accounts yet.')} />
       )}
 
       <AddStaffDialog
@@ -294,7 +292,7 @@ export default function Staff() {
           setAdding(false);
           setState((s) => ({ ...s, staff: [...s.staff, r.staff] }));
           if (!r.emailSent) toast.error('Email not sent', r.message);
-          else toast.success('Staff member added', r.message);
+          else toast.success(tx('Staff member added'), r.message);
         }}
       />
 
@@ -304,7 +302,7 @@ export default function Staff() {
           onClose={() => setSettingPassword(null)}
           onDone={(r) => {
             setSettingPassword(null);
-            toast.success('Password changed', r.message);
+            toast.success(tx('Password changed'), r.message);
           }}
         />
       )}
@@ -318,7 +316,7 @@ export default function Staff() {
           onSaved={(updated) => {
             replace(updated);
             setEditing(null);
-            toast.success('Changes saved');
+            toast.success(tx('Changes saved'));
           }}
         />
       )}
@@ -329,10 +327,10 @@ export default function Staff() {
         onConfirm={deactivate}
         loading={busy}
         danger
-        title={`Deactivate ${deactivating?.fullName ?? ''}?`}
-        confirmLabel="Deactivate"
+        title={tx('Deactivate {{value}}?', { value: deactivating?.fullName ?? '' })}
+        confirmLabel={tx('Deactivate')}
       >
-        They will be logged out at once and cannot log in again. Their bookings and payments stay in the system.
+        {tx('They will be logged out at once and cannot log in again. Their bookings and payments stay in the system.')}
       </ConfirmDialog>
     </div>
   );

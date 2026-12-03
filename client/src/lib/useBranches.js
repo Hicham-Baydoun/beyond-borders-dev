@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { useAuth } from './auth.jsx';
+import { tx } from './text.js';
 
 export function useBranches() {
   const { user } = useAuth();
@@ -19,7 +20,7 @@ export function useBranches() {
 
 // Options for a branch filter: every branch, one branch, or online bookings only.
 export const branchFilterOptions = (branches) => [
-  { value: '', label: 'Every branch' },
+  { value: '', label: tx('Every branch') },
   ...branches.map((b) => ({ value: String(b.id), label: b.name })),
-  { value: 'online', label: 'Online bookings' },
+  { value: 'online', label: tx('Online bookings') },
 ];

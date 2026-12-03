@@ -19,7 +19,7 @@ const formatLongDate = (iso, locale = 'en-US') =>
   });
 
 // An instant's UTC calendar day: "Mar 1, 2027".
-const formatShortDate = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const formatShortDate = (d, locale = 'en-US') => new Date(d).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 // For every value from the database that goes into HTML (emails).
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

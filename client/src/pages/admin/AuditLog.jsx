@@ -3,19 +3,20 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Alert, Badge, Button, Input, Select, Table } from '../../components/ui';
+import { mark, tx } from '../../lib/text.js';
 
 const ACTIONS = [
-  { value: '', label: 'Every action' },
-  { value: 'auth.', label: 'Logins and passwords' },
-  { value: 'booking.', label: 'Bookings' },
-  { value: 'payment.', label: 'Payments' },
-  { value: 'refund.', label: 'Refunds' },
-  { value: 'catalog.', label: 'Catalog and prices' },
-  { value: 'staff.', label: 'Staff accounts' },
-  { value: 'customer.', label: 'Customer records' },
-  { value: 'branch.', label: 'Branches' },
-  { value: 'document.', label: 'Documents' },
-  { value: 'maintenance.', label: 'Maintenance' },
+  { value: '', label: mark('Every action') },
+  { value: 'auth.', label: mark('Logins and passwords') },
+  { value: 'booking.', label: mark('Bookings') },
+  { value: 'payment.', label: mark('Payments') },
+  { value: 'refund.', label: mark('Refunds') },
+  { value: 'catalog.', label: mark('Catalog and prices') },
+  { value: 'staff.', label: mark('Staff accounts') },
+  { value: 'customer.', label: mark('Customer records') },
+  { value: 'branch.', label: mark('Branches') },
+  { value: 'document.', label: mark('Documents') },
+  { value: 'maintenance.', label: mark('Maintenance') },
 ];
 
 // "booking.status_changed" -> "Booking status changed"; known details in a few words.
@@ -61,43 +62,43 @@ export default function AuditLog() {
   };
 
   const columns = [
-    { key: 'when', header: 'When', render: (e) => new Date(e.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) },
-    { key: 'who', header: 'User', render: (e) => <span className="flex items-center gap-2"><Badge tone={ACTOR_TONE[e.actorType] ?? 'neutral'}>{e.actorType.toLowerCase()}</Badge>{e.actorName}</span> },
-    { key: 'what', header: 'Action', render: (e) => label(e.action) },
-    { key: 'record', header: 'Record', render: (e) => (e.entityId ? <span><span className="text-primary-500">{e.entity} </span><span className="font-mono">{e.entityId}</span></span> : e.entity) },
-    { key: 'details', header: 'Details', render: (e) => <span className="block max-w-[18rem] truncate text-primary-600">{summary(e)}</span> },
+    { key: 'when', header: tx('When'), render: (e) => new Date(e.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) },
+    { key: 'who', header: tx('User'), render: (e) => <span className="flex items-center gap-2"><Badge tone={ACTOR_TONE[e.actorType] ?? 'neutral'}>{e.actorType.toLowerCase()}</Badge>{e.actorName}</span> },
+    { key: 'what', header: tx('Action'), render: (e) => label(e.action) },
+    { key: 'record', header: tx('Record'), render: (e) => (e.entityId ? <span><span className="text-primary-500">{e.entity} </span><span className="font-mono">{e.entityId}</span></span> : e.entity) },
+    { key: 'details', header: tx('Details'), render: (e) => <span className="block max-w-[18rem] truncate text-primary-600">{summary(e)}</span> },
   ];
 
   return (
     <div className="space-y-6">
       <header>
-        <p className="eyebrow text-accent-700">Administration</p>
-        <h1 className="mt-2 text-4xl">Audit log</h1>
-        <p className="mt-2 max-w-2xl text-primary-600">Every login, booking change, payment, refund, catalog or price change and staff change, with who did it and when. Entries can never be changed or deleted.</p>
+        <p className="eyebrow text-accent-700">{tx('Administration')}</p>
+        <h1 className="mt-2 text-4xl">{tx('Audit log')}</h1>
+        <p className="mt-2 max-w-2xl text-primary-600">{tx('Every login, booking change, payment, refund, catalog or price change and staff change, with who did it and when. Entries can never be changed or deleted.')}</p>
       </header>
 
       <form onSubmit={search} role="search" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
-        <Input label="User" value={draft.actor} onChange={set('actor')} placeholder="Name or email" className="lg:col-span-2" />
-        <Select label="Action" value={draft.action} onChange={set('action')} options={ACTIONS} />
-        <Input label="Record" value={draft.entityId} onChange={set('entityId')} placeholder="For example K7P2QX" />
-        <Input label="From" type="date" value={draft.from} onChange={set('from')} />
-        <Input label="To" type="date" value={draft.to} onChange={set('to')} />
+        <Input label={tx('User')} value={draft.actor} onChange={set('actor')} placeholder={tx('Name or email')} className="lg:col-span-2" />
+        <Select label={tx('Action')} value={draft.action} onChange={set('action')} options={ACTIONS} />
+        <Input label={tx('Record')} value={draft.entityId} onChange={set('entityId')} placeholder={tx('For example K7P2QX')} />
+        <Input label={tx('From')} type="date" value={draft.from} onChange={set('from')} />
+        <Input label={tx('To')} type="date" value={draft.to} onChange={set('to')} />
         <div className="flex gap-2 lg:col-span-6">
-          <Button type="submit">Search</Button>
-          <Button variant="ghost" onClick={() => { setDraft(empty); setFilter(empty); setPage(1); }}>Clear</Button>
+          <Button type="submit">{tx('Search')}</Button>
+          <Button variant="ghost" onClick={() => { setDraft(empty); setFilter(empty); setPage(1); }}>{tx('Clear')}</Button>
         </div>
       </form>
 
       {state.error ? (
-        <Alert tone="danger" title="We could not load the audit log">{state.error}</Alert>
+        <Alert tone="danger" title={tx('We could not load the audit log')}>{state.error}</Alert>
       ) : (
         <>
-          <Table columns={columns} rows={state.entries} caption="Audit log entries" empty={state.loading ? 'Loading…' : 'No entries match.'} />
-          <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3 text-sm text-primary-600">
-            <span>{state.total} {state.total === 1 ? 'entry' : 'entries'} · page {page} of {state.pages}</span>
+          <Table columns={columns} rows={state.entries} caption={tx('Audit log entries')} empty={state.loading ? tx('Loading…') : tx('No entries match.')} />
+          <nav aria-label={tx('Pages')} className="flex flex-wrap items-center justify-between gap-3 text-sm text-primary-600">
+            <span>{tx('{{total}} {{value}} · page {{page}} of {{pages}}', { total: state.total, value: state.total === 1 ? tx('entry') : tx('entries'), page, pages: state.pages })}</span>
             <span className="flex gap-2">
-              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Newer</Button>
-              <Button size="sm" variant="secondary" disabled={page >= state.pages} onClick={() => setPage((p) => p + 1)}>Older</Button>
+              <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>{tx('Newer')}</Button>
+              <Button size="sm" variant="secondary" disabled={page >= state.pages} onClick={() => setPage((p) => p + 1)}>{tx('Older')}</Button>
             </span>
           </nav>
         </>

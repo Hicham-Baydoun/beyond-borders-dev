@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Alert, Button, Modal, formatPrice } from '../../components/ui';
+import { tx } from '../../lib/text.js';
 
 const clockTime = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
@@ -25,37 +26,35 @@ export default function TakeCashDialog({ alert, onClose, onIssued }) {
   if (state.issued) {
     const { code, expiresAt, reference, amount } = state.issued;
     return (
-      <Modal open onClose={onClose} title={`Code for booking ${reference}`}>
+      <Modal open onClose={onClose} title={tx('Code for booking {{reference}}', { reference })}>
         <div className="mt-4 space-y-4 text-primary-800">
-          <p className="text-center font-mono text-5xl font-semibold tracking-[0.3em] text-primary-900 tabular-nums" aria-label={`Code ${code.split('').join(' ')}`}>
+          <p className="text-center font-mono text-5xl font-semibold tracking-[0.3em] text-primary-900 tabular-nums" aria-label={tx('Code {{value}}', { value: code.split('').join(' ') })}>
             {code}
           </p>
           <p>
-            Type this code on the customer&apos;s screen, in the &ldquo;Code from the staff&rdquo; field. It works once, until {clockTime(expiresAt)}. The booking is confirmed as soon
-            as it is typed, and the {formatPrice(amount)} cash payment is recorded under your name on the Payments page.
+            {tx('Type this code on the customer\'s screen, in the “Code from the staff” field. It works once, until {{expiresAt}}. The booking is confirmed as soon as it is typed, and the {{amount}} cash payment is recorded under your name on the Payments page.', { expiresAt: clockTime(expiresAt), amount: formatPrice(amount) })}
           </p>
           <div className="flex justify-end">
-            <Button onClick={onClose}>Done</Button>
+            <Button onClick={onClose}>{tx('Done')}</Button>
           </div>
         </div>
       </Modal>
     );
   }
   return (
-    <Modal open onClose={onClose} title={`Take ${formatPrice(alert.amount)} in cash`} dismissible={!state.busy}>
+    <Modal open onClose={onClose} title={tx('Take {{amount}} in cash', { amount: formatPrice(alert.amount) })} dismissible={!state.busy}>
       <div className="mt-4 space-y-4 text-primary-800">
         <p>
-          Count {formatPrice(alert.amount)} from {cash.customerName ?? 'the customer'} for booking <strong className="font-mono">{alert.reference}</strong> first. Then get the code and
-          type it on their screen.
+          {tx('Count {{amount}} from {{value}} for booking', { amount: formatPrice(alert.amount), value: cash.customerName ?? tx('the customer') })} <strong className="font-mono">{alert.reference}</strong> {tx('first. Then get the code and type it on their screen.')}
         </p>
-        {cash.codeReady && <Alert tone="info" title={`${cash.codeIssuedBy ?? 'Someone'} already has a code`}>A new code replaces it.</Alert>}
+        {cash.codeReady && <Alert tone="info" title={tx('{{value}} already has a code', { value: cash.codeIssuedBy ?? tx('Someone') })}>{tx('A new code replaces it.')}</Alert>}
         {state.error && <Alert tone="danger" title={state.error} />}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={state.busy}>
-            Cancel
+            {tx('Cancel')}
           </Button>
           <Button variant="accent" onClick={getCode} loading={state.busy}>
-            I have the cash, get the code
+            {tx('I have the cash, get the code')}
           </Button>
         </div>
       </div>

@@ -4,6 +4,7 @@
 //   toast.error('Could not save the booking', 'Check your connection and try again.');
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { cx } from './cx.js';
+import { tx } from '../../lib/text.js';
 
 const ToastContext = createContext(null);
 
@@ -54,13 +55,13 @@ export function ToastProvider({ children }) {
                 {tones[t.tone].icon}
               </span>
               <div className="min-w-0 flex-1 text-sm">
-                <p className="font-semibold text-slate-900">{t.title}</p>
-                {t.message && <p className="mt-0.5 text-slate-600">{t.message}</p>}
+                <p className="font-semibold text-slate-900">{tx(t.title)}</p>
+                {t.message && <p className="mt-0.5 text-slate-600">{tx(t.message)}</p>}
               </div>
               <button
                 onClick={() => dismiss(t.id)}
                 className="-m-1 rounded p-1 text-slate-400 hover:text-slate-700"
-                aria-label="Dismiss notification"
+                aria-label={tx('Dismiss notification')}
               >
                 ✕
               </button>
