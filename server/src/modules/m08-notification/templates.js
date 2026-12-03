@@ -118,6 +118,24 @@ module.exports = {
     return { subject, html, text };
   },
 
+  // ENH-07 (KAN-112): a saved traveler's passport expires within 6 months. Only the last 3 characters of the number.
+  passportExpiring: ({ customer, traveler }) => {
+    const link = `${env.CLIENT_URL}/profile#saved-travelers`;
+    const subject = `${traveler.fullName}'s passport expires on ${date(traveler.passportExpiry)}`;
+    const lines = [
+      `The passport saved for ${traveler.fullName} (number ending in ${traveler.passportLast3}) expires on ${date(traveler.passportExpiry)}.`,
+      'Many countries only let you in with a passport valid for 6 months after you arrive. If you renew it, update the saved traveler so your next booking has the new details.',
+    ];
+    const html = [
+      `<p>Hello ${esc(customer.fullName)},</p>`,
+      ...lines.map((l) => `<p>${esc(l)}</p>`),
+      `<p><a href="${link}">Update my saved travelers</a></p>`,
+      `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+    ].join('');
+    const text = [`Hello ${customer.fullName},`, ...lines, `Update your saved travelers: ${link}`, `${agency.name}, ${agency.phone}, ${agency.email}`].join('\n\n');
+    return { subject, html, text };
+  },
+
   // FR-NOT-01
   confirmed: (b, { attached }) => {
     if (b.customer.language === 'ar') {
@@ -175,5 +193,35 @@ module.exports = {
       `${b.departure.package.title} leaves on ${date(b.departure.departureDate)}.`,
       'Your itinerary and travel documents are on your booking page. Have a wonderful trip!',
     ]),
+
+  // ENH-08 (KAN-113): a trip the customer saved, with alerts on, got cheaper or has new dates. oldPrice/newPrice:
+  // the lowest price per person before and now (both null when the price did not drop). newDates: 'YYYY-MM-DD'[].
+  // stopUrl turns this trip's alerts off without logging in.
+  savedTripAlert: ({ customer, trip, oldPrice = null, newPrice = null, newDates = [], stopUrl }) => {
+    const link = `${env.CLIENT_URL}/packages/${trip.id}`;
+    const shown = newDates.slice(0, 5).map((d) => date(d));
+    const more = newDates.length - shown.length;
+    const dates = `${shown.join('; ')}${more > 0 ? ` and ${more} more` : ''}`;
+    const subject = newPrice
+      ? `Price drop: ${trip.title} is now ${usd(newPrice)} per person`
+      : `New ${newDates.length === 1 ? 'date' : 'dates'} for ${trip.title}`;
+    const lines = [
+      `Good news about ${trip.title}, a trip you saved.`,
+      newPrice && `The price per person dropped from ${usd(oldPrice)} to ${usd(newPrice)}.`,
+      newDates.length === 1 && `A new departure was added: ${dates}.`,
+      newDates.length > 1 && `New departures were added: ${dates}.`,
+      'Prices and places can change, so check the trip page before you book.',
+    ].filter(Boolean);
+    const why = 'You get this email because you turned on alerts for this saved trip. We send at most one a week.';
+    const html = [
+      `<p>Hello ${esc(customer.fullName)},</p>`,
+      ...lines.map((l) => `<p>${esc(l)}</p>`),
+      `<p><a href="${link}">See the trip</a></p>`,
+      `<p>${esc(agency.name)}<br>${esc(agency.phone)} · ${esc(agency.email)}</p>`,
+      `<p style="font-size:12px;color:#666">${esc(why)} <a href="${stopUrl}">Stop alerts for this trip</a></p>`,
+    ].join('');
+    const text = [`Hello ${customer.fullName},`, ...lines, `See the trip: ${link}`, `${agency.name}, ${agency.phone}, ${agency.email}`, `${why} Stop alerts for this trip: ${stopUrl}`].join('\n\n');
+    return { subject, html, text };
+  },
 };
 

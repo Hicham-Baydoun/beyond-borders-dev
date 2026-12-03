@@ -1,4 +1,4 @@
-// The designer's left panel: every entity with its fields under it (from the database), plus text and lines.
+// The designer's left panel: every entity with its fields under it (from the database), plus text, lines and the logo.
 // Drag an item onto the page, or click it to add it below the last element. A list (travelers, payments...) is
 // added as a table; clicking one of its fields while its table is selected adds that column.
 import { useState } from 'react';
@@ -44,6 +44,7 @@ export default function FieldPalette({ entities, selectedTable, onAdd }) {
         <p className="border-b border-primary-900/10 bg-primary-50 px-2 py-1.5 text-xs font-semibold uppercase tracking-wider text-primary-600">Layout</p>
         <Item item={{ kind: 'text' }} onAdd={onAdd}>Text</Item>
         <Item item={{ kind: 'line' }} onAdd={onAdd}>Line</Item>
+        <Item item={{ kind: 'logo' }} onAdd={onAdd}>Agency logo</Item>
       </div>
 
       <div className="border border-primary-900/10">

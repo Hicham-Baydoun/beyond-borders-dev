@@ -29,6 +29,7 @@ const reviews = () => require('../m09-reviews/service');
 const admin = () => require('../m11-admin/service');
 const accounts = () => require('../m01-accounts/service');
 const catalog = () => require('../m02-catalog/service');
+const customers = () => require('../m07-customers/service');
 
 const RETRY_MINUTES = 10;
 const RETRY_HOURS = 24;
@@ -49,6 +50,8 @@ const MSG = {
   whatsappNumber: 'Not sent: the customer has no phone number WhatsApp can use.',
   whatsappNewNumber: "Not sent: the customer's phone number changed after this message was queued.",
   optedOut: 'The customer has WhatsApp updates turned off, so this message cannot be sent again.',
+  savedTripOff: 'Not sent: the customer turned the alerts for this trip off.',
+  savedTripStopped: 'This alert was stopped when the customer turned the trip\x27s alerts off, so it cannot be sent again.',
   stoppedByOptOut: 'This message was stopped when the customer turned WhatsApp updates off, so it cannot be sent again.',
   newNumber: "The customer's phone number changed after this message was queued, so it cannot be sent again.",
   whatsappOffResend: 'WhatsApp is switched off on the site. Switch it on before sending this message again.',
@@ -101,15 +104,16 @@ async function trySend(row) {
 
 // SENT, or the next try (FAILED once retryUntil has passed). A one-time link is wiped from the row either way.
 function recordTry(row, now, attempts, ok, failure) {
-  if (ok) return repo.update(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
+  const save = row.channel === 'WHATSAPP' ? repo.updateIfWaiting : repo.update;
+  if (ok) return save(row.id, { status: 'SENT', sentAt: now, attempts, lastError: null, ...wipe(row) });
   const gaveUp = now >= row.retryUntil;
-  return repo.update(row.id, { attempts, lastError: failure, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
+  return save(row.id, { attempts, lastError: failure, ...(gaveUp && { status: 'FAILED', ...wipe(row) }) });
 }
 
 // ENH-12: a WhatsApp row (template name in subject, parameters in bodyText). Not counted in the email limit.
 // The customer's consent and number are read again here: an opt-out or a new number since queuing counts.
 async function sendWhatsApp(row, now) {
-  const stop = (lastError) => repo.update(row.id, { status: 'FAILED', lastError, ...wipe(row) });
+  const stop = (lastError) => repo.updateIfWaiting(row.id, { status: 'FAILED', lastError, ...wipe(row) });
   // Switched off (or its keys removed) while the message waited: nothing more goes to WhatsApp.
   if (!whatsapp.isConfigured()) return stop(MSG.whatsappOff);
   let ok;
@@ -191,6 +195,22 @@ async function whatsappToCustomer(customer, dedupeKey, message, linkExpiresAt = 
 const whatsappPaymentLink = ({ customer, reference, amount, until, link, expiresAt }) =>
   whatsappToCustomer(customer, null, templates.whatsapp.paymentLink({ customer, reference, amount, until, link }), expiresAt);
 
+// ENH-08 (KAN-113), for M7: a saved trip got cheaper or has new dates. At most one email per customer, trip and
+// week (week: the agency date of that week's Monday) whatever the reason: the dedupe key refuses a second one.
+// Returns the queued email, or null when this week's alert was already sent.
+const savedTripAlert = ({ customer, trip, oldPrice, newPrice, newDates, stopUrl, week }) =>
+  queue({
+    to: customer.email,
+    customerId: customer.id,
+    ...templates.savedTripAlert({ customer, trip, oldPrice, newPrice, newDates, stopUrl }),
+    dedupeKey: `saved-trip:${customer.id}:${trip.id}:${week}`,
+  });
+
+// ENH-08: the customer turned a saved trip's alerts off (or unsaved it): its alert emails not sent yet stop. A message
+// being sent at that moment keeps SENT (the status is part of the update's condition).
+const stopSavedTripAlerts = (customerId, packageId) =>
+  repo.stopWaiting(`saved-trip:${customerId}:${packageId}:`, { status: 'FAILED', lastError: MSG.savedTripOff });
+
 // ENH-12: a customer who turns WhatsApp updates off (or whose number changes) gets nothing more there. Their messages
 // not sent yet, waiting or failed, show why at once; sending and Resend check the consent again anyway.
 async function stopWhatsApp(customerId) {
@@ -204,6 +224,7 @@ async function resend(id) {
   if (!row) throw notFound(MSG.notFound);
   if (row.status !== 'FAILED') throw conflict(MSG.notFailed);
   if (row.linkExpiresAt) throw conflict(MSG.oneTimeLink);
+  if (row.lastError === MSG.savedTripOff) throw conflict(MSG.savedTripStopped); // ENH-08: the customer said no
   if (row.channel === 'WHATSAPP') {
     if (!whatsapp.isConfigured()) throw conflict(MSG.whatsappOffResend);
     // A message stopped by an opt-out stays stopped, even if the customer opts in again later.
@@ -213,7 +234,19 @@ async function resend(id) {
     if (whatsapp.internationalNumber(contact.phone) !== row.recipient) throw conflict(MSG.newNumber);
   }
   const now = clock.now();
-  const waiting = await repo.update(id, { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) });
+  const data = { status: 'WAITING', nextTryAt: now, retryUntil: retryWindowEnd(now) };
+  let waiting;
+  if (row.channel === 'WHATSAPP') {
+    const { count } = await repo.requeueWhatsAppIfResendable(id, data, MSG.whatsappOptOut);
+    if (!count) {
+      const current = await repo.findById(id);
+      if (current?.lastError === MSG.whatsappOptOut) throw conflict(MSG.stoppedByOptOut);
+      throw conflict(MSG.notFailed);
+    }
+    waiting = await repo.findById(id);
+  } else {
+    waiting = await repo.update(id, data);
+  }
   return trySend(waiting);
 }
 
@@ -342,13 +375,41 @@ async function sendDepartureReminders() {
   return { queued };
 }
 
+// ENH-07 (KAN-112), M12 "passport-reminders" (daily): a saved passport expires within 6 months. One email per
+// passport: M7 marks it, and the dedupe key stops a second one if the job runs twice. The key holds the saved row's
+// updatedAt: the job picks a passport again only after its number or expiry changed (M7 clears the mark), and that
+// edit changes updatedAt, so a renewed passport gets its own reminder even with the same last 3 characters and
+// expiry. The passport number itself never goes in the key. Closed accounts get nothing.
+async function sendPassportReminders() {
+  const due = await customers().passportsToRemind();
+  const contacts = await accounts().customersByIds([...new Set(due.map((p) => p.customerId))]);
+  let queued = 0;
+  for (const traveler of due) {
+    const customer = contacts.get(traveler.customerId);
+    if (customer?.status === 'ACTIVE') { // a closed (deleted) account is DEACTIVATED
+      const sent = await queue({
+        to: customer.email,
+        ...templates.passportExpiring({ customer, traveler }),
+        dedupeKey: `passport-expiry:${traveler.id}:${traveler.passportLast3}:${traveler.passportExpiry}:${new Date(traveler.updatedAt).getTime()}`,
+        customerId: customer.id,
+      });
+      if (sent) queued += 1;
+    }
+    await customers().markPassportReminded(traveler);
+  }
+  return { queued };
+}
+
 const countFailed = () => repo.countFailed();
 
 module.exports = {
   sendReviewReminders,
+  sendPassportReminders,
   countFailed,
   queue,
   whatsappPaymentLink,
+  savedTripAlert, // ENH-08
+  stopSavedTripAlerts,
   stopWhatsApp,
   whatsappAvailable: () => whatsapp.isConfigured(),
   sendDue,

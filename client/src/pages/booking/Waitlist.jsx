@@ -8,7 +8,7 @@ import { MAX_TRAVELERS } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { formatRange, dateLocale } from '../../lib/format.js';
-import { Alert, Badge, Button, Modal, Select, Table, useToast } from '../../components/ui';
+import { Alert, Badge, Button, EmptyState, Modal, Select, Spinner, Table, useToast } from '../../components/ui';
 import { useTranslation } from 'react-i18next';
 
 const when = (iso, locale = 'en-GB') =>
@@ -90,6 +90,7 @@ export function MyWaitlist() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   // Only the latest load counts: an older one that fails late never hides a newer list.
   const latest = useRef(0);
@@ -99,12 +100,18 @@ export function MyWaitlist() {
     api('/waitlist')
       .then((r) => {
         if (mine !== latest.current) return;
-        setEntries(r.entries);
+        setEntries(r?.entries ?? []);
         setError(null);
       })
-      .catch((err) => mine === latest.current && setError(err.message));
+      .catch((err) => mine === latest.current && setError(err.message))
+      .finally(() => mine === latest.current && setLoading(false));
   }, []);
   useEffect(load, [load]);
+  const retry = () => {
+    setLoading(true);
+    load();
+  };
+  if (loading) return <Spinner label={t('waitlist.loadingMine')} />;
   // A failed load says so (with a retry) instead of looking like "not on any waiting list".
   if (error) {
     return (
@@ -112,7 +119,7 @@ export function MyWaitlist() {
         tone="warning"
         title={t('waitlist.loadedError')}
         action={
-          <Button size="sm" variant="secondary" onClick={load}>
+          <Button size="sm" variant="secondary" onClick={retry}>
             {t('waitlist.retry')}
           </Button>
         }
@@ -121,7 +128,11 @@ export function MyWaitlist() {
       </Alert>
     );
   }
-  if (!entries.length) return null;
+  if (!entries.length) {
+    return (
+      <EmptyState title={t('waitlist.emptyTitle')}>{t('waitlist.emptyHint')}</EmptyState>
+    );
+  }
   const leave = async (e) => {
     try {
       const r = await api(`/waitlist/${e.id}`, { method: 'DELETE' });
@@ -158,11 +169,11 @@ export function MyWaitlist() {
             </div>
             <div className="flex shrink-0 gap-2">
               {e.status === 'OFFERED' && (
-                <Button size="sm" to={`/book/${e.departureId}?travelers=${e.travelers}`}>
+                <Button to={`/book/${e.departureId}?travelers=${e.travelers}`}>
                   {t('waitlist.bookNow')}
                 </Button>
               )}
-              <Button size="sm" variant="ghost" onClick={() => leave(e)}>
+              <Button variant="ghost" onClick={() => leave(e)}>
                 {t('waitlist.leave')}
               </Button>
             </div>
@@ -183,7 +194,7 @@ export function DepartureWaitlist({ departureId }) {
     const mine = (request.current += 1);
     setState({ loading: true, error: null, entries: [] });
     api(`/departures/${departureId}/waitlist`)
-      .then((r) => mine === request.current && setState({ loading: false, error: null, entries: r.entries }))
+      .then((r) => mine === request.current && setState({ loading: false, error: null, entries: r?.entries ?? [] }))
       .catch((err) => mine === request.current && setState({ loading: false, error: err.message, entries: [] }));
   }, [departureId]);
   useEffect(() => {
@@ -244,7 +255,9 @@ export function DepartureWaitlist({ departureId }) {
       <p className="text-sm text-primary-600">
         {t('waitlist.staffIntro')}
       </p>
-      {state.error ? (
+      {state.loading ? (
+        <Spinner label={t('waitlist.loading')} />
+      ) : state.error ? (
         <Alert
           tone="warning"
           title={t('waitlist.staffError')}
@@ -256,13 +269,10 @@ export function DepartureWaitlist({ departureId }) {
         >
           {state.error}
         </Alert>
+      ) : state.entries.length ? (
+        <Table columns={columns} rows={state.entries} caption={t('waitlist.staffHeading')} />
       ) : (
-        <Table
-          columns={columns}
-          rows={state.entries}
-          caption={t('waitlist.staffHeading')}
-          empty={state.loading ? t('waitlist.loading') : t('waitlist.nobody')}
-        />
+        <EmptyState title={t('waitlist.nobody')}>{t('waitlist.staffEmptyHint')}</EmptyState>
       )}
     </section>
   );

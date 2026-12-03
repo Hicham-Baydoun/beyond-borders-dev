@@ -33,6 +33,7 @@ export const fieldElement = (ref, at) =>
   placed({ id: newId(), type: 'field', x: 0, y: 0, width: 200, field: ref, label: '', size: 10, bold: false, align: 'left' }, at);
 export const textElement = (at) => placed({ id: newId(), type: 'text', x: 0, y: 0, width: 200, text: 'New text', size: 10, bold: false, align: 'left' }, at);
 export const lineElement = (at) => placed({ id: newId(), type: 'line', x: 0, y: 0, width: 495 }, at);
+export const logoElement = (at) => placed({ id: newId(), type: 'logo', x: 0, y: 0, width: 110 }, at);
 
 const column = (entity, key) => ({ field: key, label: entity.fields.find((f) => f.key === key)?.label ?? key, weight: 1, align: 'left' });
 export const tableElement = (entity, keys, at) =>
@@ -46,6 +47,7 @@ export const copyLayout = (layout) => layout.elements.map((el) => ({ ...el, id: 
 export function describe(el, entities) {
   if (el.type === 'text') return `Text: ${el.text}`;
   if (el.type === 'line') return 'Line';
+  if (el.type === 'logo') return 'Agency logo';
   if (el.type === 'table') return `Table: ${entityOf(entities, el.entity)?.label ?? el.entity}`;
   const { entity, field } = fieldOf(entities, el.field);
   return `Field: ${entity?.label ?? '?'} › ${field?.label ?? el.field}`;

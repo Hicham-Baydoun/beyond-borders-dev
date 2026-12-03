@@ -11,6 +11,9 @@ const repo = require('./repository');
 const reviews = () => require('../m09-reviews/service');
 
 const photoUrl = (id) => (id ? `/api/v1/photos/${id}` : null);
+// The price fields priceView() put on a departure, copied as they are (priceView itself needs the raw price).
+const priceFieldsOf = (d) => ({ pricePerPerson: d.pricePerPerson, oldPrice: d.oldPrice, discountPercent: d.discountPercent, childPrice: d.childPrice, infantPrice: d.infantPrice });
+
 const priceView = (p) => ({
   pricePerPerson: p.pricePerPerson,
   // The price before the discount, shown crossed out; null when no discount applies.
@@ -67,33 +70,64 @@ const comparators = {
   popularity: (a, b) => b.popularity - a.popularity || byDate(a, b),
 };
 
+// A package's upcoming open departures (soonest first) with places left and today's price, and its "From $X":
+// the lowest price among them, or the package price when there are none.
+async function upcomingWithPrices(pkg, today) {
+  const upcoming = pkg.departures.filter((d) => d.status === 'OPEN' && d.departureDate > today);
+  const ids = upcoming.map((d) => d.id);
+  const [left, prices] = await Promise.all([bookings.placesLeft(ids), catalog.pricesFor(ids, today)]);
+  const departures = upcoming.map((d) => ({ ...d, placesLeft: left.get(d.id) ?? 0, ...priceView(prices.get(d.id)) }));
+  const cheapest = departures.reduce((min, d) => (!min || Number(d.pricePerPerson) < Number(min.pricePerPerson) ? d : min), null);
+  const fromPrice = cheapest
+    ? priceFieldsOf(cheapest)
+    : priceView(computePrice({ basePrice: pkg.pricePerPerson, departureDate: today, bookingDate: today, childPercent: pkg.childPercent, infantPercent: pkg.infantPercent }));
+  return { departures, fromPrice };
+}
+
 // FR-SRC-03. Archived packages are 404 for visitors; staff can still open them (seeStaffView).
 async function packageDetails(id, { seeStaffView = false } = {}) {
   const pkg = await catalog.getPublicPackage(id, { includeArchived: seeStaffView });
   if (!pkg) throw notFound('This trip is not available any more. Search for another one.');
   const today = agencyToday();
-  const upcoming = pkg.departures.filter((d) => d.status === 'OPEN' && d.departureDate > today);
-  const ids = upcoming.map((d) => d.id);
-  const [left, prices, reviewSummary, extras] = await Promise.all([
-    bookings.placesLeft(ids),
-    catalog.pricesFor(ids, today),
+  const [{ departures, fromPrice }, reviewSummary, extras] = await Promise.all([
+    upcomingWithPrices(pkg, today),
     reviews().summaryFor(pkg.id),
     catalog.activeExtras(pkg.id), // ENH-04
   ]);
-  const departures = upcoming.map((d) => ({ ...d, placesLeft: left.get(d.id) ?? 0, ...priceView(prices.get(d.id)) }));
-  const cheapest = departures.reduce((min, d) => (!min || Number(d.pricePerPerson) < Number(min.pricePerPerson) ? d : min), null);
 
   return {
     ...pkg,
     departures,
     extras,
-    // "From $X": the lowest price among the upcoming departures, or the package price when there are none.
-    fromPrice: cheapest
-      ? priceView(cheapest)
-      : priceView(computePrice({ basePrice: pkg.pricePerPerson, departureDate: today, bookingDate: today, childPercent: pkg.childPercent, infantPercent: pkg.infantPercent })),
+    fromPrice,
     // FR-SRC-03: average and count of visible reviews only (M9).
     ...reviewSummary,
   };
+}
+
+// ENH-08 (KAN-113), for M7's saved trips and their alerts: Map(packageId -> summary) with the same prices as the
+// package page. available: false when the package or its destination is archived (the trip left the site).
+// Packages that no longer exist are left out.
+async function packageSummaries(packageIds) {
+  const today = agencyToday();
+  const pkgs = await Promise.all(packageIds.map((id) => catalog.getPublicPackage(id, { includeArchived: true })));
+  const rows = await Promise.all(
+    pkgs.filter(Boolean).map(async (pkg) => {
+      const { departures, fromPrice } = await upcomingWithPrices(pkg, today);
+      const next = departures[0] ?? null;
+      return {
+        id: pkg.id,
+        title: pkg.title,
+        durationDays: pkg.durationDays,
+        destination: { name: pkg.destination.name, country: pkg.destination.country },
+        photoUrl: pkg.photos[0]?.url ?? null,
+        available: pkg.status === 'ACTIVE' && pkg.destination.status === 'ACTIVE',
+        nextDeparture: next && { id: next.id, departureDate: next.departureDate, returnDate: next.returnDate, placesLeft: next.placesLeft, ...priceFieldsOf(next) },
+        fromPrice,
+      };
+    }),
+  );
+  return new Map(rows.map((r) => [r.id, r]));
 }
 
 // One bookable departure, for the booking page: dates, today's price and places left.
@@ -122,4 +156,4 @@ async function departureDetails(id, { customerId = null } = {}) {
   };
 }
 
-module.exports = { search, packageDetails, departureDetails, SORTS };
+module.exports = { search, packageDetails, departureDetails, packageSummaries, SORTS };

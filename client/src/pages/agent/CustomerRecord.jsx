@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useBranches } from '../../lib/useBranches.js';
-import { Alert, Badge, Button, Select, Spinner, useToast } from '../../components/ui';
+import { Alert, Badge, Button, Select, Spinner, Table, useToast } from '../../components/ui';
+import { formatDay } from '../../lib/format.js';
 import StaffNotes from './StaffNotes.jsx';
 import { CustomerDialog } from './Customers.jsx';
 import { StaffBookingsTable } from './Bookings.jsx';
@@ -39,17 +40,25 @@ function MoveBranch({ customer, branches, onMoved }) {
   );
 }
 
+// ENH-07: staff see full passport numbers, as on bookings (lib/passport.js on the server decides).
+const SAVED_COLUMNS = [
+  { key: 'fullName', header: 'Name' },
+  { key: 'dateOfBirth', header: 'Date of birth', render: (t) => formatDay(t.dateOfBirth) },
+  { key: 'passportNo', header: 'Passport', render: (t) => <span className="tabular-nums">{t.passportNo}</span> },
+  { key: 'passportExpiry', header: 'Passport expiry', render: (t) => formatDay(t.passportExpiry) },
+];
+
 export default function CustomerRecord() {
   const { id } = useParams();
   const toast = useToast();
   const { isSuper, branches } = useBranches();
-  const [state, setState] = useState({ loading: true, error: null, customer: null, bookings: [] });
+  const [state, setState] = useState({ loading: true, error: null, customer: null, bookings: [], saved: [] });
   const [editing, setEditing] = useState(false);
 
   const load = useCallback(() => {
-    Promise.all([api(`/customers/${id}`), api(`/bookings?customerId=${id}`)])
-      .then(([c, b]) => setState({ loading: false, error: null, customer: c.customer, bookings: b.bookings }))
-      .catch((err) => setState({ loading: false, error: err.message, customer: null, bookings: [] }));
+    Promise.all([api(`/customers/${id}`), api(`/bookings?customerId=${id}`), api(`/customers/${id}/saved-travelers`)])
+      .then(([c, b, s]) => setState({ loading: false, error: null, customer: c.customer, bookings: b.bookings, saved: s.travelers }))
+      .catch((err) => setState({ loading: false, error: err.message, customer: null, bookings: [], saved: [] }));
   }, [id]);
   useEffect(load, [load]);
 
@@ -98,6 +107,16 @@ export default function CustomerRecord() {
       {isSuper && <MoveBranch key={c.branchId ?? 'none'} customer={c} branches={branches} onMoved={load} />}
 
       <StaffNotes key={c.id} customer={c} refresh={load} />
+      <section className="space-y-3" aria-labelledby="saved-title">
+        <h2 id="saved-title" className="text-2xl">Saved travelers</h2>
+        {/* ENH-07 (KAN-112): the people this customer books for. New booking offers them as one-click choices. */}
+        <Table
+          caption="Saved travelers"
+          columns={SAVED_COLUMNS}
+          rows={state.saved}
+          empty="No saved travelers. They are added when the customer (or you, in New booking) ticks “Save these travelers for next time”."
+        />
+      </section>
       <section className="space-y-3" aria-labelledby="history-title">
         <h2 id="history-title" className="text-2xl">Booking history</h2>
         <StaffBookingsTable bookings={state.bookings} showCustomer={false} empty="No bookings yet." />
