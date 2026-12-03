@@ -773,6 +773,8 @@ module.exports = {
   extendPaymentLinkTokens,
   usePaymentLinkTokens,
   staffNamesByIds: repo.staffNamesByIds,
+  // Map(branchId -> name), for M5's Payments page (the counter that took the cash).
+  branchNamesByIds: async (ids) => new Map(ids.length ? (await repo.branchNamesByIds(ids)).map((b) => [b.id, b.name]) : []),
   reportRecipients: repo.reportRecipients,
   findManageableStaff,
   branchFilter,
