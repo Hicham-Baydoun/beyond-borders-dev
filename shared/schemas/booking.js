@@ -37,10 +37,32 @@ const room = z.object({
   travelers: z.array(z.number().int().min(0)).max(MAX_TRAVELERS),
 });
 
+// ENH-07 (KAN-112): a traveler picked from the customer's saved travelers carries savedTravelerId. Its passport
+// number may then be left empty: the server uses the saved one (a customer only ever sees its last 3 characters).
+const blankToUndefined = (schema) => z.preprocess((v) => (v === '' || v === null ? undefined : v), schema);
+const PASSPORT_REQUIRED = 'Passport number is required.';
+const bookingTraveler = traveler
+  .extend({
+    passportNo: blankToUndefined(passportNo.optional()),
+    savedTravelerId: blankToUndefined(z.coerce.number().int().positive().optional()),
+  })
+  .superRefine((t, ctx) => {
+    if (!t.passportNo && !t.savedTravelerId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['passportNo'], message: PASSPORT_REQUIRED });
+  });
+
 // FR-BKG-01
 const bookingCreate = z.object({
   departureId: z.coerce.number({ invalid_type_error: 'Choose a departure.' }).int().positive('Choose a departure.'),
-  travelers: z.array(traveler, { required_error: TRAVELER_COUNT }).min(1, TRAVELER_COUNT).max(MAX_TRAVELERS, TRAVELER_COUNT),
+  travelers: z
+    .array(bookingTraveler, { required_error: TRAVELER_COUNT })
+    .min(1, TRAVELER_COUNT)
+    .max(MAX_TRAVELERS, TRAVELER_COUNT)
+    .refine((list) => {
+      const ids = list.map((t) => t.savedTravelerId).filter(Boolean);
+      return new Set(ids).size === ids.length;
+    }, 'The same saved traveler is chosen twice. Choose each person once.'),
+  // ENH-07: "Save these travelers for next time".
+  saveTravelers: z.boolean().optional(),
   rooms: z.array(room).max(MAX_ROOMS, `A booking can have at most ${MAX_ROOMS} rooms.`).optional(),
   // ENH-04 (KAN-109): the ids of the package's extras the customer ticked.
   extras: z.array(z.coerce.number().int().positive()).max(20).optional(),

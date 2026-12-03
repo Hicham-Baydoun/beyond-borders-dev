@@ -31,6 +31,7 @@ const {
   customerCreateSchema,
   customerUpdateSchema,
   customerSearchSchema,
+  cancellationPolicySchema,
   MAX_TRAVELERS,
 } = require('@bb/shared');
 const { maintenanceCreate } = require('../../src/modules/m11-admin/schemas');
@@ -345,5 +346,35 @@ describe('maintenance notices (KAN-72)', () => {
     expect(notice({ startsAt: '2027-03-10T01:00:00' }).success).toBe(false); // no offset: ambiguous
     expect(notice({ message: 'Too short' }).success).toBe(false); // 9 characters
     expect(notice({ message: 'x'.repeat(301) }).success).toBe(false);
+  });
+});
+
+describe('cancellation policy (KAN-67)', () => {
+  const defaultFormRows = () => [
+    { minDaysBefore: '30', maxDaysBefore: '', refundPercent: '90' },
+    { minDaysBefore: '15', maxDaysBefore: '29', refundPercent: '50' },
+    { minDaysBefore: '0', maxDaysBefore: '14', refundPercent: '0' },
+  ];
+
+  test('form strings parse cleanly and an empty upper bound means "and more"', () => {
+    const parsed = cancellationPolicySchema.parse({ rules: defaultFormRows() });
+    expect(parsed.rules[0]).toEqual({ minDaysBefore: 30, maxDaysBefore: null, refundPercent: 90 });
+    expect(parsed.rules[2]).toEqual({ minDaysBefore: 0, maxDaysBefore: 14, refundPercent: 0 });
+  });
+
+  test('blank day or refund inputs are refused instead of silently becoming 0', () => {
+    const blankRow = cancellationPolicySchema.safeParse({
+      rules: [{ minDaysBefore: '', maxDaysBefore: '', refundPercent: '' }],
+    });
+    expect(blankRow.success).toBe(false);
+    expect(blankRow.error.issues[0].message).toBe('Enter a number of days.');
+
+    const rows = defaultFormRows();
+    rows[0].refundPercent = '   ';
+    const blankRefund = cancellationPolicySchema.safeParse({ rules: rows });
+    expect(blankRefund.success).toBe(false);
+    expect(blankRefund.error.issues[0].message).toBe('Enter the refund percentage.');
+
+    expect(ok(cancellationPolicySchema, { rules: [{ minDaysBefore: null, maxDaysBefore: null, refundPercent: 50 }] })).toBe(false);
   });
 });

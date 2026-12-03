@@ -10,6 +10,7 @@ import { localizeCatalogText } from '../../lib/catalogArabic.js';
 import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../components/ui';
 import { PackageReviews } from '../booking/Review.jsx';
 import { JoinWaitlistButton } from '../booking/Waitlist.jsx';
+import { destinationPhoto } from '../../data/photos.js';
 
 function Gallery({ photos, title }) {
   const { t } = useTranslation();
@@ -19,7 +20,13 @@ function Gallery({ photos, title }) {
   }
   return (
     <div className="space-y-3">
-      <img src={photos[current].url} alt={t('packageDetails.photo', { title, current: formatNumber(current + 1), total: formatNumber(photos.length) })} className="aspect-[16/9] w-full object-cover" />
+      <img
+        src={photos[current].url}
+        alt={photos[current].alt ?? t('packageDetails.photo', {
+          title, current: formatNumber(current + 1), total: formatNumber(photos.length),
+        })}
+        className="aspect-[16/9] w-full object-cover"
+      />
       {photos.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {photos.map((p, i) => (
@@ -80,6 +87,10 @@ export default function PackageDetails() {
   });
   const { childPrice, infantPrice } = p.fromPrice;
   const services = (p.includedServices ?? '').split(/[,،\n]/).map((s) => s.trim()).filter(Boolean);
+  const fallback = destinationPhoto(p.destination?.name);
+  const galleryPhotos = p.photos.length ? p.photos : fallback ? [{
+    id: 'default', url: fallback.src, alt: language === 'ar' ? undefined : fallback.alt,
+  }] : [];
   const columns = [
     {
       key: 'dates',
@@ -138,7 +149,7 @@ export default function PackageDetails() {
       </header>
 
       <div className="grid gap-10 lg:grid-cols-[3fr_2fr]">
-        <Gallery photos={p.photos} title={title} key={p.id} />
+        <Gallery photos={galleryPhotos} title={title} key={p.id} />
         <div className="space-y-6">
           <section>
             <h2 className="text-2xl">{t('packageDetails.about')}</h2>

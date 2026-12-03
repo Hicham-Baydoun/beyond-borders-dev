@@ -60,3 +60,18 @@ export const windowViews = [
   { photo: photos.antalya, city: 'Antalya' },
   { photo: photos.dubai, city: 'Dubai' },
 ];
+
+const BY_DESTINATION = {
+  dubai: photos.dubai,
+  istanbul: photos.istanbul,
+  antalya: photos.antalya,
+  paris: photos.paris,
+  beirut: photos.beirut,
+};
+
+// Fallback photo by destination name when no catalog photo has been uploaded yet.
+export function destinationPhoto(name) {
+  if (!name) return null;
+  const key = String(name).trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(BY_DESTINATION, key) ? BY_DESTINATION[key] : null;
+}
