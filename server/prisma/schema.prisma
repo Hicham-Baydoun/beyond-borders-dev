@@ -538,6 +538,10 @@ model Payment {
   method            PaymentMethod
   gatewayTxnId      String?       @unique
   receiptNo         String?
+  // Card payments typed on our card form: the brand and the last 4 digits only (never the whole number). A card
+  // refund copies them from the payment it returns.
+  cardBrand         String?       @db.VarChar(20)
+  cardLast4         String?       @db.Char(4)
   reason            String?
   refundStatus      RefundStatus?
   recordedByStaffId Int?
@@ -547,6 +551,7 @@ model Payment {
 
   @@index([bookingId])
   @@index([paidOn])
+  @@index([type, method, paidOn])
   @@map("payment")
 }
 
@@ -745,7 +750,7 @@ enum ExpenseCategory {
 // payment.late and refund.failed; "Mark as handled" records who and when. Never deleted.
 model AdminAlert {
   id            Int       @id @default(autoincrement())
-  kind          String // WRONG_AMOUNT | PAID_LATE | REFUND_FAILED
+  kind          String // WRONG_AMOUNT | PAID_LATE | REFUND_FAILED | MAIL_BUDGET | CASH_WAITING (cash at a branch)
   bookingId     Int?
   reference     String?
   budgetDay     String? @unique

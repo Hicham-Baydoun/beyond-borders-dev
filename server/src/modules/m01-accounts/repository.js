@@ -269,6 +269,8 @@ async function deactivateBranchIfEmpty(id) {
 
 const staffNamesByIds = (ids) =>
   prisma.staffUser.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
+// Open or closed: a payment keeps the name of the branch that took it.
+const branchNamesByIds = (ids) => prisma.branch.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
 
 const reportRecipients = () =>
   prisma.staffUser.findMany({
@@ -277,6 +279,7 @@ const reportRecipients = () =>
   });
 module.exports = {
   staffNamesByIds,
+  branchNamesByIds,
   reportRecipients,
   useResetToken,
   listStaff,

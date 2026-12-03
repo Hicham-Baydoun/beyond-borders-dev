@@ -25,8 +25,17 @@ router.get('/payments/cash', customer, validate({ query: referenceOnly }), contr
 router.post('/payments/cash', customer, validate({ body: cashRequestSchema }), controller.requestCash);
 router.post('/payments/cash/cancel', customer, validate({ body: referenceOnly }), controller.cancelCash);
 router.post('/payments/cash/confirm', customer, validate({ body: cashConfirmSchema }), controller.confirmCash);
-router.get('/payments/cash-requests', staff, validate({ query: z.object({ branchId: z.coerce.number().int().positive().optional() }) }), controller.listCash);
+// The branch's administrators see a waiting customer as a "Cash to collect" alert (M11) and get the code from it.
 router.post('/payments/cash-requests/:id/code', staff, validate.id, controller.issueCashCode);
+
+// The staff Payments page: money received, filtered by card, cash or bank transfer (and branch, for super admins),
+// a page at a time.
+const paymentsQuery = z.object({
+  method: z.enum(['CARD', 'CASH', 'BANK_TRANSFER']).optional(),
+  branchId: z.union([z.literal('online'), z.coerce.number().int().positive()]).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).optional(),
+});
+router.get('/payments', staff, validate({ query: paymentsQuery }), controller.listPayments);
 
 // ENH-06 (KAN-111): pay-by-link. Staff send it; the customer opens and pays it without logging in (the token is the
 // key, bound to one booking and ending with its hold).

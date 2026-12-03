@@ -31,7 +31,7 @@ const frontDesk = {
     { to: '/agent/customers', label: 'Customers', icon: 'people', ticket: 'M7 Customers (KAN-12)', built: true },
     { to: '/agent/bookings', label: 'Bookings', icon: 'ticket', ticket: 'M4 Booking (KAN-9)', built: true },
     { to: '/agent/bookings/new', label: 'New booking', icon: 'plus', ticket: 'FR-BKG-07 (KAN-41)', built: true },
-    { to: '/agent/cash', label: 'Cash payments', icon: 'cash', ticket: 'Cash at a branch', built: true },
+    { to: '/agent/payments/received', label: 'Payments', icon: 'cash', ticket: 'Payments received', built: true },
     { to: '/agent/payments', label: 'Refunds', icon: 'card', ticket: 'M5 Payment (KAN-10)', built: true },
   ],
 };

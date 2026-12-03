@@ -12,6 +12,9 @@ import { TravelerFields } from './Book.jsx';
 const METHOD = { CARD: 'Card', CASH: 'Cash', BANK_TRANSFER: 'Bank transfer' };
 export const methodLabel = (m) => METHOD[m] ?? m;
 
+// A card shows only its brand and last 4 digits ("Visa •••• 4242"); cash and transfers show their receipt number.
+export const paymentDetail = (p) => (p.card ? `${p.card.brand ?? 'Card'} •••• ${p.card.last4}` : (p.receiptNo ?? p.transactionId ?? '—'));
+
 const dateTime = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 // Payments and refunds of one booking, oldest first. Staff also see who recorded each one.
@@ -23,8 +26,7 @@ export function PaymentsTable({ payments, staff = false }) {
     {
       key: 'ref',
       header: 'Transaction or receipt',
-      // The receipt first: a demo card payment has both, and "Visa ending 4242" reads better than its gateway id.
-      render: (p) => <span className="font-mono text-xs">{p.receiptNo ?? p.transactionId ?? '—'}</span>,
+      render: (p) => <span className="font-mono text-xs">{paymentDetail(p)}</span>,
     },
     {
       key: 'status',
