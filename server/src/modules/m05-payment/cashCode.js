@@ -81,7 +81,16 @@ async function request(customer, { reference, branchId }) {
     await repo.cash.cancelWaiting(booking.id, clock.now(), tx);
     return repo.cash.create({ bookingId: booking.id, branchId: branch.id }, tx);
   });
-  emit(Events.CASH_REQUESTED, { actor: customerActor(customer), bookingId: b.id, reference: b.reference, branchId: branch.id, branchName: branch.name });
+  // M11 opens a "Cash to collect" alert for that branch's administrators.
+  emit(Events.CASH_REQUESTED, {
+    actor: customerActor(customer),
+    bookingId: b.id,
+    reference: b.reference,
+    cashRequestId: created.id,
+    branchId: branch.id,
+    branchName: branch.name,
+    amount: new D(b.totalPrice).toFixed(2),
+  });
   return requestDto(created);
 }
 
@@ -139,12 +148,13 @@ async function confirm(customer, { reference, cashCode }) {
 
 // ---------- The branch's staff ----------
 
-// Customers waiting to pay cash: the staff member's own branch; a super admin sees every branch or picks one.
-async function listWaiting(staff, { branchId } = {}) {
-  const scope = accounts.branchScope(staff);
-  const rows = await repo.cash.listWaiting({ branchId: scope ?? branchId, now: clock.now() });
-  const summaries = await bookings.summariesByIds([...new Set(rows.map((r) => r.bookingId))]);
-  return rows.map((r) => ({ ...requestDto(r), booking: summaries.get(r.bookingId) ?? null }));
+// For M11's "Cash to collect" alerts: Map(bookingId -> the waiting request, with the customer's name), for the
+// bookings still waiting for payment.
+async function waitingByBooking(bookingIds) {
+  if (!bookingIds.length) return new Map();
+  const rows = await repo.cash.waitingForBookings(bookingIds, clock.now());
+  const summaries = await bookings.summariesByIds(rows.map((r) => r.bookingId));
+  return new Map(rows.map((r) => [r.bookingId, { ...requestDto(r), customerName: summaries.get(r.bookingId)?.customerName ?? null }]));
 }
 
 // A staff member of the request's branch took the cash: a new 6-digit code, returned once and only to them.
@@ -170,4 +180,4 @@ function listen() {
   on(Events.BOOKING_STATUS_CHANGED, ({ bookingId, from }) => (from === 'PENDING' ? repo.cash.cancelWaiting(bookingId, clock.now()) : null));
 }
 
-module.exports = { forCustomer, request, cancel, confirm, listWaiting, issueCode, listen, MSG, MAX_WRONG, CODE_MINUTES };
+module.exports = { forCustomer, request, cancel, confirm, waitingByBooking, issueCode, listen, MSG, MAX_WRONG, CODE_MINUTES };
