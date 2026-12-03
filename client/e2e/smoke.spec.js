@@ -282,6 +282,29 @@ test.describe('saved trips (ENH-08, KAN-113)', () => {
 });
 
 test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
+  test('the boarding pass suggests destinations after two letters and searches the one picked', async ({ page }) => {
+    await page.goto('/');
+    const to = page.getByRole('combobox', { name: 'To' });
+    await to.fill(E2E_TRIP.destination.slice(0, 1));
+    await expect(page.getByRole('listbox')).toBeHidden(); // one letter: nothing yet
+    await to.fill(E2E_TRIP.destination.slice(0, 2));
+    const option = page.getByRole('option', { name: new RegExp(`^${E2E_TRIP.destination}`) });
+    await expect(option).toBeVisible();
+    await expect(option).toContainText(E2E_TRIP.country);
+
+    // Keyboard: arrow down then Enter picks the suggestion without submitting the form.
+    await to.press('ArrowDown');
+    await expect(to).toHaveAttribute('aria-activedescendant', /.+/);
+    await to.press('Enter');
+    await expect(to).toHaveValue(E2E_TRIP.destination);
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.getByRole('button', { name: 'Find my trip' }).click();
+    await expect(page).toHaveURL(new RegExp(`/search\\?destination=${encodeURIComponent(E2E_TRIP.destination).replace(/%20/g, '\\+')}`));
+    await expect(page.getByRole('link', { name: new RegExp(E2E_TRIP.title) }).first()).toBeVisible();
+  });
+
   test('a visitor finds a trip, logs in to book it, enters a traveler and reaches the payment step', async ({
     page,
   }) => {
