@@ -14,8 +14,13 @@ See SRS Section 5.4 (Table 7, Table 9) for the calls and events of this module.
   `/documents/itinerary/:ref`), so they always show the current payments. Customers get them once the booking was
   confirmed (invoice 404 before, itinerary 409). `ensureBookingDocuments()` writes both to
   `storage/documents/<ref>/` for the confirmation email (M8).
-- PDFs come from `src/adapters/pdf.js`, a small built-in writer (standard fonts, Latin-1 text). Swap that file for
-  PDFKit if documents need images or non-Latin names.
+- PDFs come from `src/adapters/pdf.js`, a small built-in writer. Latin text uses the standard Helvetica fonts; a line
+  with Arabic (or other letters Helvetica lacks) uses IBM Plex Sans Arabic from `server/assets/fonts` (SIL Open Font
+  License), embedded with only the letters used, joined by fontkit and put in reading order by bidi-js (DOC-03,
+  KAN-102). Letters neither font has print as "?".
+- The agency logo (`server/assets/agency-logo.png`, an 8-bit RGB PNG without transparency) heads the invoice and the
+  itinerary, and head office can place it on an invoice form (the "Agency logo" element). To change the logo, replace
+  that file and `INVOICE_LOGO_RATIO` in `shared/invoiceLayout.js` (its height for its width; a test checks they match).
 - `POST /documents` (staff, multipart: reference, docType, file): PDF, JPG or PNG checked from the first bytes,
   10 MB at most, stored under a random name; emits `document.attached`.
 - `GET /documents/:id/download`: the booking's customer (after payment) or staff; others 404, no session 401.

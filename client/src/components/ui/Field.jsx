@@ -5,7 +5,7 @@ import { cx } from './cx.js';
 
 const control = (error) =>
   cx(
-    'block w-full rounded-[2px] border bg-surface/70 px-3.5 py-2.5 text-sm text-primary-900 transition',
+    'block min-h-11 w-full rounded-[2px] border bg-surface/70 px-3.5 py-2.5 text-sm text-primary-900 transition',
     'placeholder:text-primary-300 focus:outline-none focus:ring-2 disabled:bg-paper-dark disabled:text-primary-400',
     error
       ? 'border-danger-600 focus:border-danger-600 focus:ring-danger-600/20'
@@ -87,25 +87,6 @@ export const Input = forwardRef(function Input({ label, hint, error, required, i
         )
       }
     </Field>
-  );
-});
-
-// A checkbox with its label beside it, and an optional description under the label. One place for its size,
-// colour and keyboard focus ring (CodeRabbit, PR #64).
-export const Checkbox = forwardRef(function Checkbox({ label, description, className, ...props }, ref) {
-  return (
-    <label className={cx('flex cursor-pointer items-start gap-3 text-sm', props.disabled && 'cursor-default opacity-60', className)}>
-      <input
-        ref={ref}
-        type="checkbox"
-        className="mt-0.5 h-4 w-4 shrink-0 accent-primary-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-900"
-        {...props}
-      />
-      <span className="min-w-0">
-        {label}
-        {description && <span className="mt-0.5 block text-xs text-primary-600">{description}</span>}
-      </span>
-    </label>
   );
 });
 
