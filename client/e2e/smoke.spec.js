@@ -15,6 +15,8 @@ const PUBLIC_PAGES = [
   { path: '/reset-password', heading: 'Choose a new password' },
   { path: '/search', heading: 'Explore trips' },
   { path: '/credits', heading: /credits/i },
+  // ENH-08 (KAN-113): the alert email's stop link; an incomplete one says so without logging in.
+  { path: '/saved-trips/alerts-off?id=1&t=short', heading: 'Saved trip alerts' },
   { path: '/no-such-page', heading: 'This page went off the map' },
 ];
 
@@ -252,6 +254,29 @@ test.describe('staff area', () => {
     await expect(page).toHaveURL(/\/agent$/);
     await page.goto('/admin/staff');
     await expect(page.getByRole('heading', { name: 'Staff accounts' })).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+  });
+});
+
+test.describe('saved trips (ENH-08, KAN-113)', () => {
+  test('a customer saves a trip with the heart and finds it on Saved trips', async ({ page }, testInfo) => {
+    // One customer per browser project: they run at the same time, and one's click could unsave another's trip.
+    await logIn(page, waitlistCustomer(testInfo.project.name));
+    await expect(page).toHaveURL(/\/my-bookings$/);
+    await page.goto(`/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`);
+    const heart = page.getByRole('button', { name: new RegExp(`^(Save|Remove) ${E2E_TRIP.title}`) }).first();
+    await expect(heart).toBeVisible();
+    // A trip saved by an earlier run is still saved: end up saved whatever the start was.
+    await expect(async () => {
+      if ((await heart.getAttribute('aria-pressed')) !== 'true') await heart.click();
+      await expect(heart).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+    await expectNoSidewaysScroll(page);
+
+    await page.goto('/saved-trips');
+    await expect(page.getByRole('heading', { level: 1, name: 'Saved trips' })).toBeVisible();
+    await expect(page.getByRole('link', { name: E2E_TRIP.title }).first()).toBeVisible();
+    await expect(page.getByLabel('Email me about new dates and price drops').first()).toBeVisible();
     await expectNoSidewaysScroll(page);
   });
 });

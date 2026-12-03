@@ -10,6 +10,7 @@ import { localizeCatalogText } from '../../lib/catalogArabic.js';
 import { Alert, Badge, Button, Spinner, Table, formatPrice } from '../../components/ui';
 import { PackageReviews } from '../booking/Review.jsx';
 import { JoinWaitlistButton } from '../booking/Waitlist.jsx';
+import SaveTripButton from '../../components/SaveTripButton.jsx';
 import { destinationPhoto } from '../../data/photos.js';
 
 function Gallery({ photos, title }) {
@@ -129,7 +130,10 @@ export default function PackageDetails() {
     <article className="space-y-10">
       <header>
         <p className="eyebrow text-accent-700"><bdi>{catalog(p.destination.name)}</bdi>{language === 'ar' ? '، ' : ', '}<bdi>{catalog(p.destination.country)}</bdi></p>
-        <h1 className="mt-2 text-4xl sm:text-5xl"><bdi>{title}</bdi></h1>
+        <div className="mt-2 flex items-start justify-between gap-4">
+          <h1 className="min-w-0 break-words text-4xl sm:text-5xl"><bdi>{title}</bdi></h1>
+          <SaveTripButton packageId={p.id} title={p.title} className="mt-1" /> {/* ENH-08 */}
+        </div>
         <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-primary-600">
           <span>{days.format(p.durationDays)}</span>
           <span aria-hidden="true">·</span>

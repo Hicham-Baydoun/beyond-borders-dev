@@ -17,6 +17,8 @@ export const publicMenus = {
   CUSTOMER: [
     { to: '/search', label: 'Explore trips' },
     { to: '/my-bookings', label: 'My bookings' },
+    // ENH-08 (KAN-113): `count` names a number Layout.jsx shows next to the label.
+    { to: '/saved-trips', label: 'Saved trips', count: 'savedTrips' },
     { to: '/profile', label: 'Profile' },
   ],
 };

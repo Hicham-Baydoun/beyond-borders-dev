@@ -10,14 +10,18 @@ import Logo, { LogoMark } from './Logo.jsx';
 import MaintenanceBanner from './MaintenanceBanner.jsx';
 import SettingsMenu, { PinIcon } from './SettingsMenu.jsx';
 import { useLocationPref } from '../lib/location.jsx';
-import { Button, cx, useToast } from './ui';
+import { useSavedTrips } from '../lib/savedTrips.jsx';
+import { Badge, Button, cx, useToast } from './ui';
 import { useTranslation } from 'react-i18next';
 import i18n, { persistLanguage } from '../lib/i18n.js';
+
+const NAV_KEYS = { '/search': 'exploreTrips', '/my-bookings': 'myBookings', '/saved-trips': 'savedTrips', '/profile': 'profile' };
 
 // The public menu for visitors and customers comes from config/menus.js (FR-ACC-04, TC-ACC-04-01).
 // Staff who visit the public site keep the visitor menu plus a link back to their dashboard (their name).
 
-function NavItem({ to, label, onClick, large = false }) {
+// count (ENH-08): a number after the label, such as how many trips are saved; nothing when 0.
+function NavItem({ to, label, onClick, large = false, count = 0 }) {
   return (
     <NavLink
       to={to}
@@ -31,6 +35,13 @@ function NavItem({ to, label, onClick, large = false }) {
       }
     >
       {label}
+      {count > 0 && (
+        <Badge tone="accent" className="ms-1.5 align-[0.1em] font-sans tracking-normal">
+          <span className="sr-only">(</span>
+          {count}
+          <span className="sr-only">)</span>
+        </Badge>
+      )}
     </NavLink>
   );
 }
@@ -65,6 +76,9 @@ export default function Layout() {
   const location = useLocation();
   const isHome = location.pathname === '/';
   const links = publicMenus[user?.role] ?? publicMenus.VISITOR;
+  const counts = { savedTrips: useSavedTrips().count }; // menus.js `count`
+  // The menu labels in the chosen language (menus.js keeps the English ones).
+  const navLabel = (l) => (NAV_KEYS[l.to] ? t(NAV_KEYS[l.to]) : l.label);
 
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
@@ -146,7 +160,7 @@ export default function Layout() {
           <Logo />
           <div className="hidden items-center gap-7 md:flex">
             {links.map((l) => (
-              <NavItem key={l.to} {...l} label={t(l.to === '/search' ? 'exploreTrips' : l.to === '/my-bookings' ? 'myBookings' : 'profile')} />
+              <NavItem key={l.to} {...l} count={counts[l.count]} label={navLabel(l)} />
             ))}
           </div>
           <div className="ms-auto flex items-center gap-1 md:gap-5">
@@ -177,7 +191,7 @@ export default function Layout() {
           <div id="mobile-menu" className="animate-fade-in border-t border-primary-900/15 bg-paper md:hidden">
             <div className="container-page flex flex-col py-4">
               {links.map((l) => (
-                <NavItem key={l.to} {...l} label={t(l.to === '/search' ? 'exploreTrips' : l.to === '/my-bookings' ? 'myBookings' : 'profile')} large />
+                <NavItem key={l.to} {...l} count={counts[l.count]} label={navLabel(l)} large />
               ))}
               <div className="rule my-4" />
               <div className="flex items-center justify-between gap-4">{account}</div>

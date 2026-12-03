@@ -216,7 +216,8 @@ async function createDeparture(packageId, data, actor) {
   if (p.status !== 'ACTIVE') throw conflict(MSG.archivedPackage);
   if (data.departureDate <= agencyToday()) throw fieldError('departureDate', MSG.future);
   const d = await repo.createDeparture(packageId, data);
-  changed(actor, 'departure', d.id, 'created', { packageId, costPerPerson: money(d.costPerPerson) });
+  // departureDate: for ENH-08's "new date" alerts to customers who saved the package (M7).
+  changed(actor, 'departure', d.id, 'created', { packageId, departureDate: day(d.departureDate), costPerPerson: money(d.costPerPerson) });
   return adminDepartureDto(d, d.totalPlaces);
 }
 

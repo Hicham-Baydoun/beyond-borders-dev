@@ -33,6 +33,7 @@ async function remove(id, password) {
     // connect-pg-simple creates this table on first use. Test sessions use the in-memory store.
     const [table] = await tx.$queryRaw`SELECT to_regclass('user_session')::text AS name`;
     if (table.name) await tx.$executeRaw`DELETE FROM user_session WHERE sess->'user'->>'kind' = 'CUSTOMER' AND sess->'user'->>'id' = ${String(id)}`;
+    await require('../m07-customers/service').removeSavedTrips(id, tx); // ENH-08 (KAN-113)
   });
   emit(Events.CUSTOMER_DELETED, { entity: 'customer' });
 }
