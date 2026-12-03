@@ -259,13 +259,14 @@ test.describe('staff area', () => {
 });
 
 test.describe('saved trips (ENH-08, KAN-113)', () => {
-  test('a customer saves a trip with the heart and finds it on Saved trips', async ({ page }) => {
-    await logIn(page, E2E_CUSTOMER);
+  test('a customer saves a trip with the heart and finds it on Saved trips', async ({ page }, testInfo) => {
+    // One customer per browser project: they run at the same time, and one's click could unsave another's trip.
+    await logIn(page, waitlistCustomer(testInfo.project.name));
     await expect(page).toHaveURL(/\/my-bookings$/);
     await page.goto(`/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`);
     const heart = page.getByRole('button', { name: new RegExp(`^(Save|Remove) ${E2E_TRIP.title}`) }).first();
     await expect(heart).toBeVisible();
-    // Every browser project uses the same customer at the same time: end up saved whatever the start was.
+    // A trip saved by an earlier run is still saved: end up saved whatever the start was.
     await expect(async () => {
       if ((await heart.getAttribute('aria-pressed')) !== 'true') await heart.click();
       await expect(heart).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
