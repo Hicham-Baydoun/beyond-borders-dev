@@ -17,3 +17,9 @@ export const waitlistCustomer = (project) => ({
   email: `smoke.waiting.${project}@e2e.test`,
   password: 'Smoke#2027',
 });
+// KAN-116: one customer per browser project whose language is Arabic (the account's language wins over the browser's).
+export const arabicCustomer = (project) => ({
+  name: `Smoke Arabic ${project}`,
+  email: `smoke.arabic.${project}@e2e.test`,
+  password: 'Smoke#2027',
+});

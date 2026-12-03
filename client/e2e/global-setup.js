@@ -2,7 +2,7 @@
 // Idempotent: safe to run before every test run.
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_FULL, E2E_TRIP, waitlistCustomer } from './accounts.js';
+import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_FULL, E2E_TRIP, arabicCustomer, waitlistCustomer } from './accounts.js';
 
 // The database client and bcrypt are server workspace dependencies, not client dependencies.
 const require = createRequire(new URL('../../server/package.json', import.meta.url));
@@ -119,6 +119,12 @@ export default async function globalSetup(config) {
     });
     // The waiting-list customers start each run on no list.
     for (const [i, project] of config.projects.entries()) {
+      const ar = arabicCustomer(project.name);
+      await prisma.customer.upsert({
+        where: { email: ar.email },
+        update: { passwordHash: customerHash, status: 'ACTIVE', failedLoginCount: 0, lockedUntil: null, sessionsRevokedAt: null, language: 'ar' },
+        create: { fullName: ar.name, email: ar.email, phone: `+961 71 100 00${i}`, phoneDigits: `9617110000${i}`, passwordHash: customerHash, status: 'ACTIVE', language: 'ar' },
+      });
       const w = waitlistCustomer(project.name);
       const c = await prisma.customer.upsert({
         where: { email: w.email },

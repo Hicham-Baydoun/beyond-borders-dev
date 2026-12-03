@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { expect, test } from '@playwright/test';
-import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_FULL, E2E_TRIP, waitlistCustomer } from './accounts.js';
+import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_FULL, E2E_TRIP, arabicCustomer, waitlistCustomer } from './accounts.js';
 
 const PUBLIC_PAGES = [
   { path: '/', heading: null }, // the home page heading animates; checked separately below
@@ -255,6 +255,58 @@ test.describe('staff area', () => {
     await page.goto('/admin/staff');
     await expect(page.getByRole('heading', { name: 'Staff accounts' })).toHaveCount(0);
     await expectNoSidewaysScroll(page);
+  });
+});
+
+// KAN-116: the whole site in Arabic: right to left, an Arabic heading, nothing wider than the window.
+const ARABIC = /[؀-ۿ]/;
+async function expectArabicPage(page) {
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('heading', { level: 1 }).first()).toHaveText(ARABIC);
+  await expectNoSidewaysScroll(page);
+}
+const useArabic = (page) =>
+  page.addInitScript(() => {
+    localStorage.setItem('bb-language', 'ar');
+    document.cookie = 'bb-language=ar; Path=/; Max-Age=31536000; SameSite=Lax';
+  });
+
+test.describe('in Arabic (KAN-116)', () => {
+  test('a customer whose language is Arabic books: the trip, the form, their pages', async ({ page }, testInfo) => {
+    const account = arabicCustomer(testInfo.project.name);
+    await useArabic(page);
+    await page.goto('/login');
+    await page.locator('input[type="email"]').fill(account.email);
+    await page.locator('input[type="password"]').fill(account.password);
+    await page.locator('form button[type="submit"]').first().click();
+    await expect(page).toHaveURL(/\/my-bookings$/);
+    await expectArabicPage(page);
+    for (const path of ['/profile', '/saved-trips']) {
+      await page.goto(path);
+      await expectArabicPage(page);
+    }
+    const { results } = await (await page.request.get(`/api/v1/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`)).json();
+    await page.goto(`/packages/${results[0].packageId}`);
+    await expect(page.getByRole('heading', { name: 'المواعيد والأسعار' })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await page.goto(`/book/${results[0].departureId}`);
+    await expectArabicPage(page);
+    await expect(page.getByRole('heading', { name: 'الملخّص' })).toBeVisible();
+    // A message of the shared schemas, in Arabic, under its field.
+    await page.getByRole('button', { name: 'المتابعة إلى الدفع' }).click();
+    await expect(page.getByText('الاسم الكامل مطلوب.').first()).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  });
+
+  test('every staff page', async ({ page }) => {
+    test.slow();
+    await logIn(page, E2E_ADMIN);
+    await expect(page).toHaveURL(/\/admin$/);
+    await useArabic(page);
+    for (const { path } of STAFF_PAGES) {
+      await page.goto(path);
+      await expectArabicPage(page);
+    }
   });
 });
 
