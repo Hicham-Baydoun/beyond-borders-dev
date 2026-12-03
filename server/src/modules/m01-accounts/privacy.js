@@ -8,6 +8,9 @@ const { createPdf } = require('../../adapters/pdf');
 const { badRequest, unauthorized, conflict, notFound } = require('../../lib/errors');
 const { Events, emit } = require('../../lib/eventBus');
 
+// M7 loads this module (accounts' service), so it is loaded on first use.
+const customers = () => require('../m07-customers/service');
+
 // This address is an internal tombstone; it never receives mail or represents the former address.
 async function remove(id, password) {
   const customer = await prisma.customer.findUnique({ where: { id }, select: { passwordHash: true } });
@@ -26,6 +29,7 @@ async function remove(id, password) {
     } });
     if (!updated.count) throw unauthorized('Your account changed. Sign in again before closing it.');
     await tx.authToken.deleteMany({ where: { customerId: id } });
+    await customers().removeSavedTravelersOf(id, tx); // ENH-07 (KAN-112): saved travelers and their passports
     // connect-pg-simple creates this table on first use. Test sessions use the in-memory store.
     const [table] = await tx.$queryRaw`SELECT to_regclass('user_session')::text AS name`;
     if (table.name) await tx.$executeRaw`DELETE FROM user_session WHERE sess->'user'->>'kind' = 'CUSTOMER' AND sess->'user'->>'id' = ${String(id)}`;
@@ -45,9 +49,13 @@ async function exportData(id) {
   } });
   if (!data) throw notFound();
   const { bookings, ...profile } = data;
-  return { profile, bookings: bookings.map(b => ({ ...b, travelers: b.travelers.map(t => toTravelerDto(t, 'CUSTOMER')) })) };
+  return {
+    profile,
+    bookings: bookings.map(b => ({ ...b, travelers: b.travelers.map(t => toTravelerDto(t, 'CUSTOMER')) })),
+    savedTravelers: await customers().listSavedTravelers(id), // ENH-07: passports masked, as on the profile page
+  };
 }
-function toPdf({ profile, bookings }) {
+function toPdf({ profile, bookings, savedTravelers = [] }) {
   const doc = createPdf({ title: 'My Beyond Borders data' });
   doc.text('My Beyond Borders data', { size: 18, bold: true }).text(profile.fullName).text(profile.email).text(profile.phone)
     .text('Joined ' + profile.createdAt.toISOString().slice(0, 10));
@@ -57,6 +65,10 @@ function toPdf({ profile, bookings }) {
     for (const t of b.travelers) doc.text(t.fullName + ' | Born ' + t.dateOfBirth.toISOString().slice(0, 10) + ' | Passport ' + t.passportNo + ' expires ' + t.passportExpiry.toISOString().slice(0, 10));
     for (const p of b.payments) doc.text([p.paidOn.toISOString().slice(0, 10), p.type, p.currency, p.amount, p.method, p.receiptNo, p.refundStatus].filter(Boolean).join(' | '));
     if (b.review) doc.text('Review ' + b.review.rating + '/5 | ' + b.review.createdAt.toISOString().slice(0, 10) + ' | ' + (b.review.comment || ''));
+  }
+  if (savedTravelers.length) {
+    doc.space().text('Saved travelers', { bold: true });
+    for (const t of savedTravelers) doc.text(t.fullName + ' | Born ' + t.dateOfBirth + ' | Passport ' + t.passportNo + ' expires ' + t.passportExpiry);
   }
   return doc.toBuffer();
 }

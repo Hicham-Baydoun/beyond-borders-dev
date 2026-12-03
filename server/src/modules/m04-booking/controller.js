@@ -4,7 +4,7 @@ const service = require('./service');
 const waitlist = require('./waitlist');
 
 const { formatUsd: money, csvCell } = require('../../lib/format');
-const { PRICE_CATEGORY_LABEL } = require('@bb/shared');
+const { MAX_SAVED_TRAVELERS, PRICE_CATEGORY_LABEL } = require('@bb/shared');
 
 // ENH-03: one CSV row per traveler, in room order, with a UTF-8 byte order mark so Excel reads Arabic names.
 // csvCell neutralises names typed like a formula (=, +, -, @).
@@ -38,7 +38,13 @@ module.exports = {
 
   create: handle(async (req, res) => {
     // ENH-05: when a code was not used because the automatic discount is better, the message says so.
-    const notice = (b) => (b.promoNotice ? ` ${b.promoNotice}` : '');
+    // ENH-07: "Save these travelers for next time" says when some could not be saved (for example, a full account).
+    const unsaved = (n) => `${n === 1 ? '1 traveler was' : `${n} travelers were`} not saved for next time (an account keeps at most ${MAX_SAVED_TRAVELERS}).`;
+    const notice = (b) =>
+      [b.promoNotice, b.savedTravelers?.notSaved && unsaved(b.savedTravelers.notSaved)]
+        .filter(Boolean)
+        .map((text) => ` ${text}`)
+        .join('');
     if (isCustomer(req)) {
       const booking = await service.createOnlineBooking(req.user, req.body);
       return res.status(201).json({

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { Alert, Button, Checkbox, Input, Select } from '../../components/ui';
+import SavedTravelers from './SavedTravelers.jsx';
 import { useTranslation } from 'react-i18next';
 import { localizeError } from '../../lib/formErrors.js';
 
@@ -97,6 +98,7 @@ export default function Profile() {
   return <main className="space-y-6">
     <h1 className="text-4xl">{t('profilePage.title')}</h1><p>{user.name} · {user.email}</p>
     <MyBranch />
+    <SavedTravelers />
     {whatsappLoadError && <Alert tone="danger" title={t('profilePage.whatsappLoadError')}>
       <Button variant="secondary" onClick={loadWhatsapp}>{t('profilePage.retry')}</Button></Alert>}
     {whatsapp?.available && <section className="space-y-2"><h2 className="text-2xl">{t('profilePage.whatsappTitle')}</h2>

@@ -6,6 +6,7 @@ const accounts = require('../m01-accounts/service');
 const bookings = require('../m04-booking/service');
 
 const prisma = require('../../lib/prisma');
+const saved = require('./savedTravelers');
 
 async function withBookingCounts(customers) {
   const ids = customers.map(c => c.id);
@@ -36,4 +37,28 @@ const update = (id, changes, staff) => accounts.updateCustomer(id, changes, staf
 
 const setBranch = (id, branchId, actor) => accounts.setCustomerBranch(id, branchId, actor);
 
-module.exports = { search, create, get, update, setBranch };
+// ENH-07 (KAN-112): a customer's saved travelers on their record, for staff (full passport numbers, as on
+// bookings) and for phone bookings. Same branch rule as the record: another branch's customer is 404.
+async function savedTravelersOf(user, customerId) {
+  await accounts.getCustomerFor(user, customerId);
+  return saved.list(customerId, user.role);
+}
+
+module.exports = {
+  search,
+  create,
+  get,
+  update,
+  setBranch,
+  savedTravelersOf,
+  // ENH-07 (KAN-112): see savedTravelers.js.
+  listSavedTravelers: saved.list,
+  addSavedTraveler: saved.add,
+  updateSavedTraveler: saved.update,
+  removeSavedTraveler: saved.remove,
+  withSavedPassports: saved.withSavedPassports,
+  saveTravelersFromBooking: saved.saveFromBooking,
+  passportsToRemind: saved.passportsToRemind,
+  markPassportReminded: saved.markPassportReminded,
+  removeSavedTravelersOf: saved.removeAllFor,
+};
