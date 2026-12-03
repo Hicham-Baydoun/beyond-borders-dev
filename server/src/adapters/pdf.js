@@ -76,7 +76,7 @@ function shape(s, bold, direction = 'ltr') {
   const { levels } = engine.getEmbeddingLevels(s, direction);
   const chars = [...s];
   // Brackets in a right-to-left run face the other way: "(" prints as ")".
-  const mirrored = engine.getMirroredCharactersMap(s, { levels });
+  const mirrored = engine.getMirroredCharactersMap(s, levels);
   let text = '';
   let unit = 0;
   const levelOf = [];

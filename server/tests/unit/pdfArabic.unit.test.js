@@ -47,6 +47,11 @@ describe('Arabic text', () => {
     expect(ids).toHaveLength(4);
   });
 
+  test('brackets around Arabic words open towards them: "(" is drawn on the left, ")" on the right', () => {
+    const out = raw(createPdf({ direction: 'rtl' }).text('محمد (أحمد)').toBuffer());
+    expect(drawnGlyphs(out)).toEqual(['(', 'د', 'م', 'ح', 'أ', ')', ' ', 'د', 'م', 'ح', 'م']);
+  });
+
   test('a name in an English sentence reads in place (left-to-right document), numbers stay in order', () => {
     const out = raw(createPdf().text('Ahmad أحمد 2026').toBuffer());
     expect(drawnGlyphs(out).join('')).toBe('Ahmad 2026 دمحأ');
