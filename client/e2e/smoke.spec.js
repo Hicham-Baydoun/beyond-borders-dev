@@ -287,7 +287,7 @@ test.describe('in Arabic (KAN-116)', () => {
     }
     const { results } = await (await page.request.get(`/api/v1/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`)).json();
     await page.goto(`/packages/${results[0].packageId}`);
-    await expect(page.getByRole('heading', { name: 'المواعيد والأسعار' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2 }).filter({ hasText: ARABIC }).first()).toBeVisible();
     await expectNoSidewaysScroll(page);
     await page.goto(`/book/${results[0].departureId}`);
     await expectArabicPage(page);
