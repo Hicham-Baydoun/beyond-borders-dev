@@ -170,7 +170,7 @@ function ExtraDialog({ pkgId, onClose, onSaved }) {
           <FormInput form={form} name="price" label="Price (USD)" inputMode="decimal" required />
           <Select label="Charged" required options={EXTRA_UNITS.map((u) => ({ value: u, label: UNIT_LABEL[u] }))} error={fieldError(form, 'per')} {...form.register('per')} />
         </div>
-        <Checkbox {...form.register('refundable')} label="Refunded in full when the booking is cancelled (leave unticked for insurance)" />
+        <Checkbox {...form.register('refundable')} label="Refunded in full when the booking is cancelled (leave unticked for insurance)" error={fieldError(form, 'refundable')} />
         <DialogButtons form={form} onCancel={onClose} label="Add extra" />
       </form>
     </Modal>

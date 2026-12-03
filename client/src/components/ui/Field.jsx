@@ -90,25 +90,6 @@ export const Input = forwardRef(function Input({ label, hint, error, required, i
   );
 });
 
-// A checkbox with its label beside it, and an optional description under the label. One place for its size,
-// colour and keyboard focus ring (CodeRabbit, PR #64).
-export const Checkbox = forwardRef(function Checkbox({ label, description, className, ...props }, ref) {
-  return (
-    <label className={cx('flex cursor-pointer items-start gap-3 text-sm', props.disabled && 'cursor-default opacity-60', className)}>
-      <input
-        ref={ref}
-        type="checkbox"
-        className="mt-0.5 h-4 w-4 shrink-0 accent-primary-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-900"
-        {...props}
-      />
-      <span className="min-w-0">
-        {label}
-        {description && <span className="mt-0.5 block text-xs text-primary-600">{description}</span>}
-      </span>
-    </label>
-  );
-});
-
 // Native date input: works with the keyboard and on phones without an extra library.
 export const DatePicker = forwardRef(function DatePicker(props, ref) {
   return <Input ref={ref} type="date" {...props} />;
