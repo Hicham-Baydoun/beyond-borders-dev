@@ -27,7 +27,12 @@ async function departureSeries(id, input, actor, save) {
     })) });
     return { dates, skipped: [...existing].sort(), created: save ? create.length : 0 };
   });
-  if (save && result.created) emit(Events.CATALOG_CHANGED, { actor, entity: 'package', entityId: id, action: 'departure_series_created', count: result.created });
+  if (save && result.created) {
+    // departureDates: the new ones only (ENH-08's "new dates" alerts, M7).
+    const skipped = new Set(result.skipped);
+    const departureDates = result.dates.map(d => d.departureDate).filter(d => !skipped.has(d));
+    emit(Events.CATALOG_CHANGED, { actor, entity: 'package', entityId: id, action: 'departure_series_created', count: result.created, departureDates });
+  }
   return result;
 }
 

@@ -1,6 +1,8 @@
 // Staff tables scroll inside their own box on small screens, so the page never scrolls sideways (KAN-84).
-// columns: [{ key, header, align?: 'right', render?: (row) => node }]
+// columns: [{ key, header, align?: 'right' | 'start' | 'end', render?: (row) => node }]
 import { cx } from './cx.js';
+
+const alignment = { right: 'text-right', start: 'text-start', end: 'text-end' };
 
 export default function Table({ columns, rows, rowKey = 'id', caption, empty = 'Nothing to show yet.', className }) {
   return (
@@ -16,8 +18,8 @@ export default function Table({ columns, rows, rowKey = 'id', caption, empty = '
                 key={c.key}
                 scope="col"
                 className={cx(
-                  'whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500',
-                  c.align === 'right' && 'text-right',
+                  'whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500',
+                  alignment[c.align] ?? 'text-left',
                 )}
               >
                 {c.header}
@@ -36,7 +38,7 @@ export default function Table({ columns, rows, rowKey = 'id', caption, empty = '
             rows.map((row) => (
               <tr key={row[rowKey]} className="hover:bg-slate-50/70">
                 {columns.map((c) => (
-                  <td key={c.key} className={cx('whitespace-nowrap px-4 py-3', c.align === 'right' && 'text-right')}>
+                  <td key={c.key} className={cx('whitespace-nowrap px-4 py-3', alignment[c.align])}>
                     {c.render ? c.render(row) : row[c.key]}
                   </td>
                 ))}

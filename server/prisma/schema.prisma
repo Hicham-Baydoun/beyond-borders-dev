@@ -145,6 +145,7 @@ enum EmailStatus {
 model Customer {
   staffNotes CustomerNote[]
   staffTags CustomerTagLink[]
+  savedTravelers SavedTraveler[] // ENH-07 (KAN-112)
   deletedAt         DateTime?
   whatsappOptIn     Boolean       @default(false) // ENH-12 (KAN-117): ticked at sign-up or on the profile
   id                Int           @id @default(autoincrement())
@@ -171,6 +172,7 @@ model Customer {
   bookings Booking[]
   tokens   AuthToken[]
   waitlist WaitlistEntry[]
+  savedPackages SavedPackage[] // ENH-08 (KAN-113)
 
   @@index([phoneDigits])
   @@index([branchId])
@@ -227,6 +229,7 @@ model Branch {
 
   staff        StaffUser[]
   customers    Customer[]
+  invoiceForm  BranchInvoiceForm? // M6: the invoice form this branch prints with
   bookings     Booking[]
   expenses     BranchExpense[]
   cashRequests CashRequest[]
@@ -306,6 +309,7 @@ model Package {
   departures Departure[]
   promotions Promotion[]
   extras     PackageExtra[]
+  savedBy    SavedPackage[] // ENH-08 (KAN-113)
 
   @@index([destinationId])
   @@index([pricePerPerson])
@@ -462,6 +466,27 @@ model Traveler {
   @@map("traveler")
 }
 
+// ENH-07 (KAN-112): a traveler the customer saved for their next bookings (M7 owns this table). A booking copies the
+// details into its own traveler rows, so editing or deleting a saved traveler never changes a booking.
+model SavedTraveler {
+  id                   Int       @id @default(autoincrement())
+  customerId           Int
+  customer             Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  fullName             String
+  dateOfBirth          DateTime  @db.Date
+  passportNoEncrypted  String // AES-256-GCM, like traveler (NFR-SEC-03)
+  passportLast3        String    @db.VarChar(3)
+  passportExpiry       DateTime  @db.Date
+  // The "your passport expires soon" email went out for this passport. Cleared when the number or expiry changes.
+  expiryReminderSentAt DateTime?
+  createdAt            DateTime
+  updatedAt            DateTime
+
+  @@index([customerId])
+  @@index([passportExpiry])
+  @@map("saved_traveler")
+}
+
 // ENH-04 (KAN-109): an extra chosen at booking, with its name and price frozen then (M4).
 model BookingExtra {
   id             Int           @id @default(autoincrement())
@@ -554,6 +579,35 @@ model CashRequest {
 }
 
 // ---------- Documents (M6) ----------
+
+// Invoice forms head office designs. layout: { elements: [...] } (shared/invoiceLayout.js). A branch prints with the
+// form assigned to it (BranchInvoiceForm); everything else with the default form (at most one, partial unique index
+// in the migration), or the built-in invoice when there is none.
+model InvoiceForm {
+  id            Int      @id @default(autoincrement())
+  name          String   @unique @db.VarChar(80)
+  layout        Json
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  updatedById   Int?
+  updatedByName String
+
+  branches BranchInvoiceForm[]
+
+  @@map("invoice_form")
+}
+
+// Which form a branch's invoices print with (no row: the default form). Owned by M6.
+model BranchInvoiceForm {
+  branchId Int         @id
+  branch   Branch      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  formId   Int
+  form     InvoiceForm @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId])
+  @@map("branch_invoice_form")
+}
 
 model TravelDocument {
   id           Int          @id @default(autoincrement())
@@ -761,3 +815,22 @@ model MailBudget {
   @@map("mail_budget")
 }
 
+// ENH-08 (KAN-113): a trip a customer saved with the heart button. alerts: opt-in emails when the package gets a new
+// departure or its price per person drops, at most one a week per trip. lastPrice: the package's lowest price per
+// person as last known (when saved, at the last alert, or after a rise); a drop is measured from it.
+model SavedPackage {
+  id         Int      @id @default(autoincrement())
+  customerId Int
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  packageId  Int
+  package    Package  @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  alerts     Boolean  @default(false)
+  lastPrice  Decimal  @db.Decimal(10, 2)
+  // New dates ('YYYY-MM-DD') not told yet: held back by the week's limit, or the email could not be queued.
+  pendingDates String[] @default([])
+  createdAt  DateTime @default(now())
+
+  @@unique([customerId, packageId])
+  @@index([packageId])
+  @@map("saved_package")
+}

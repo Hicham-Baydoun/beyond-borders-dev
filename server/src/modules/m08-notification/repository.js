@@ -2,12 +2,15 @@
 const prisma = require('../../lib/prisma');
 
 // Null when an email with the same dedupe key already exists (the event was handled before).
-async function create(data) {
-  if (data.linkExpiresAt) {
+// limitLinks: false for an email that expires but holds no one-time link (a waiting-list offer, ENH-01): it is
+// neither held back by the link limit nor counted in it.
+const NOT_A_LINK = [{ dedupeKey: null }, { NOT: { dedupeKey: { startsWith: 'waitlist-offer:' } } }];
+async function create(data, { limitLinks = true } = {}) {
+  if (data.linkExpiresAt && limitLinks) {
     const since = new Date(data.createdAt.getTime() - 3600000);
     return prisma.$transaction(async tx => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${data.recipient.toLowerCase()}, 123))`;
-      const count = await tx.emailMessage.count({ where: { recipient: { equals: data.recipient, mode: 'insensitive' }, linkExpiresAt: { not: null }, createdAt: { gt: since } } });
+      const count = await tx.emailMessage.count({ where: { recipient: { equals: data.recipient, mode: 'insensitive' }, linkExpiresAt: { not: null }, createdAt: { gt: since }, OR: NOT_A_LINK } });
       if (count >= 3) return null;
       return tx.emailMessage.create({ data });
     });
@@ -22,7 +25,15 @@ async function create(data) {
 
 const findById = (id) => prisma.emailMessage.findUnique({ where: { id } });
 const update = (id, data) => prisma.emailMessage.update({ where: { id }, data });
-
+const updateIfWaiting = async (id, data) => {
+  await prisma.emailMessage.updateMany({ where: { id, status: 'WAITING' }, data });
+  return findById(id);
+};
+const requeueWhatsAppIfResendable = (id, data, optOutError) =>
+  prisma.emailMessage.updateMany({
+    where: { id, channel: 'WHATSAPP', status: 'FAILED', OR: [{ lastError: null }, { lastError: { not: optOutError } }] },
+    data,
+  });
 // WAITING emails whose next try is due: one-time links first, soonest to expire first (they stop working), then the
 // others oldest first. Under the daily limit, a password link is never left waiting behind ordinary emails.
 const findDue = (now, take = 50) =>
@@ -34,6 +45,9 @@ async function claim(id, now, leaseUntil) {
   const { count } = await prisma.emailMessage.updateMany({ where: { id, status: 'WAITING', nextTryAt: { lte: now } }, data: { nextTryAt: leaseUntil } });
   return count === 1;
 }
+
+// Emails still WAITING whose dedupe key starts with `prefix` (one customer's alerts for one trip) stop.
+const stopWaiting = (prefix, data) => prisma.emailMessage.updateMany({ where: { status: 'WAITING', dedupeKey: { startsWith: prefix } }, data });
 
 const list = ({ status, channel, take = 100 }) =>
   prisma.emailMessage.findMany({
@@ -73,4 +87,4 @@ async function reserve(day, limit) {
   return rows[0]?.reserved ?? null;
 }
 const release = day => prisma.mailBudget.updateMany({ where: { day, reserved: { gt: 0 } }, data: { reserved: { decrement: 1 } } });
-module.exports = { reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, findDue, claim, list };
+module.exports = { stopWaiting, reviewRequestsWithoutReminder, reserve, release, countFailed, stopUnsentWhatsApp, create, findById, update, updateIfWaiting, requeueWhatsAppIfResendable, findDue, claim, list };

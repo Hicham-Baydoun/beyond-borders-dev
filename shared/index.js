@@ -4,6 +4,7 @@ module.exports = {
   ...require('./schemas/auth'),
   ...require('./roles'),
   ...require('./schemas/catalog'),
+  ...require('./schemas/savedTrip'), // ENH-08 (KAN-113)
   ...require('./schemas/booking'),
   ...require('./schemas/payment'),
   ...require('./schemas/customer'),
@@ -13,4 +14,5 @@ module.exports = {
   ...require('./schemas/review'),
   ...require('./priceCategory'),
   ...require('./rooms'),
+  ...require('./invoiceLayout'),
 };

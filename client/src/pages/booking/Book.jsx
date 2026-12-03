@@ -11,21 +11,24 @@ import { useAuth } from '../../lib/auth.jsx';
 import { formatRange } from '../../lib/format.js';
 import { agePriceNote, bookingTotal } from '../../lib/agePrices.js';
 import { useApiForm } from '../../lib/useApiForm.js';
-import { Alert, Button, Checkbox, Input, Select, Spinner, formatPrice } from '../../components/ui';
+import { addSaved, blankTraveler, removeSaved, roomForMore } from '../../lib/savedTravelers.js';
+import { Alert, Button, Checkbox, Input, Select, Spinner, cx, formatPrice } from '../../components/ui';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 
-const blankTraveler = { fullName: '', dateOfBirth: '', passportNo: '', passportExpiry: '' };
 const countOptions = Array.from({ length: MAX_TRAVELERS }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
-export function TravelerFields({ form, index, passportHint }) {
+// savedPassport (ENH-07): the masked number of the saved traveler chosen for this place ("**372"); the passport
+// number may then stay empty and the saved one is used.
+export function TravelerFields({ form, index, passportHint, savedPassport }) {
   const name = (field) => `travelers.${index}.${field}`;
+  const savedHint = savedPassport && `Saved passport ${savedPassport}. Leave empty to use it, or type a new number.`;
   return (
     <fieldset className="border border-primary-900/10 bg-surface p-5">
       <legend className="px-2 font-display text-xl text-primary-900">Traveler {index + 1}</legend>
       <div className="grid gap-4 sm:grid-cols-2">
         <FormInput form={form} name={name('fullName')} label="Full name, as in the passport" autoComplete={index === 0 ? 'name' : 'off'} required />
         <FormInput form={form} name={name('dateOfBirth')} label="Date of birth" type="date" required />
-        <FormInput form={form} name={name('passportNo')} label="Passport number" autoComplete="off" hint={passportHint} required />
+        <FormInput form={form} name={name('passportNo')} label="Passport number" autoComplete="off" hint={savedHint || passportHint} required={!savedPassport} />
         <FormInput form={form} name={name('passportExpiry')} label="Passport expiry date" type="date" hint="Must be valid until you come back." required />
       </div>
     </fieldset>
@@ -41,7 +44,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   // ENH-03: rooms start as the server's default (pairs in doubles, an odd one out in a single when offered).
   const singlesOffered = departure.singleSupplement != null;
   const roomsFor = (list) => defaultRooms(list, departure.departureDate, singlesOffered);
-  const base = { departureId: departure.id, travelers: travelersInit, rooms: roomsFor(travelersInit), extras: [], promoCode: '' };
+  const base = { departureId: departure.id, travelers: travelersInit, rooms: roomsFor(travelersInit), extras: [], promoCode: '', saveTravelers: false };
   const form = useApiForm(customerId ? agentBookingCreateSchema : bookingCreateSchema, customerId ? { customerId, ...(branchId && { branchId }), ...base } : base);
   const [travelerCount, setTravelerCount] = useState(count);
   const [roomsChosen, setRoomsChosen] = useState(false); // true once the person changes a room
@@ -50,15 +53,23 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
 
   // Keeps what was typed for the travelers that stay; adds blank ones or drops the last ones. The rooms start
   // again from the default, because the travelers they listed changed.
+  const setTravelers = (next) => {
+    form.setValue('travelers', next);
+    form.setValue('rooms', roomsFor(next));
+    form.clearErrors('travelers');
+    setRoomsChosen(false);
+    setTravelerCount(next.length);
+  };
   const setCount = (e) => {
     const n = Number(e.target.value);
     const current = form.getValues('travelers');
-    const next = n > current.length ? [...current, ...Array.from({ length: n - current.length }, () => ({ ...blankTraveler }))] : current.slice(0, n);
-    form.setValue('travelers', next);
-    form.setValue('rooms', roomsFor(next));
-    setRoomsChosen(false);
-    setTravelerCount(n);
+    setTravelers(n > current.length ? [...current, ...Array.from({ length: n - current.length }, () => ({ ...blankTraveler }))] : current.slice(0, n));
   };
+
+  // ENH-07 (KAN-112): the customer's saved travelers (staff: the chosen customer's), as chips above the travelers.
+  const saved = useSavedTravelers(customerId);
+  const travelersNow = () => form.getValues('travelers').slice(0, travelerCount);
+  const savedPassport = (t) => (t?.savedTravelerId ? saved.list.find((s) => s.id === t.savedTravelerId)?.passportNo : undefined);
 
   const onSubmit = form.submit(async (values) => {
     const r = await api('/bookings', { method: 'POST', body: values });
@@ -76,6 +87,9 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   const appliedCode = form.watch('promoCode') ?? '';
   const promoQuote = usePromoQuote({ departure, travelers: current, rooms, extraIds, code: appliedCode, customerId });
   const priced = promoQuote.quote ? { ...local, lines: promoQuote.quote.priceLines, total: promoQuote.quote.totalPrice, hasAgePrices: true } : local;
+  // UI-06 (KAN-131): with a code, the total is the server's. From the moment a traveler, room, extra or the code
+  // changes until the new quote arrives, no total is shown: the lines are greyed and the total says it is updating.
+  const updating = promoQuote.busy;
   const ageNote = agePriceNote(departure, formatPrice);
 
   // Until the person picks rooms, a baby's date of birth (no bed needed) updates the default rooms.
@@ -97,7 +111,20 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
           options={countOptions.slice(0, maxCount)}
           hint={`${departure.placesLeft} ${departure.placesLeft === 1 ? 'place' : 'places'} left on this date`}
         />
-        {fields.map((i) => <TravelerFields key={i} form={form} index={i} />)}
+        <SavedTravelerPicker
+          saved={saved}
+          chosen={current.map((t) => t.savedTravelerId).filter(Boolean)}
+          canAdd={roomForMore(current, maxCount)}
+          onAdd={(list) => setTravelers(addSaved(travelersNow(), list, maxCount))}
+          onRemove={(id) => setTravelers(removeSaved(travelersNow(), id))}
+          error={fieldError(form, 'travelers')}
+        />
+        {fields.map((i) => <TravelerFields key={i} form={form} index={i} savedPassport={savedPassport(current[i])} />)}
+        <Checkbox
+          {...form.register('saveTravelers')}
+          label="Save these travelers for next time"
+          description={customerId ? "They are added to the customer's saved travelers, so the next booking takes one click." : 'Next time, choose them here instead of typing. You can edit or delete them on your profile page.'}
+        />
         <RoomsStep form={form} departure={departure} travelers={current} onChange={() => setRoomsChosen(true)} />
         <ExtrasStep form={form} extras={departure.extras ?? []} travelerCount={fields.length} />
       </div>
@@ -114,7 +141,7 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
           </div>
           {priced.hasAgePrices || priced.lines.length > 1 ? (
             priced.lines.map((l) => (
-              <div key={`${l.category}-${l.label}`} className="flex justify-between gap-4">
+              <div key={`${l.category}-${l.label}`} className={cx('flex justify-between gap-4', updating && 'opacity-40')}>
                 <dt className="text-primary-600">{l.category === 'PROMO' ? l.label : `${l.label} × ${l.count}`}</dt>
                 <dd className="tabular-nums">{formatPrice(l.amount)}</dd>
               </div>
@@ -125,9 +152,15 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
               <dd className="tabular-nums">× {fields.length}</dd>
             </div>
           )}
-          <div className="flex justify-between gap-4 border-t border-primary-900/10 pt-3 text-base">
+          <div className="flex items-baseline justify-between gap-4 border-t border-primary-900/10 pt-3 text-base" aria-live="polite">
             <dt className="font-semibold">Total</dt>
-            <dd className="font-sans text-2xl font-semibold tabular-nums">{formatPrice(priced.total)}</dd>
+            <dd className="text-right font-sans text-2xl font-semibold tabular-nums">
+              {updating ? (
+                <span className="animate-pulse text-sm font-medium text-primary-600">Updating the price…</span>
+              ) : (
+                formatPrice(priced.total)
+              )}
+            </dd>
           </div>
         </dl>
         {ageNote && <p className="text-xs text-primary-600">{ageNote}, by age on the departure date.</p>}
@@ -139,13 +172,67 @@ export function BookingForm({ departure, initialCount, customerId, branchId, onB
   );
 }
 
+// ENH-07 (KAN-112): { list, error }. A customer loads their own; an agent (customerId) the customer's.
+function useSavedTravelers(customerId) {
+  const [state, setState] = useState({ list: [], error: null });
+  useEffect(() => {
+    let live = true;
+    api(customerId ? `/customers/${customerId}/saved-travelers` : '/profile/travelers')
+      .then((r) => live && setState({ list: r.travelers, error: null }))
+      .catch((err) => live && setState({ list: [], error: err.message }));
+    return () => {
+      live = false;
+    };
+  }, [customerId]);
+  return state;
+}
+
+// "Choose saved travelers": one chip per saved traveler (pressed: it is in the form), and "Add all" for the
+// one-click fill. Hidden when there are none.
+function SavedTravelerPicker({ saved, chosen, canAdd, onAdd, onRemove, error }) {
+  if (saved.error) return <p className="text-sm text-primary-600">Saved travelers could not be loaded. Type the travelers below.</p>;
+  if (!saved.list.length) return null;
+  const notChosen = saved.list.filter((s) => !chosen.includes(s.id));
+  return (
+    <fieldset className="space-y-3 border border-primary-900/10 bg-surface p-5">
+      <legend className="px-2 font-display text-xl text-primary-900">Choose saved travelers</legend>
+      <div className="flex flex-wrap gap-2">
+        {saved.list.map((s) => {
+          const on = chosen.includes(s.id);
+          return (
+            // A toggle: the shared Button, filled while the traveler is in the form. Names keep their case.
+            <Button
+              key={s.id}
+              variant={on ? 'primary' : 'secondary'}
+              aria-pressed={on}
+              disabled={!on && !canAdd}
+              onClick={() => (on ? onRemove(s.id) : onAdd([s]))}
+              className="max-w-full normal-case tracking-normal"
+            >
+              <span aria-hidden="true">{on ? '✓' : '+'}</span>
+              <span className="truncate text-sm">{s.fullName}</span>
+            </Button>
+          );
+        })}
+      </div>
+      {saved.list.length > 1 && notChosen.length > 0 && (
+        <Button size="sm" variant="secondary" disabled={!canAdd} onClick={() => onAdd(notChosen)}>
+          {chosen.length ? `Add the other ${notChosen.length}` : `Add all ${saved.list.length}`}
+        </Button>
+      )}
+      {!canAdd && notChosen.length > 0 && <p className="text-xs text-primary-600">Every place is taken. Remove a traveler to choose another.</p>}
+      {error && <p role="alert" className="text-sm font-medium text-danger-700">{error}</p>}
+    </fieldset>
+  );
+}
+
 // ENH-05 (KAN-110): the price with a promo code, from POST /bookings/quote, asked again (after a short pause) when
 // the travelers, rooms or extras change. The places are only held when the form is sent.
 // A quote counts only for the inputs it was made for (`key`): while a new one is asked for, the summary shows the
 // local total and the form waits (busy), so a stale total is never shown or submitted.
 function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId }) {
   const [state, setState] = useState({ key: null, quote: null, error: null, busy: false });
-  const key = JSON.stringify([code, travelers.map((t) => t.dateOfBirth ?? ''), rooms, extraIds]);
+  const key = JSON.stringify([departure.id, customerId, code, travelers.map((t) => t.dateOfBirth ?? ''), rooms, extraIds]);
   useEffect(() => {
     if (!code) {
       setState({ key, quote: null, error: null, busy: false });
@@ -176,21 +263,27 @@ function usePromoQuote({ departure, travelers, rooms, extraIds, code, customerId
   return { quote: current ? state.quote : null, error: current ? state.error : null, busy: Boolean(code) && (state.busy || !current) };
 }
 
-// "Have a code?": typed here, applied with the button (or Enter), removed with "Remove".
+// "Have a code?": typed here (at most 30 characters, like the schema), applied with the button (or Enter), removed with
+// "Remove". Typing another code over an applied one brings "Apply" back; the message under the field is about the
+// applied code only (UI-06).
 function PromoCodeField({ form, quote }) {
   const applied = form.watch('promoCode') ?? '';
   const [text, setText] = useState(applied);
+  const typed = text.trim().toUpperCase();
+  const retyped = Boolean(applied) && typed !== '' && typed !== applied;
   const apply = () => {
-    form.setValue('promoCode', text.trim().toUpperCase());
+    form.setValue('promoCode', typed);
     form.clearErrors('promoCode');
   };
   const error = quote.error ?? fieldError(form, 'promoCode');
   const used = quote.quote?.promo;
-  const help = quote.busy
-    ? 'Checking the code…'
-    : used
-      ? `${used.code} saves you ${formatPrice(used.discount)}.`
-      : (quote.quote?.promoNotice ?? 'One discount per booking. A code does not apply to extras.');
+  const help = retyped
+    ? 'Press Apply to use the new code.'
+    : quote.busy
+      ? 'Checking the code…'
+      : used
+        ? `${used.code} saves you ${formatPrice(used.discount)}.`
+        : (quote.quote?.promoNotice ?? 'One discount per booking. A code does not apply to extras.');
   return (
     <div className="flex items-start gap-2 border-t border-primary-900/10 pt-4">
       <Input
@@ -206,11 +299,12 @@ function PromoCodeField({ form, quote }) {
         }}
         autoComplete="off"
         autoCapitalize="characters"
-        error={applied ? error : undefined}
+        maxLength={30}
+        error={applied && !retyped ? error : undefined}
         hint={help}
       />
       <div className="pt-6">
-        {applied ? (
+        {applied && !retyped ? (
           <Button
             type="button"
             size="sm"
