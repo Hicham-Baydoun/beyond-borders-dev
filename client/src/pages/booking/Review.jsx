@@ -1,5 +1,8 @@
 // FR-REV-01 (KAN-60): a customer rates a Completed trip once (1-5 stars, optional comment), and the trip page lists
 // the visible reviews. The same shared Zod schema checks the form here and on the server.
+import { useTranslation } from 'react-i18next';
+import { dateLocale } from '../../lib/format.js';
+import { formatNumber } from '../../lib/price.js';
 import { useEffect, useState } from 'react';
 import { REVIEW_MAX, reviewCreateSchema } from '@bb/shared';
 import { api } from '../../lib/api.js';
@@ -12,18 +15,20 @@ const LABELS = ['', mark('Poor'), mark('Fair'), mark('Good'), mark('Very good'),
 
 // ENH-10 (KAN-115): the agency's reply, under the review it answers.
 export function AgencyReply({ reply }) {
+  const { t } = useTranslation();
   if (!reply) return null;
   return (
     <div className="mt-3 border-s-2 border-accent-600/60 ps-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-700">{tx('Reply from Beyond Borders')}</p>
-      <p className="mt-1 whitespace-pre-line text-sm text-primary-700 [overflow-wrap:anywhere]">{reply}</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-700">{t('packageDetails.reply')}</p>
+      <p dir="auto" className="mt-1 whitespace-pre-line text-sm text-primary-700 [overflow-wrap:anywhere]">{reply}</p>
     </div>
   );
 }
 
 export function Stars({ rating, size = 'text-lg' }) {
+  const { t } = useTranslation();
   return (
-    <span className={`${size} tracking-wider text-accent-700`} role="img" aria-label={tx('{{rating}} out of 5 stars', { rating })}>
+    <span className={`${size} tracking-wider text-accent-700`} role="img" aria-label={t('packageDetails.stars', { rating: formatNumber(rating) })}>
       {'★'.repeat(rating)}<span className="text-primary-900/20">{'★'.repeat(5 - rating)}</span>
     </span>
   );
@@ -101,7 +106,7 @@ export function ReviewSection({ reference, initialRating }) {
       {state.review ? (
         <div className="border border-primary-900/10 bg-surface p-5">
           <Stars rating={state.review.rating} />
-          {state.review.comment && <p className="mt-2 whitespace-pre-line text-primary-700">{state.review.comment}</p>}
+          {state.review.comment && <p dir="auto" className="mt-2 whitespace-pre-line text-primary-700">{state.review.comment}</p>}
           <AgencyReply reply={state.review.reply} />
         </div>
       ) : (
@@ -111,10 +116,10 @@ export function ReviewSection({ reference, initialRating }) {
   );
 }
 
-const reviewDate = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' });
-
 // On the trip page: visible reviews, newest first.
 export function PackageReviews({ packageId }) {
+  const { t, i18n } = useTranslation();
+  const reviewDate = new Intl.DateTimeFormat(dateLocale(i18n.resolvedLanguage), { month: 'long', year: 'numeric' });
   const [state, setState] = useState({ loading: true, reviews: [] });
   useEffect(() => {
     api(`/packages/${packageId}/reviews`)
@@ -123,21 +128,21 @@ export function PackageReviews({ packageId }) {
   }, [packageId]);
   return (
     <section aria-labelledby="reviews-title" className="space-y-4">
-      <h2 id="reviews-title" className="text-3xl">{tx('Reviews')}</h2>
+      <h2 id="reviews-title" className="text-3xl">{t('packageDetails.reviews')}</h2>
       {state.loading ? (
-        <Spinner label={tx('Loading reviews')} />
+        <Spinner label={t('packageDetails.loadingReviews')} />
       ) : state.reviews.length === 0 ? (
-        <p className="text-primary-600">{tx('No reviews yet. Travelers can review this trip after they return.')}</p>
+        <p className="text-primary-600">{t('packageDetails.emptyReviews')}</p>
       ) : (
         <ul className="divide-y divide-primary-900/10 border border-primary-900/10 bg-surface">
           {state.reviews.map((r) => (
             <li key={r.id} className="p-5">
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <Stars rating={r.rating} />
-                <span className="font-medium">{r.author}</span>
+                <span className="font-medium"><bdi>{r.author}</bdi></span>
                 <span className="text-sm text-primary-600">{reviewDate.format(new Date(r.createdAt))}</span>
               </div>
-              {r.comment && <p className="mt-2 whitespace-pre-line text-primary-700">{r.comment}</p>}
+              {r.comment && <p dir="auto" className="mt-2 whitespace-pre-line text-primary-700">{r.comment}</p>}
               <AgencyReply reply={r.reply} />
             </li>
           ))}
