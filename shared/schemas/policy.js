@@ -3,18 +3,33 @@
 // every day from 0 upward exactly once: no gaps, no overlaps, the last one open-ended.
 const { z } = require('zod');
 
+const isBlank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+const toNumber = (v) => (typeof v === 'string' ? Number(v.trim()) : v);
+const requiredNumber = (schema) => z.preprocess((v) => (isBlank(v) ? undefined : toNumber(v)), schema);
+
 const rule = z.object({
-  minDaysBefore: z.coerce.number({ invalid_type_error: 'Enter a number of days.' }).int('Use whole days.').min(0, 'Days cannot be negative.'),
+  minDaysBefore: requiredNumber(
+    z
+      .number({ required_error: 'Enter a number of days.', invalid_type_error: 'Enter a number of days.' })
+      .int('Use whole days.')
+      .min(0, 'Days cannot be negative.'),
+  ),
   // null (or empty) = "and more"
   maxDaysBefore: z.preprocess(
-    (v) => (v === '' || v === undefined ? null : v),
-    z.coerce.number({ invalid_type_error: 'Enter a number of days, or leave it empty for "and more".' }).int('Use whole days.').min(0).nullable(),
+    (v) => (isBlank(v) ? null : toNumber(v)),
+    z
+      .number({ invalid_type_error: 'Enter a number of days, or leave it empty for "and more".' })
+      .int('Use whole days.')
+      .min(0, 'Days cannot be negative.')
+      .nullable(),
   ),
-  refundPercent: z.coerce
-    .number({ invalid_type_error: 'Enter the refund percentage.' })
-    .int('Use a whole percentage.')
-    .min(0, 'The refund must be between 0% and 100%.')
-    .max(100, 'The refund must be between 0% and 100%.'),
+  refundPercent: requiredNumber(
+    z
+      .number({ required_error: 'Enter the refund percentage.', invalid_type_error: 'Enter the refund percentage.' })
+      .int('Use a whole percentage.')
+      .min(0, 'The refund must be between 0% and 100%.')
+      .max(100, 'The refund must be between 0% and 100%.'),
+  ),
 });
 
 const MSG = {
