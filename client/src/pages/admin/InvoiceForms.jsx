@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Alert, Badge, Button, ConfirmDialog, Spinner, Table, useToast } from '../../components/ui';
+import { tx } from '../../lib/text.js';
 
 const when = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const selectClass = 'min-h-11 w-full min-w-[12rem] border border-primary-900/25 bg-surface px-3 text-sm text-primary-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-900/30 disabled:opacity-60';
@@ -28,7 +29,7 @@ export default function InvoiceForms() {
     setSaving(key);
     try {
       const r = await api(path, { method: 'PUT', body: { formId: formId ? Number(formId) : null } });
-      toast.success('Saved', r.message);
+      toast.success(tx('Saved'), r.message);
       load();
     } catch (err) {
       toast.error('Could not save', err.message);
@@ -41,7 +42,7 @@ export default function InvoiceForms() {
     setBusyDelete(true);
     try {
       const r = await api(`/admin/invoice-forms/${deleting.id}`, { method: 'DELETE' });
-      toast.success('Form deleted', r.message);
+      toast.success(tx('Form deleted'), r.message);
       setDeleting(null);
       load();
     } catch (err) {
@@ -51,8 +52,8 @@ export default function InvoiceForms() {
     }
   }
 
-  if (state.loading) return <div className="flex justify-center py-16"><Spinner label="Loading the invoice forms" /></div>;
-  if (state.error) return <Alert tone="danger" title="We could not load the invoice forms">{state.error}</Alert>;
+  if (state.loading) return <div className="flex justify-center py-16"><Spinner label={tx('Loading the invoice forms')} /></div>;
+  if (state.error) return <Alert tone="danger" title={tx('We could not load the invoice forms')}>{state.error}</Alert>;
 
   const { forms, branches } = state;
   const defaultForm = forms.find((f) => f.isDefault) ?? null;
@@ -60,46 +61,46 @@ export default function InvoiceForms() {
   const formOptions = forms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>);
 
   const formColumns = [
-    { key: 'name', header: 'Form', render: (f) => <Link className="font-medium text-primary-900 underline-offset-2 hover:underline" to={`/admin/invoice-forms/${f.id}`}>{f.name}</Link> },
+    { key: 'name', header: tx('Form'), render: (f) => <Link className="font-medium text-primary-900 underline-offset-2 hover:underline" to={`/admin/invoice-forms/${f.id}`}>{f.name}</Link> },
     {
       key: 'used',
-      header: 'Printed by',
+      header: tx('Printed by'),
       render: (f) => (
         <span className="flex flex-wrap items-center gap-1">
-          {f.isDefault && <Badge tone="success">Default form</Badge>}
-          {f.branchIds.map((id) => branchName.get(id)).filter(Boolean).join(', ') || (!f.isDefault && <span className="text-primary-500">No branch yet</span>)}
+          {f.isDefault && <Badge tone="success">{tx('Default form')}</Badge>}
+          {f.branchIds.map((id) => branchName.get(id)).filter(Boolean).join(', ') || (!f.isDefault && <span className="text-primary-500">{tx('No branch yet')}</span>)}
         </span>
       ),
     },
-    { key: 'changed', header: 'Last changed', render: (f) => `${when.format(new Date(f.updatedAt))}, ${f.updatedBy}` },
+    { key: 'changed', header: tx('Last changed'), render: (f) => `${when.format(new Date(f.updatedAt))}, ${f.updatedBy}` },
     {
       key: 'actions',
-      header: <span className="sr-only">Actions</span>,
+      header: <span className="sr-only">{tx('Actions')}</span>,
       align: 'right',
       render: (f) => (
         <span className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" to={`/admin/invoice-forms/${f.id}`}>Open</Button>
-          <Button size="sm" variant="ghost" onClick={() => setDeleting(f)} aria-label={`Delete ${f.name}`}>Delete</Button>
+          <Button size="sm" variant="secondary" to={`/admin/invoice-forms/${f.id}`}>{tx('Open')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setDeleting(f)} aria-label={tx('Delete {{name}}', { name: f.name })}>{tx('Delete')}</Button>
         </span>
       ),
     },
   ];
 
   const branchColumns = [
-    { key: 'name', header: 'Branch', render: (b) => <span className="flex items-center gap-2">{b.name}{!b.active && <Badge tone="neutral">closed</Badge>}</span> },
-    { key: 'city', header: 'City', render: (b) => b.city },
+    { key: 'name', header: tx('Branch'), render: (b) => <span className="flex items-center gap-2">{b.name}{!b.active && <Badge tone="neutral">{tx('closed')}</Badge>}</span> },
+    { key: 'city', header: tx('City'), render: (b) => b.city },
     {
       key: 'form',
-      header: 'Prints invoices with',
+      header: tx('Prints invoices with'),
       render: (b) => (
         <select
-          aria-label={`Invoice form for ${b.name}`}
+          aria-label={tx('Invoice form for {{name}}', { name: b.name })}
           className={selectClass}
           value={b.formId ?? ''}
           disabled={saving === b.id}
           onChange={(e) => change(b.id, `/admin/invoice-forms/branches/${b.id}`, e.target.value)}
         >
-          <option value="">Default form ({defaultForm?.name ?? 'standard invoice'})</option>
+          <option value="">{tx('Default form ({{value}})', { value: defaultForm?.name ?? tx('standard invoice') })}</option>
           {formOptions}
         </select>
       ),
@@ -110,60 +111,59 @@ export default function InvoiceForms() {
     <div className="space-y-10">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow text-accent-700">Administration</p>
-          <h1 className="mt-2 text-4xl">Invoice forms</h1>
+          <p className="eyebrow text-accent-700">{tx('Administration')}</p>
+          <h1 className="mt-2 text-4xl">{tx('Invoice forms')}</h1>
           <p className="mt-2 max-w-3xl text-primary-600">
-            Design invoice forms from the database fields, then choose which branch prints with which. A branch&apos;s bookings, and its customers&apos;
-            online bookings, print with its form.
+            {tx('Design invoice forms from the database fields, then choose which branch prints with which. A branch\'s bookings, and its customers\' online bookings, print with its form.')}
           </p>
         </div>
-        <Button to="/admin/invoice-forms/new">New form</Button>
+        <Button to="/admin/invoice-forms/new">{tx('New form')}</Button>
       </header>
 
       <section aria-labelledby="forms-title" className="space-y-3">
-        <h2 id="forms-title" className="text-2xl">Forms</h2>
+        <h2 id="forms-title" className="text-2xl">{tx('Forms')}</h2>
         {forms.length === 0 ? (
-          <Alert tone="info" title="No form yet" action={<Button size="sm" to="/admin/invoice-forms/new">New form</Button>}>
-            Every invoice prints with the standard layout until a branch, or the default, gets a form.
+          <Alert tone="info" title={tx('No form yet')} action={<Button size="sm" to="/admin/invoice-forms/new">{tx('New form')}</Button>}>
+            {tx('Every invoice prints with the standard layout until a branch, or the default, gets a form.')}
           </Alert>
         ) : (
-          <Table columns={formColumns} rows={forms} caption="Invoice forms" />
+          <Table columns={formColumns} rows={forms} caption={tx('Invoice forms')} />
         )}
       </section>
 
       <section aria-labelledby="branches-title" className="space-y-4">
         <div>
-          <h2 id="branches-title" className="text-2xl">Which branch prints which form</h2>
-          <p className="mt-1 max-w-3xl text-sm text-primary-600">Changes apply to the next invoice printed or downloaded, including past bookings.</p>
+          <h2 id="branches-title" className="text-2xl">{tx('Which branch prints which form')}</h2>
+          <p className="mt-1 max-w-3xl text-sm text-primary-600">{tx('Changes apply to the next invoice printed or downloaded, including past bookings.')}</p>
         </div>
         <label className="block max-w-md text-sm font-semibold text-primary-900">
-          Default form
-          <span className="mt-1 block text-xs font-normal text-primary-600">For branches set to &quot;Default form&quot; and for customers with no branch.</span>
+          {tx('Default form')}
+          <span className="mt-1 block text-xs font-normal text-primary-600">{tx('For branches set to "Default form" and for customers with no branch.')}</span>
           <select
             className={`${selectClass} mt-2`}
             value={defaultForm?.id ?? ''}
             disabled={saving === 'default' || forms.length === 0}
             onChange={(e) => change('default', '/admin/invoice-forms/default', e.target.value)}
           >
-            <option value="">Standard invoice (built in)</option>
+            <option value="">{tx('Standard invoice (built in)')}</option>
             {formOptions}
           </select>
         </label>
-        <Table columns={branchColumns} rows={branches} caption="Invoice form of each branch" empty="No branch yet. Open branches on the Branches page." />
+        <Table columns={branchColumns} rows={branches} caption={tx('Invoice form of each branch')} empty={tx('No branch yet. Open branches on the Branches page.')} />
       </section>
 
       <ConfirmDialog
         open={Boolean(deleting)}
         danger
-        title={`Delete ${deleting?.name ?? 'this form'}?`}
-        confirmLabel="Delete form"
+        title={tx('Delete {{value}}?', { value: deleting?.name ?? tx('this form') })}
+        confirmLabel={tx('Delete form')}
         loading={busyDelete}
         onCancel={() => setDeleting(null)}
         onConfirm={remove}
       >
         {deleting?.branchIds.length || deleting?.isDefault
-          ? 'Branches using it print with the default form from now on (or the standard invoice if it was the default). This cannot be undone.'
-          : 'No branch uses it. This cannot be undone.'}
+          ? tx('Branches using it print with the default form from now on (or the standard invoice if it was the default). This cannot be undone.')
+          : tx('No branch uses it. This cannot be undone.')}
       </ConfirmDialog>
     </div>
   );

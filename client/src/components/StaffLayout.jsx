@@ -8,6 +8,7 @@ import Logo from './Logo.jsx';
 import MaintenanceBanner from './MaintenanceBanner.jsx';
 import SettingsMenu from './SettingsMenu.jsx';
 import { cx, useToast } from './ui';
+import { tx } from '../lib/text.js';
 
 const paths = {
   doc: 'M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h8',
@@ -56,7 +57,7 @@ function SideLink({ to, label, icon, end }) {
         <>
           <span className={cx('h-4 w-0.5 rounded-full transition-colors', isActive ? 'bg-accent-300' : 'bg-transparent')} aria-hidden="true" />
           <StaffIcon name={icon} />
-          {label}
+          {tx(label)}
         </>
       )}
     </NavLink>
@@ -74,15 +75,15 @@ function Sidebar({ onSignOut }) {
 
       <div className="mx-5 border-y border-paper/10 py-4">
         <p className="font-display text-lg text-paper">{user.name}</p>
-        <p className="mt-0.5 text-[0.65rem] uppercase tracking-[0.22em] text-accent-300">{roleLabel[user.role]}</p>
-        <p className="mt-1 text-xs text-primary-300">{user.role === 'SUPER_ADMIN' ? 'All branches' : user.branchName}</p>
+        <p className="mt-0.5 text-[0.65rem] uppercase tracking-[0.22em] text-accent-300">{tx(roleLabel[user.role])}</p>
+        <p className="mt-1 text-xs text-primary-300">{user.role === 'SUPER_ADMIN' ? tx('All branches') : user.branchName}</p>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Staff">
-        <SideLink to={roleHome[user.role]} label="Overview" icon="home" end />
+      <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label={tx('Staff')}>
+        <SideLink to={roleHome[user.role]} label={tx('Overview')} icon="home" end />
         {groups.map((g) => (
           <div key={g.title} className="mt-6">
-            <p className="px-3 pb-2 text-[0.6rem] uppercase tracking-[0.28em] text-primary-400">{g.title}</p>
+            <p className="px-3 pb-2 text-[0.6rem] uppercase tracking-[0.28em] text-primary-400">{tx(g.title)}</p>
             <div className="space-y-0.5">
               {g.items.map((item) => <SideLink key={item.to} {...item} end />)}
             </div>
@@ -93,11 +94,11 @@ function Sidebar({ onSignOut }) {
       <div className="space-y-0.5 border-t border-paper/10 px-3 py-4">
         <Link to="/" className="flex items-center gap-3 px-3 py-2.5 text-sm text-primary-300 hover:text-paper">
           <span className="w-0.5" aria-hidden="true" />
-          <StaffIcon name="site" /> Public site
+          <StaffIcon name="site" /> {tx('Public site')}
         </Link>
         <button type="button" onClick={onSignOut} className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-primary-300 hover:text-paper">
           <span className="w-0.5" aria-hidden="true" />
-          <StaffIcon name="out" /> Log out
+          <StaffIcon name="out" /> {tx('Log out')}
         </button>
       </div>
     </div>
@@ -164,7 +165,7 @@ export default function StaffLayout() {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
       <a href="#staff-main" className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:bg-paper focus:px-4 focus:py-2">
-        Skip to content
+        {tx('Skip to content')}
       </a>
 
       {/* Desktop side menu */}
@@ -174,8 +175,8 @@ export default function StaffLayout() {
 
       {/* Mobile drawer */}
       {drawer && (
-        <div ref={drawerRef} className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Staff menu">
-          <button type="button" tabIndex={-1} aria-label="Close menu" className="absolute inset-0 animate-fade-in bg-night/60" onClick={() => setDrawer(false)} />
+        <div ref={drawerRef} className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={tx('Staff menu')}>
+          <button type="button" tabIndex={-1} aria-label={tx('Close menu')} className="absolute inset-0 animate-fade-in bg-night/60" onClick={() => setDrawer(false)} />
           <aside className="on-night relative h-full w-72 max-w-[85%] animate-fade-in bg-night shadow-pop">
             <Sidebar onSignOut={signOut} />
           </aside>
@@ -189,7 +190,7 @@ export default function StaffLayout() {
             ref={openerRef}
             type="button"
             className="-ms-2 flex h-11 w-11 items-center justify-center lg:hidden"
-            aria-label="Open menu"
+            aria-label={tx('Open menu')}
             aria-expanded={drawer}
             onClick={() => setDrawer(true)}
           >
@@ -197,7 +198,7 @@ export default function StaffLayout() {
               <path d="M3 8h18M3 16h18" />
             </svg>
           </button>
-          <p className="eyebrow text-primary-500">Beyond Borders · Staff</p>
+          <p className="eyebrow text-primary-500">{tx('Beyond Borders · Staff')}</p>
           <div className="ms-auto">
             <SettingsMenu />
           </div>

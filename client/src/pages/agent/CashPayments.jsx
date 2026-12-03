@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { useBranches } from '../../lib/useBranches.js';
 import { Alert, Badge, Button, Modal, Select, Table, formatPrice, useToast } from '../../components/ui';
+import { tx } from '../../lib/text.js';
 
 // The list refreshes on its own, so a customer who just chose this branch appears without reloading.
 const REFRESH_MS = 10_000;
@@ -27,37 +28,35 @@ function TakeCashDialog({ request, onClose, onIssued }) {
 
   if (state.issued) {
     return (
-      <Modal open onClose={onClose} title={`Code for booking ${state.issued.reference}`}>
+      <Modal open onClose={onClose} title={tx('Code for booking {{reference}}', { reference: state.issued.reference })}>
         <div className="mt-4 space-y-4 text-primary-800">
-          <p className="text-center font-mono text-5xl font-semibold tracking-[0.3em] text-primary-900 tabular-nums" aria-label={`Code ${state.issued.code.split('').join(' ')}`}>
+          <p className="text-center font-mono text-5xl font-semibold tracking-[0.3em] text-primary-900 tabular-nums" aria-label={tx('Code {{value}}', { value: state.issued.code.split('').join(' ') })}>
             {state.issued.code}
           </p>
           <p>
-            Type this code on the customer&apos;s screen, in the confirmation code field. It works once, until {clockTime(state.issued.expiresAt)}. The booking is confirmed as soon as it is
-            typed, and the {formatPrice(state.issued.amount)} cash payment is recorded under your name.
+            {tx('Type this code on the customer\'s screen, in the confirmation code field. It works once, until {{expiresAt}}. The booking is confirmed as soon as it is typed, and the {{amount}} cash payment is recorded under your name.', { expiresAt: clockTime(state.issued.expiresAt), amount: formatPrice(state.issued.amount) })}
           </p>
           <div className="flex justify-end">
-            <Button onClick={onClose}>Done</Button>
+            <Button onClick={onClose}>{tx('Done')}</Button>
           </div>
         </div>
       </Modal>
     );
   }
   return (
-    <Modal open onClose={onClose} title={`Take ${formatPrice(b.totalPrice)} in cash`} dismissible={!state.busy}>
+    <Modal open onClose={onClose} title={tx('Take {{totalPrice}} in cash', { totalPrice: formatPrice(b.totalPrice) })} dismissible={!state.busy}>
       <div className="mt-4 space-y-4 text-primary-800">
         <p>
-          Count {formatPrice(b.totalPrice)} from {b.customerName ?? 'the customer'} for booking <strong className="font-mono">{b.reference}</strong> first. Then get the code and type it
-          on their screen.
+          {tx('Count {{totalPrice}} from {{value}} for booking', { totalPrice: formatPrice(b.totalPrice), value: b.customerName ?? tx('the customer') })} <strong className="font-mono">{b.reference}</strong> {tx('first. Then get the code and type it on their screen.')}
         </p>
-        {request.codeReady && <Alert tone="info" title={`${request.codeIssuedBy ?? 'Someone'} already has a code`}>A new code replaces it.</Alert>}
+        {request.codeReady && <Alert tone="info" title={tx('{{value}} already has a code', { value: request.codeIssuedBy ?? tx('Someone') })}>{tx('A new code replaces it.')}</Alert>}
         {state.error && <Alert tone="danger" title={state.error} />}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onClose} disabled={state.busy}>
-            Cancel
+            {tx('Cancel')}
           </Button>
           <Button variant="accent" onClick={getCode} loading={state.busy}>
-            I have the cash, get the code
+            {tx('I have the cash, get the code')}
           </Button>
         </div>
       </div>
@@ -88,7 +87,7 @@ export default function CashPayments() {
   const columns = [
     {
       key: 'ref',
-      header: 'Booking',
+      header: tx('Booking'),
       render: (r) =>
         r.booking ? (
           <Link className="font-mono font-semibold underline-offset-2 hover:underline" to={`/agent/bookings/${r.booking.reference}`}>
@@ -98,25 +97,25 @@ export default function CashPayments() {
           '—'
         ),
     },
-    { key: 'customer', header: 'Customer', render: (r) => r.booking?.customerName ?? '—' },
-    { key: 'trip', header: 'Trip', render: (r) => <span className="block max-w-[14rem] truncate">{r.booking?.tripTitle ?? '—'}</span> },
-    ...(isSuper ? [{ key: 'branch', header: 'Branch', render: (r) => r.branch.name }] : []),
-    { key: 'since', header: 'Waiting since', render: (r) => clockTime(r.createdAt) },
-    { key: 'hold', header: 'Places held until', render: (r) => (r.booking ? clockTime(r.booking.holdUntil) : '—') },
-    { key: 'amount', header: 'Amount', align: 'right', render: (r) => <span className="tabular-nums">{r.booking ? formatPrice(r.booking.totalPrice) : '—'}</span> },
+    { key: 'customer', header: tx('Customer'), render: (r) => r.booking?.customerName ?? '—' },
+    { key: 'trip', header: tx('Trip'), render: (r) => <span className="block max-w-[14rem] truncate">{r.booking?.tripTitle ?? '—'}</span> },
+    ...(isSuper ? [{ key: 'branch', header: tx('Branch'), render: (r) => r.branch.name }] : []),
+    { key: 'since', header: tx('Waiting since'), render: (r) => clockTime(r.createdAt) },
+    { key: 'hold', header: tx('Places held until'), render: (r) => (r.booking ? clockTime(r.booking.holdUntil) : '—') },
+    { key: 'amount', header: tx('Amount'), align: 'right', render: (r) => <span className="tabular-nums">{r.booking ? formatPrice(r.booking.totalPrice) : '—'}</span> },
     {
       key: 'action',
-      header: <span className="sr-only">Action</span>,
+      header: <span className="sr-only">{tx('Action')}</span>,
       align: 'right',
       render: (r) => (
         <div className="flex flex-wrap items-center justify-end gap-2">
           {r.codeReady && (
             <Badge tone="warning" icon="◷">
-              Code with {r.codeIssuedBy ?? 'staff'} until {clockTime(r.codeExpiresAt)}
+              {tx('Code with {{value}} until {{codeExpiresAt}}', { value: r.codeIssuedBy ?? tx('staff'), codeExpiresAt: clockTime(r.codeExpiresAt) })}
             </Badge>
           )}
           <Button size="sm" variant={r.codeReady ? 'secondary' : 'primary'} onClick={() => setTaking(r)}>
-            {r.codeReady ? 'New code' : 'Cash received'}
+            {r.codeReady ? tx('New code') : tx('Cash received')}
           </Button>
         </div>
       ),
@@ -126,28 +125,27 @@ export default function CashPayments() {
   return (
     <div className="space-y-6">
       <header>
-        <p className="eyebrow text-accent-700">Front desk</p>
-        <h1 className="mt-2 text-4xl">Cash payments</h1>
+        <p className="eyebrow text-accent-700">{tx('Front desk')}</p>
+        <h1 className="mt-2 text-4xl">{tx('Cash payments')}</h1>
         <p className="mt-2 max-w-2xl text-primary-600">
-          Customers who chose to pay cash at {isSuper ? 'a branch' : 'your branch'}. Take the cash, get the code and type it on the customer&apos;s screen: their booking is confirmed
-          there. To record cash yourself, use the booking&apos;s page; no code is needed.
+          {tx('Customers who chose to pay cash at {{value}}. Take the cash, get the code and type it on the customer\'s screen: their booking is confirmed there. To record cash yourself, use the booking\'s page; no code is needed.', { value: isSuper ? tx('a branch') : tx('your branch') })}
         </p>
       </header>
 
       {isSuper && (
         <Select
-          label="Branch"
+          label={tx('Branch')}
           className="w-56"
           value={branchId}
           onChange={(e) => setBranchId(e.target.value)}
-          options={[{ value: '', label: 'Every branch' }, ...branches.filter((b) => b.active).map((b) => ({ value: String(b.id), label: b.name }))]}
+          options={[{ value: '', label: tx('Every branch') }, ...branches.filter((b) => b.active).map((b) => ({ value: String(b.id), label: b.name }))]}
         />
       )}
 
       {state.error ? (
-        <Alert tone="danger" title="We could not load the cash payments">{state.error}</Alert>
+        <Alert tone="danger" title={tx('We could not load the cash payments')}>{state.error}</Alert>
       ) : (
-        <Table columns={columns} rows={state.requests} caption="Customers waiting to pay cash" empty={state.loading ? 'Loading…' : 'Nobody is waiting to pay cash.'} />
+        <Table columns={columns} rows={state.requests} caption={tx('Customers waiting to pay cash')} empty={state.loading ? tx('Loading…') : tx('Nobody is waiting to pay cash.')} />
       )}
 
       {taking && (
@@ -157,7 +155,7 @@ export default function CashPayments() {
             setTaking(null);
             load();
           }}
-          onIssued={() => toast.success('Code ready', 'Type it on the customer’s screen.')}
+          onIssued={() => toast.success(tx('Code ready'), tx('Type it on the customer’s screen.'))}
         />
       )}
     </div>

@@ -1,6 +1,9 @@
 // KAN-116: the Arabic of every text shown with tx() (lib/text.js). The key is the English text, {{variables}} included.
 // text.test.js fails when a text has no Arabic, when an Arabic text misses a variable, or when an entry is unused.
+import { arabicStaffText } from './arabicStaffText.js';
+
 export const arabicText = {
+  ...arabicStaffText,
   // Words inside sentences
   place: 'مكان',
   places: 'أماكن',

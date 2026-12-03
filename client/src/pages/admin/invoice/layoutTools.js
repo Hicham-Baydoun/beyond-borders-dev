@@ -1,6 +1,7 @@
 // Helpers for the invoice form designer (/admin/invoice-forms/:id). Positions are PDF points, as in
 // shared/invoiceLayout.js; the page is drawn SCALE screen pixels per point.
 import { INVOICE_PAGE, designedHeight } from '@bb/shared';
+import { tx } from '../../../lib/text.js';
 
 export const PAGE = INVOICE_PAGE;
 export const SCALE = 1.2;
@@ -31,7 +32,7 @@ function placed(el, at) {
 
 export const fieldElement = (ref, at) =>
   placed({ id: newId(), type: 'field', x: 0, y: 0, width: 200, field: ref, label: '', size: 10, bold: false, align: 'left' }, at);
-export const textElement = (at) => placed({ id: newId(), type: 'text', x: 0, y: 0, width: 200, text: 'New text', size: 10, bold: false, align: 'left' }, at);
+export const textElement = (at) => placed({ id: newId(), type: 'text', x: 0, y: 0, width: 200, text: tx('New text'), size: 10, bold: false, align: 'left' }, at);
 export const lineElement = (at) => placed({ id: newId(), type: 'line', x: 0, y: 0, width: 495 }, at);
 export const logoElement = (at) => placed({ id: newId(), type: 'logo', x: 0, y: 0, width: 110 }, at);
 
@@ -45,10 +46,10 @@ export const copyLayout = (layout) => layout.elements.map((el) => ({ ...el, id: 
 
 // What an element is, for screen readers and the properties panel.
 export function describe(el, entities) {
-  if (el.type === 'text') return `Text: ${el.text}`;
-  if (el.type === 'line') return 'Line';
-  if (el.type === 'logo') return 'Agency logo';
-  if (el.type === 'table') return `Table: ${entityOf(entities, el.entity)?.label ?? el.entity}`;
+  if (el.type === 'text') return tx('Text: {{text}}', { text: el.text });
+  if (el.type === 'line') return tx('Line');
+  if (el.type === 'logo') return tx('Agency logo');
+  if (el.type === 'table') return tx('Table: {{value}}', { value: entityOf(entities, el.entity)?.label ?? el.entity });
   const { entity, field } = fieldOf(entities, el.field);
-  return `Field: ${entity?.label ?? '?'} › ${field?.label ?? el.field}`;
+  return tx('Field: {{value}} › {{value2}}', { value: entity?.label ?? '?', value2: field?.label ?? el.field });
 }

@@ -1,6 +1,7 @@
 // A badge always shows text and an icon next to its color, so color is never the only signal.
 import { cx } from './cx.js';
 import { useTranslation } from 'react-i18next';
+import { tx } from '../../lib/text.js';
 
 const tones = {
   neutral: 'bg-slate-100 text-slate-700 ring-slate-200',
@@ -21,7 +22,7 @@ export default function Badge({ tone = 'neutral', icon, className, children }) {
       )}
     >
       {icon && <span aria-hidden="true">{icon}</span>}
-      {children}
+      {tx(children)}
     </span>
   );
 }

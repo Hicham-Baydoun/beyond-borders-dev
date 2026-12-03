@@ -11,6 +11,7 @@ import FieldPalette from './invoice/FieldPalette.jsx';
 import LayoutCanvas from './invoice/LayoutCanvas.jsx';
 import ElementProperties from './invoice/ElementProperties.jsx';
 import { PAGE, addColumn, copyLayout, entityOf, fieldElement, lineElement, logoElement, newId, nextY, tableElement, textElement } from './invoice/layoutTools.js';
+import { tx } from '../../lib/text.js';
 
 const problemOf = (err) => [err.message, ...Object.values(err.details ?? {}).flat().filter((m) => typeof m === 'string' && m !== err.message)].slice(0, 2).join(' ');
 const snapshot = (name, elements) => JSON.stringify({ name: name.trim(), elements });
@@ -85,7 +86,7 @@ export default function InvoiceFormEditor() {
     if (!entity.many) return put(fieldElement(`${entity.key}.${item.field}`, spot));
     // A field of a list: a column of the selected table of that list, or a new table.
     if (!at && selected?.type === 'table' && selected.entity === entity.key) {
-      if (selected.columns.some((c) => c.field === item.field)) return toast.info('Already a column', 'This table already has that column.');
+      if (selected.columns.some((c) => c.field === item.field)) return toast.info(tx('Already a column'), tx('This table already has that column.'));
       if (selected.columns.length >= 10) return toast.error('Too many columns', 'A table can have at most 10 columns.');
       return update(selected.id, { columns: addColumn(selected, entity, item.field).columns });
     }
@@ -97,7 +98,7 @@ export default function InvoiceFormEditor() {
     try {
       const body = { name: name.trim(), layout: { elements } };
       const r = isNew ? await api('/admin/invoice-forms', { method: 'POST', body }) : await api(`/admin/invoice-forms/${id}`, { method: 'PATCH', body });
-      toast.success('Form saved', r.message);
+      toast.success(tx('Form saved'), r.message);
       setSaved(snapshot(r.form.name, r.form.layout.elements));
       setState((s) => ({ ...s, form: r.form }));
       if (isNew) {
@@ -123,41 +124,41 @@ export default function InvoiceFormEditor() {
     }
   }
 
-  if (state.loading) return <div className="flex justify-center py-16"><Spinner label="Loading the invoice form" /></div>;
+  if (state.loading) return <div className="flex justify-center py-16"><Spinner label={tx('Loading the invoice form')} /></div>;
   if (state.error) {
-    return <Alert tone="danger" title="We could not open this form" action={<Button size="sm" variant="secondary" to="/admin/invoice-forms">Back to the forms</Button>}>{state.error}</Alert>;
+    return <Alert tone="danger" title={tx('We could not open this form')} action={<Button size="sm" variant="secondary" to="/admin/invoice-forms">{tx('Back to the forms')}</Button>}>{state.error}</Alert>;
   }
 
   const form = state.form;
   const users = form ? form.branchIds.length : 0;
   return (
     <div className="space-y-6">
-      <Link to="/admin/invoice-forms" className="text-sm font-semibold text-primary-700 hover:text-primary-900">← Invoice forms</Link>
+      <Link to="/admin/invoice-forms" className="text-sm font-semibold text-primary-700 hover:text-primary-900">{tx('← Invoice forms')}</Link>
       <header className="space-y-2">
-        <p className="eyebrow text-accent-700">Invoice form</p>
-        <h1 className="mt-2 text-4xl">{isNew ? 'New invoice form' : form.name}</h1>
+        <p className="eyebrow text-accent-700">{tx('Invoice form')}</p>
+        <h1 className="mt-2 text-4xl">{isNew ? tx('New invoice form') : form.name}</h1>
         <p className="flex flex-wrap items-center gap-2 text-sm text-primary-700">
           {isNew ? (
-            'It starts from the standard layout. After saving, choose the branches that print with it on the forms page.'
+            tx('It starts from the standard layout. After saving, choose the branches that print with it on the forms page.')
           ) : (
             <>
-              {form.isDefault && <Badge tone="success">Default form</Badge>}
-              {users ? `Printed by ${users} branch${users === 1 ? '' : 'es'}: saving changes their invoices at once.` : !form.isDefault && 'No branch prints with it yet.'}
+              {form.isDefault && <Badge tone="success">{tx('Default form')}</Badge>}
+              {users ? (users === 1 ? tx('Printed by 1 branch: saving changes their invoices at once.') : tx('Printed by {{users}} branches: saving changes their invoices at once.', { users })) : !form.isDefault && tx('No branch prints with it yet.')}
             </>
           )}
-          {dirty && !isNew && <Badge tone="warning">Unsaved changes</Badge>}
+          {dirty && !isNew && <Badge tone="warning">{tx('Unsaved changes')}</Badge>}
         </p>
       </header>
 
       <div className="flex flex-wrap items-end gap-2">
-        <Input label="Form name" className="w-full sm:w-72" maxLength={80} required value={name} onChange={(e) => setName(e.target.value)} placeholder="For example Hamra invoice" />
-        <Button variant="secondary" onClick={() => { setElements(copyLayout(STANDARD_INVOICE_LAYOUT)); setSelectedId(null); }}>Start from the standard layout</Button>
-        <Button variant="ghost" disabled={!elements.length} onClick={() => { setElements([]); setSelectedId(null); }}>Clear the page</Button>
-        {!isNew && <Button variant="ghost" disabled={!dirty} onClick={load}>Undo changes</Button>}
+        <Input label={tx('Form name')} className="w-full sm:w-72" maxLength={80} required value={name} onChange={(e) => setName(e.target.value)} placeholder={tx('For example Hamra invoice')} />
+        <Button variant="secondary" onClick={() => { setElements(copyLayout(STANDARD_INVOICE_LAYOUT)); setSelectedId(null); }}>{tx('Start from the standard layout')}</Button>
+        <Button variant="ghost" disabled={!elements.length} onClick={() => { setElements([]); setSelectedId(null); }}>{tx('Clear the page')}</Button>
+        {!isNew && <Button variant="ghost" disabled={!dirty} onClick={load}>{tx('Undo changes')}</Button>}
         <span className="hidden flex-1 lg:block" />
-        <Input label="Preview with booking" className="w-40" maxLength={6} placeholder="Sample" value={reference} onChange={(e) => setReference(e.target.value)} hint="Empty: a sample booking" />
-        <Button variant="secondary" disabled={!elements.length} loading={busy === 'preview'} onClick={openPreview}>Preview PDF</Button>
-        <Button disabled={!elements.length || !name.trim() || (!dirty && !isNew)} loading={busy === 'save'} onClick={save}>Save form</Button>
+        <Input label={tx('Preview with booking')} className="w-40" maxLength={6} placeholder={tx('Sample')} value={reference} onChange={(e) => setReference(e.target.value)} hint={tx('Empty: a sample booking')} />
+        <Button variant="secondary" disabled={!elements.length} loading={busy === 'preview'} onClick={openPreview}>{tx('Preview PDF')}</Button>
+        <Button disabled={!elements.length || !name.trim() || (!dirty && !isNew)} loading={busy === 'save'} onClick={save}>{tx('Save form')}</Button>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[15rem_minmax(0,1fr)_17rem]">
@@ -180,12 +181,12 @@ export default function InvoiceFormEditor() {
         />
       </div>
 
-      <Modal open={Boolean(preview)} onClose={() => setPreview(null)} title="Invoice preview">
+      <Modal open={Boolean(preview)} onClose={() => setPreview(null)} title={tx('Invoice preview')}>
         {preview && (
           <div className="space-y-3">
-            <iframe title="Invoice preview" src={preview} className="h-[70vh] w-full border border-primary-900/10 bg-white" />
+            <iframe title={tx('Invoice preview')} src={preview} className="h-[70vh] w-full border border-primary-900/10 bg-white" />
             <p className="text-sm">
-              Not showing? <a className="font-semibold underline" href={preview} target="_blank" rel="noreferrer">Open the preview in a new tab</a>.
+              {tx('Not showing?')} <a className="font-semibold underline" href={preview} target="_blank" rel="noreferrer">{tx('Open the preview in a new tab')}</a>.
             </p>
           </div>
         )}

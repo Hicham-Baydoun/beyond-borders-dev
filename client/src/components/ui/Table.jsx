@@ -9,7 +9,7 @@ export default function Table({ columns, rows, rowKey = 'id', caption, empty = t
     // counts it toward the page width and the page scrolls sideways.
     <div className={cx('relative overflow-x-auto rounded-2xl border border-slate-200 bg-surface shadow-card', className)}>
       <table className="min-w-full divide-y divide-slate-200 text-sm">
-        {caption && <caption className="sr-only">{caption}</caption>}
+        {caption && <caption className="sr-only">{tx(caption)}</caption>}
         <thead className="bg-slate-50">
           <tr>
             {columns.map((c) => (
@@ -21,7 +21,7 @@ export default function Table({ columns, rows, rowKey = 'id', caption, empty = t
                   c.align === 'right' && 'text-end',
                 )}
               >
-                {c.header}
+                {tx(c.header)}
               </th>
             ))}
           </tr>

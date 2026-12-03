@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { Badge, Input } from '../../../components/ui';
 import { DRAG_TYPE } from './layoutTools.js';
+import { tx } from '../../../lib/text.js';
 
 const drag = (item) => (e) => {
   e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(item));
@@ -35,16 +36,16 @@ export default function FieldPalette({ entities, selectedTable, onAdd }) {
   return (
     <aside aria-labelledby="palette-title" className="space-y-4">
       <div>
-        <h2 id="palette-title" className="text-xl">Fields</h2>
-        <p className="mt-1 text-xs text-primary-600">Drag a field onto the page, or click it to add it under the last element.</p>
+        <h2 id="palette-title" className="text-xl">{tx('Fields')}</h2>
+        <p className="mt-1 text-xs text-primary-600">{tx('Drag a field onto the page, or click it to add it under the last element.')}</p>
       </div>
-      <Input label="Find a field" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="For example email" />
+      <Input label={tx('Find a field')} type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={tx('For example email')} />
 
       <div className="border border-primary-900/10">
-        <p className="border-b border-primary-900/10 bg-primary-50 px-2 py-1.5 text-xs font-semibold uppercase tracking-wider text-primary-600">Layout</p>
-        <Item item={{ kind: 'text' }} onAdd={onAdd}>Text</Item>
-        <Item item={{ kind: 'line' }} onAdd={onAdd}>Line</Item>
-        <Item item={{ kind: 'logo' }} onAdd={onAdd}>Agency logo</Item>
+        <p className="border-b border-primary-900/10 bg-primary-50 px-2 py-1.5 text-xs font-semibold uppercase tracking-wider text-primary-600">{tx('Layout')}</p>
+        <Item item={{ kind: 'text' }} onAdd={onAdd}>{tx('Text')}</Item>
+        <Item item={{ kind: 'line' }} onAdd={onAdd}>{tx('Line')}</Item>
+        <Item item={{ kind: 'logo' }} onAdd={onAdd}>{tx('Agency logo')}</Item>
       </div>
 
       <div className="border border-primary-900/10">
@@ -56,20 +57,20 @@ export default function FieldPalette({ entities, selectedTable, onAdd }) {
             <details key={e.key} open={term ? true : undefined} className="border-b border-primary-900/10 last:border-b-0">
               <summary className="flex cursor-pointer items-center gap-2 px-2 py-2 text-sm font-semibold text-primary-900">
                 {e.label}
-                {e.many && <Badge tone="neutral">list</Badge>}
-                {!e.fromDatabase && <span className="text-xs font-normal text-primary-500">computed</span>}
+                {e.many && <Badge tone="neutral">{tx('list')}</Badge>}
+                {!e.fromDatabase && <span className="text-xs font-normal text-primary-500">{tx('computed')}</span>}
               </summary>
               <div className="pb-2">
                 {e.many && (
                   <Item item={{ kind: 'table', entity: e.key }} onAdd={onAdd}>
-                    <span className="font-semibold text-accent-800">+ Add as a table</span>
+                    <span className="font-semibold text-accent-800">{tx('+ Add as a table')}</span>
                   </Item>
                 )}
-                {e.many && <p className="px-2 pb-1 text-xs text-primary-500">{tableSelected ? 'Click a field to add it as a column of the selected table.' : 'Fields of a list are table columns.'}</p>}
+                {e.many && <p className="px-2 pb-1 text-xs text-primary-500">{tableSelected ? tx('Click a field to add it as a column of the selected table.') : tx('Fields of a list are table columns.')}</p>}
                 <ul>
                   {fields.map((f) => (
                     <li key={f.key}>
-                      <Item item={{ kind: 'field', entity: e.key, field: f.key }} onAdd={onAdd} title={f.sample ? `Example: ${f.sample}` : undefined}>
+                      <Item item={{ kind: 'field', entity: e.key, field: f.key }} onAdd={onAdd} title={f.sample ? tx('Example: {{sample}}', { sample: f.sample }) : undefined}>
                         <span className="ps-2">{f.label}</span>
                         <span className="max-w-[45%] truncate text-xs text-primary-500">{f.sample}</span>
                       </Item>

@@ -30,7 +30,7 @@ export default function Modal({ open, onClose, title, children, footer, dismissi
     >
       <div className="p-6">
         <h2 id={titleId} className="text-lg font-semibold">
-          {title}
+          {tx(title)}
         </h2>
         <div className="mt-2 text-sm text-slate-600">{children}</div>
       </div>

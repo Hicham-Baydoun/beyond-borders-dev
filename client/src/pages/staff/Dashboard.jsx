@@ -8,8 +8,9 @@ import { StaffIcon } from '../../components/StaffLayout.jsx';
 import { roleAllows } from '@bb/shared';
 import Overview from './Overview.jsx';
 import { NeedsAttention } from '../admin/Alerts.jsx';
+import { tx } from '../../lib/text.js';
 
-const greeting = (h) => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
+const greeting = (h) => (h < 12 ? tx('Good morning') : h < 18 ? tx('Good afternoon') : tx('Good evening'));
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -24,7 +25,7 @@ export default function Dashboard() {
         <h1 className="mt-3 text-4xl sm:text-5xl">
           {greeting(now.getHours())}, <em>{user.name.split(' ')[0]}</em>.
         </h1>
-        <p className="mt-3 text-primary-600">You are signed in as {roleLabel[user.role].toLowerCase()}. Here is everything you can open.</p>
+        <p className="mt-3 text-primary-600">{tx('You are signed in as {{value}}. Here is everything you can open.', { value: tx(roleLabel[user.role]).toLowerCase() })}</p>
       </header>
 
       {roleAllows(user.role, ['ADMINISTRATOR']) && <NeedsAttention />}
@@ -33,7 +34,7 @@ export default function Dashboard() {
 
       {groups.map((g) => (
         <section key={g.title} aria-labelledby={`g-${g.title}`}>
-          <h2 id={`g-${g.title}`} className="eyebrow font-sans text-primary-500">{g.title}</h2>
+          <h2 id={`g-${g.title}`} className="eyebrow font-sans text-primary-500">{tx(g.title)}</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {g.items.map((item) => (
               <Link key={item.to} to={item.to} className="group flex gap-4 border border-primary-900/10 bg-surface p-5 transition-colors hover:border-accent-600/40 hover:bg-paper">
@@ -41,8 +42,8 @@ export default function Dashboard() {
                   <StaffIcon name={item.icon} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block font-display text-xl text-primary-900">{item.label}</span>
-                  <span className="mt-1 block text-xs text-primary-500">{item.built ? 'Open' : `Being built in ${item.ticket}`}</span>
+                  <span className="block font-display text-xl text-primary-900">{tx(item.label)}</span>
+                  <span className="mt-1 block text-xs text-primary-500">{item.built ? tx('Open') : tx('Being built in {{ticket}}', { ticket: item.ticket })}</span>
                 </span>
                 <span aria-hidden="true" className="ms-auto self-center text-primary-400 transition-transform group-hover:translate-x-1">→</span>
               </Link>

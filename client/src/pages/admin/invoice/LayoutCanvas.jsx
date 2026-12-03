@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { INVOICE_LINE_HEIGHT, INVOICE_LOGO_RATIO, INVOICE_ROW_HEIGHT, INVOICE_SAMPLE_ROWS } from '@bb/shared';
 import { cx } from '../../../components/ui';
 import { DRAG_TYPE, PAGE, SCALE, clamp, describe, entityOf, fieldOf, snap } from './layoutTools.js';
+import { tx } from '../../../lib/text.js';
 
 const FONT = 'Helvetica, Arial, sans-serif';
 const px = (points) => points * SCALE;
@@ -82,7 +83,7 @@ export default function LayoutCanvas({ elements, entities, selectedId, onSelect,
     <div className="min-w-0 overflow-auto border border-primary-900/10 bg-primary-50 p-4">
       <div
         ref={page}
-        aria-label="Invoice page (A4)"
+        aria-label={tx('Invoice page (A4)')}
         role="region"
         className="relative mx-auto bg-white shadow-md"
         style={{ width: px(PAGE.width), height: px(PAGE.height) }}
@@ -104,7 +105,7 @@ export default function LayoutCanvas({ elements, entities, selectedId, onSelect,
         <div aria-hidden="true" className="pointer-events-none absolute border border-dashed border-primary-900/10" style={{ left: px(PAGE.margin), top: px(PAGE.margin), width: px(PAGE.width - 2 * PAGE.margin), height: px(PAGE.height - 2 * PAGE.margin) }} />
         {elements.length === 0 && (
           <p className="pointer-events-none absolute inset-x-0 top-1/3 px-8 text-center text-sm text-primary-500">
-            Drag fields here from the list, or start from the standard layout.
+            {tx('Drag fields here from the list, or start from the standard layout.')}
           </p>
         )}
         {elements.map((el) => {
@@ -129,7 +130,7 @@ export default function LayoutCanvas({ elements, entities, selectedId, onSelect,
               {selected && (
                 <span
                   aria-hidden="true"
-                  title="Drag to change the width"
+                  title={tx('Drag to change the width')}
                   className="absolute -right-1.5 top-0 h-full min-h-[12px] w-3 cursor-ew-resize bg-accent-600/70"
                   onPointerDown={(e) => begin(e, el, 'resize')}
                 />

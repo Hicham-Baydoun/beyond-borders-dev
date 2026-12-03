@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Alert, Badge, Button, Table, useToast } from '../../components/ui';
+import { mark, tx } from '../../lib/text.js';
 
 const TABS = [
-  { key: 'FAILED', label: 'Failed' },
-  { key: 'WAITING', label: 'Waiting' },
-  { key: 'SENT', label: 'Sent' },
+  { key: 'FAILED', label: mark('Failed') },
+  { key: 'WAITING', label: mark('Waiting') },
+  { key: 'SENT', label: mark('Sent') },
 ];
 // ENH-12 (KAN-117): emails and WhatsApp messages share the outbox.
 const CHANNELS = [
-  { key: '', label: 'All' },
-  { key: 'EMAIL', label: 'Email' },
+  { key: '', label: mark('All') },
+  { key: 'EMAIL', label: mark('Email') },
   { key: 'WHATSAPP', label: 'WhatsApp' },
 ];
-const TONE = { SENT: ['success', '✓', 'Sent'], WAITING: ['warning', '◷', 'Waiting'], FAILED: ['danger', '✕', 'Failed'] };
+const TONE = { SENT: ['success', '✓', mark('Sent')], WAITING: ['warning', '◷', mark('Waiting')], FAILED: ['danger', '✕', mark('Failed')] };
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 
 export default function EmailOutbox() {
@@ -43,7 +44,7 @@ export default function EmailOutbox() {
     setBusy(email.id);
     try {
       const r = await api(`/admin/emails/${email.id}/resend`, { method: 'POST' });
-      toast.success('Resent', r.message);
+      toast.success(tx('Resent'), r.message);
       setReloads((n) => n + 1);
     } catch (err) {
       toast.error('Not resent', err.message);
@@ -53,37 +54,37 @@ export default function EmailOutbox() {
   };
 
   const columns = [
-    { key: 'channel', header: 'By', render: (e) => (e.channel === 'WHATSAPP' ? 'WhatsApp' : 'Email') },
-    { key: 'to', header: 'To', render: (e) => e.recipient },
-    { key: 'subject', header: 'Subject', render: (e) => <span className="block max-w-[22rem] truncate">{e.subject}</span> },
-    { key: 'status', header: 'Status', render: (e) => { const [tone, icon, text] = TONE[e.status]; return <Badge tone={tone} icon={icon}>{text}</Badge>; } },
-    { key: 'attempts', header: 'Tries', align: 'right', render: (e) => e.attempts },
-    { key: 'when', header: tab === 'SENT' ? 'Sent' : 'Queued', render: (e) => when(tab === 'SENT' ? e.sentAt : e.createdAt) },
-    ...(tab === 'WAITING' ? [{ key: 'next', header: 'Next try', render: (e) => when(e.nextTryAt) }] : []),
-    ...(tab === 'FAILED' ? [{ key: 'action', header: <span className="sr-only">Action</span>, align: 'right', render: (e) => <Button size="sm" loading={busy === e.id} onClick={() => resend(e)}>Resend</Button> }] : []),
+    { key: 'channel', header: tx('By'), render: (e) => (e.channel === 'WHATSAPP' ? 'WhatsApp' : tx('Email')) },
+    { key: 'to', header: tx('To'), render: (e) => e.recipient },
+    { key: 'subject', header: tx('Subject'), render: (e) => <span className="block max-w-[22rem] truncate">{e.subject}</span> },
+    { key: 'status', header: tx('Status'), render: (e) => { const [tone, icon, text] = TONE[e.status]; return <Badge tone={tone} icon={icon}>{text}</Badge>; } },
+    { key: 'attempts', header: tx('Tries'), align: 'right', render: (e) => e.attempts },
+    { key: 'when', header: tab === 'SENT' ? tx('Sent') : tx('Queued'), render: (e) => when(tab === 'SENT' ? e.sentAt : e.createdAt) },
+    ...(tab === 'WAITING' ? [{ key: 'next', header: tx('Next try'), render: (e) => when(e.nextTryAt) }] : []),
+    ...(tab === 'FAILED' ? [{ key: 'action', header: <span className="sr-only">{tx('Action')}</span>, align: 'right', render: (e) => <Button size="sm" loading={busy === e.id} onClick={() => resend(e)}>{tx('Resend')}</Button> }] : []),
   ];
 
   return (
     <div className="space-y-6">
       <header>
-        <p className="eyebrow text-accent-700">Administration</p>
-        <h1 className="mt-2 text-4xl">Email outbox</h1>
-        <p className="mt-2 max-w-2xl text-primary-600">Confirmations, receipts, cancellation notices, document notices and reminders, by email and, for customers who chose it, on WhatsApp. A message that cannot be sent is tried again every 10 minutes for 24 hours.</p>
+        <p className="eyebrow text-accent-700">{tx('Administration')}</p>
+        <h1 className="mt-2 text-4xl">{tx('Email outbox')}</h1>
+        <p className="mt-2 max-w-2xl text-primary-600">{tx('Confirmations, receipts, cancellation notices, document notices and reminders, by email and, for customers who chose it, on WhatsApp. A message that cannot be sent is tried again every 10 minutes for 24 hours.')}</p>
       </header>
-      <div role="group" aria-label="Show emails" className="flex gap-2">
+      <div role="group" aria-label={tx('Show emails')} className="flex gap-2">
         {TABS.map((t) => (
-          <Button key={t.key} size="sm" variant={tab === t.key ? 'primary' : 'secondary'} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</Button>
+          <Button key={t.key} size="sm" variant={tab === t.key ? 'primary' : 'secondary'} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{tx(t.label)}</Button>
         ))}
       </div>
-      <div role="group" aria-label="Show channel" className="flex gap-2">
+      <div role="group" aria-label={tx('Show channel')} className="flex gap-2">
         {CHANNELS.map((c) => (
-          <Button key={c.key || 'all'} size="sm" variant={channel === c.key ? 'primary' : 'secondary'} aria-pressed={channel === c.key} onClick={() => setChannel(c.key)}>{c.label}</Button>
+          <Button key={c.key || 'all'} size="sm" variant={channel === c.key ? 'primary' : 'secondary'} aria-pressed={channel === c.key} onClick={() => setChannel(c.key)}>{tx(c.label)}</Button>
         ))}
       </div>
       {state.error ? (
-        <Alert tone="danger" title="We could not load the outbox">{state.error}</Alert>
+        <Alert tone="danger" title={tx('We could not load the outbox')}>{state.error}</Alert>
       ) : (
-        <Table columns={columns} rows={state.emails} caption="Emails" empty={state.loading ? 'Loading…' : tab === 'FAILED' ? 'No failed emails.' : 'Nothing here.'} />
+        <Table columns={columns} rows={state.emails} caption={tx('Emails')} empty={state.loading ? tx('Loading…') : tab === 'FAILED' ? tx('No failed emails.') : tx('Nothing here.')} />
       )}
     </div>
   );

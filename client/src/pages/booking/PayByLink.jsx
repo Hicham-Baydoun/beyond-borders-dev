@@ -108,7 +108,7 @@ export default function PayByLink() {
         <dl className="space-y-1 text-sm">
           {b.priceLines.map((l) => (
             <div key={`${l.category}-${l.label}`} className="flex justify-between gap-3">
-              <dt className="text-primary-600">{l.category === 'PROMO' ? l.label : `${l.label} × ${l.count}`}</dt>
+              <dt className="text-primary-600">{l.category === 'PROMO' ? l.label : `${tx(l.label)} × ${l.count}`}</dt>
               <dd className="tabular-nums">{formatPrice(l.amount)}</dd>
             </div>
           ))}

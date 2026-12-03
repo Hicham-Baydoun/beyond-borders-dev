@@ -22,7 +22,7 @@ export function Field({ label, hint, error, required, id, className, children })
     <div className={cx('space-y-1.5', className)}>
       {label && (
         <label htmlFor={fieldId} className="block text-[0.65rem] font-medium uppercase tracking-[0.22em] text-primary-600">
-          {label}
+          {tx(label)}
           {required && (
             <span className="text-danger-600" aria-hidden="true">
               {' '}*
@@ -33,13 +33,13 @@ export function Field({ label, hint, error, required, id, className, children })
       {children({ id: fieldId, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined, required })}
       {hint && !error && (
         <p id={`${fieldId}-hint`} className="text-xs text-slate-500">
-          {hint}
+          {tx(hint)}
         </p>
       )}
       {error && (
         <p id={`${fieldId}-error`} className="flex items-start gap-1 text-xs font-medium text-danger-700">
           <span aria-hidden="true">⚠</span>
-          {error}
+          {tx(error)}
         </p>
       )}
     </div>
@@ -116,10 +116,10 @@ export const Select = forwardRef(function Select(
     <Field label={label} hint={hint} error={error} required={required} id={id} className={className}>
       {(a11y) => (
         <select ref={ref} className={cx(control(error), 'pe-9')} {...a11y} {...props}>
-          {placeholder && <option value="">{placeholder}</option>}
+          {placeholder && <option value="">{tx(placeholder)}</option>}
           {options.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {tx(o.label)}
             </option>
           ))}
           {children}

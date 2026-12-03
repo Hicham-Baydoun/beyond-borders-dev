@@ -11,6 +11,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useBranches } from '../../lib/useBranches.js';
 import { FormError, FormInput, fieldError } from '../../components/ui/FormField.jsx';
 import { Alert, Badge, Button, Input, Modal, Select, Table, useToast } from '../../components/ui';
+import { tx } from '../../lib/text.js';
 
 // Add or edit a customer. customer: the record to edit, or null to add one (prefill: what the agent searched for).
 export function CustomerDialog({ customer, prefill = {}, onClose, onSaved }) {
@@ -39,29 +40,29 @@ export function CustomerDialog({ customer, prefill = {}, onClose, onSaved }) {
   });
   const busy = form.formState.isSubmitting;
   return (
-    <Modal open onClose={onClose} title={editing ? `Edit ${customer.fullName}` : 'New customer'} dismissible={!busy}>
+    <Modal open onClose={onClose} title={editing ? tx('Edit {{fullName}}', { fullName: customer.fullName }) : tx('New customer')} dismissible={!busy}>
       <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
-        {!editing && <p>The customer gets an email with a link to choose a password, so they can see their bookings online. The link is valid for 72 hours.</p>}
+        {!editing && <p>{tx('The customer gets an email with a link to choose a password, so they can see their bookings online. The link is valid for 72 hours.')}</p>}
         <FormError form={form} />
         {existingId && (
-          <Alert tone="info" title="This customer is already registered" action={<Button size="sm" variant="secondary" to={`/agent/customers/${existingId}`}>Open their record</Button>} />
+          <Alert tone="info" title={tx('This customer is already registered')} action={<Button size="sm" variant="secondary" to={`/agent/customers/${existingId}`}>{tx('Open their record')}</Button>} />
         )}
-        <FormInput form={form} name="fullName" label="Full name" autoComplete="off" required />
-        <FormInput form={form} name="email" label="Email" type="email" autoComplete="off" required />
-        <FormInput form={form} name="phone" label="Phone" type="tel" autoComplete="off" hint="For example +961 70 123 456" required />
+        <FormInput form={form} name="fullName" label={tx('Full name')} autoComplete="off" required />
+        <FormInput form={form} name="email" label={tx('Email')} type="email" autoComplete="off" required />
+        <FormInput form={form} name="phone" label={tx('Phone')} type="tel" autoComplete="off" hint={tx('For example +961 70 123 456')} required />
         {!editing && isSuper && (
           <Select
-            label="Branch"
-            hint="Its team will see this customer. Leave it empty to keep them for head office only."
-            placeholder="Head office only"
+            label={tx('Branch')}
+            hint={tx('Its team will see this customer. Leave it empty to keep them for head office only.')}
+            placeholder={tx('Head office only')}
             options={branches.filter((b) => b.active).map((b) => ({ value: String(b.id), label: b.name }))}
             error={fieldError(form, 'branchId')}
             {...form.register('branchId')}
           />
         )}
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" loading={busy}>{editing ? 'Save changes' : 'Add customer'}</Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>{tx('Cancel')}</Button>
+          <Button type="submit" loading={busy}>{editing ? tx('Save changes') : tx('Add customer')}</Button>
         </div>
       </form>
     </Modal>
@@ -107,19 +108,19 @@ export default function Customers() {
   const { loading, error, customers } = useCustomerSearch(term, tagId);
 
   const columns = [
-    { key: 'name', header: 'Name', render: (c) => <Link className="font-medium text-primary-900 underline-offset-2 hover:underline" to={`/agent/customers/${c.id}`}>{c.fullName}</Link> },
-    { key: 'tags', header: 'Tags', render: c => <TagBadges tags={c.tags} /> },
-    ...(isSuper ? [{ key: 'branch', header: 'Branch', render: (c) => c.branch?.name ?? 'Head office only' }] : []),
-    { key: 'email', header: 'Email', render: (c) => c.email },
-    { key: 'phone', header: 'Phone', render: (c) => <span className="tabular-nums">{c.phone}</span> },
-    { key: 'online', header: 'Online account', render: (c) => (c.hasPassword ? <Badge tone="success" icon="✓">Active</Badge> : <Badge tone="neutral" icon="–">No password yet</Badge>) },
-    { key: 'bookings', header: 'Bookings', align: 'right', render: (c) => c.bookings },
+    { key: 'name', header: tx('Name'), render: (c) => <Link className="font-medium text-primary-900 underline-offset-2 hover:underline" to={`/agent/customers/${c.id}`}>{c.fullName}</Link> },
+    { key: 'tags', header: tx('Tags'), render: c => <TagBadges tags={c.tags} /> },
+    ...(isSuper ? [{ key: 'branch', header: tx('Branch'), render: (c) => c.branch?.name ?? tx('Head office only') }] : []),
+    { key: 'email', header: tx('Email'), render: (c) => c.email },
+    { key: 'phone', header: tx('Phone'), render: (c) => <span className="tabular-nums">{c.phone}</span> },
+    { key: 'online', header: tx('Online account'), render: (c) => (c.hasPassword ? <Badge tone="success" icon="✓">{tx('Active')}</Badge> : <Badge tone="neutral" icon="–">{tx('No password yet')}</Badge>) },
+    { key: 'bookings', header: tx('Bookings'), align: 'right', render: (c) => c.bookings },
     // NFR-USA-02 (KAN-76): a phone booking starts straight from the search result.
     {
       key: 'book',
-      header: <span className="sr-only">New booking</span>,
+      header: <span className="sr-only">{tx('New booking')}</span>,
       align: 'right',
-      render: (c) => c.status !== 'DEACTIVATED' && <Button size="sm" variant="secondary" to={`/agent/bookings/new?customer=${c.id}`} aria-label={`New booking for ${c.fullName}`}>New booking</Button>,
+      render: (c) => c.status !== 'DEACTIVATED' && <Button size="sm" variant="secondary" to={`/agent/bookings/new?customer=${c.id}`} aria-label={tx('New booking for {{fullName}}', { fullName: c.fullName })}>{tx('New booking')}</Button>,
     },
   ];
 
@@ -127,29 +128,29 @@ export default function Customers() {
     <div className="space-y-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow text-accent-700">Front desk</p>
-          <h1 className="mt-2 text-4xl">Customers</h1>
+          <p className="eyebrow text-accent-700">{tx('Front desk')}</p>
+          <h1 className="mt-2 text-4xl">{tx('Customers')}</h1>
           <p className="mt-2 max-w-2xl text-primary-600">
             {isSuper
-              ? 'Every branch’s customers. A customer with no branch is seen by head office only.'
-              : `The customers of ${user.branchName}. A customer of another branch is moved to yours by head office.`}
+              ? tx('Every branch’s customers. A customer with no branch is seen by head office only.')
+              : tx('The customers of {{branchName}}. A customer of another branch is moved to yours by head office.', { branchName: user.branchName })}
           </p>
         </div>
-        <Button onClick={() => setAdding(true)}>New customer</Button>
+        <Button onClick={() => setAdding(true)}>{tx('New customer')}</Button>
       </header>
 
       <form role="search" onSubmit={(e) => e.preventDefault()} className="grid max-w-3xl gap-4 sm:grid-cols-[2fr_1fr]">
-        <Input label="Search" type="search" autoFocus value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Name, email or phone" hint="Part of a name works, and the phone with or without +961 and spaces." />
-        <Select label="Filter by tag" value={tagId} onChange={(e) => setTagId(e.target.value)} placeholder="All tags" options={tags.map((t) => ({ value: String(t.id), label: t.name }))} />
+        <Input label={tx('Search')} type="search" autoFocus value={term} onChange={(e) => setTerm(e.target.value)} placeholder={tx('Name, email or phone')} hint={tx('Part of a name works, and the phone with or without +961 and spaces.')} />
+        <Select label={tx('Filter by tag')} value={tagId} onChange={(e) => setTagId(e.target.value)} placeholder={tx('All tags')} options={tags.map((t) => ({ value: String(t.id), label: t.name }))} />
       </form>
 
-      {error && <Alert tone="danger" title="We could not search customers">{error}</Alert>}
+      {error && <Alert tone="danger" title={tx('We could not search customers')}>{error}</Alert>}
       {!error && !loading && term.trim() && customers.length === 0 ? (
-        <Alert tone="info" title="No customer found." action={<Button size="sm" onClick={() => setAdding(true)}>New customer</Button>}>
-          Check the spelling, or add them as a new customer.
+        <Alert tone="info" title={tx('No customer found.')} action={<Button size="sm" onClick={() => setAdding(true)}>{tx('New customer')}</Button>}>
+          {tx('Check the spelling, or add them as a new customer.')}
         </Alert>
       ) : (
-        <Table columns={columns} rows={customers} caption={term.trim() ? 'Search results' : 'Newest customers'} empty={loading ? 'Searching…' : 'No customers yet.'} />
+        <Table columns={columns} rows={customers} caption={term.trim() ? tx('Search results') : tx('Newest customers')} empty={loading ? tx('Searching…') : tx('No customers yet.')} />
       )}
 
       {adding && (
@@ -158,7 +159,7 @@ export default function Customers() {
           onClose={() => setAdding(false)}
           onSaved={(r) => {
             setAdding(false);
-            toast.success('Customer added', r.message);
+            toast.success(tx('Customer added'), r.message);
             navigate(`/agent/customers/${r.customer.id}`);
           }}
         />

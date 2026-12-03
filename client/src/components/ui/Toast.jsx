@@ -55,8 +55,8 @@ export function ToastProvider({ children }) {
                 {tones[t.tone].icon}
               </span>
               <div className="min-w-0 flex-1 text-sm">
-                <p className="font-semibold text-slate-900">{t.title}</p>
-                {t.message && <p className="mt-0.5 text-slate-600">{t.message}</p>}
+                <p className="font-semibold text-slate-900">{tx(t.title)}</p>
+                {t.message && <p className="mt-0.5 text-slate-600">{tx(t.message)}</p>}
               </div>
               <button
                 onClick={() => dismiss(t.id)}

@@ -7,6 +7,7 @@ import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
 import { Alert, Button, EmptyState, Spinner, Table } from '../../components/ui';
 import { DepartureWaitlist } from '../booking/Waitlist.jsx';
+import { tx } from '../../lib/text.js';
 
 export default function RoomingList() {
   const { id } = useParams();
@@ -29,17 +30,17 @@ export default function RoomingList() {
   if (state.loading)
     return (
       <div className="flex justify-center py-16">
-        <Spinner label="Loading the rooming list" />
+        <Spinner label={tx('Loading the rooming list')} />
       </div>
     );
   if (state.error)
     return (
       <Alert
         tone="danger"
-        title="We could not show the rooming list"
+        title={tx('We could not show the rooming list')}
         action={
           <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
-            Try again
+            {tx('Try again')}
           </Button>
         }
       >
@@ -49,8 +50,8 @@ export default function RoomingList() {
 
   if (!state.list?.departure)
     return (
-      <EmptyState title="No rooming list available">
-        Travelers and their rooms will appear here when bookings for this departure are confirmed.
+      <EmptyState title={tx('No rooming list available')}>
+        {tx('Travelers and their rooms will appear here when bookings for this departure are confirmed.')}
       </EmptyState>
     );
 
@@ -58,15 +59,15 @@ export default function RoomingList() {
   const columns = [
     {
       key: 'room',
-      header: 'Room',
+      header: tx('Room'),
       render: (r) => (
         <span className="font-medium text-primary-900">{r.roomNo ? `${r.roomNo}, ${r.roomLabel}` : r.roomLabel}</span>
       ),
     },
-    { key: 'reference', header: 'Booking', render: (r) => <span className="font-mono">{r.reference}</span> },
+    { key: 'reference', header: tx('Booking'), render: (r) => <span className="font-mono">{r.reference}</span> },
     {
       key: 'travelers',
-      header: 'Travelers',
+      header: tx('Travelers'),
       render: (r) => (
         <ul className="space-y-0.5">
           {r.travelers.map((t) => (
@@ -80,38 +81,37 @@ export default function RoomingList() {
         </ul>
       ),
     },
-    { key: 'customer', header: 'Booked by', render: (r) => r.customer },
+    { key: 'customer', header: tx('Booked by'), render: (r) => r.customer },
   ];
 
   return (
     <div className="space-y-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <p className="eyebrow text-accent-700">Rooming list</p>
+          <p className="eyebrow text-accent-700">{tx('Rooming list')}</p>
           <h1 className="mt-2 text-4xl">{d.package.title}</h1>
           <p className="mt-2 text-primary-600">
             {d.package.destination.name} · {formatRange(d.departureDate, d.returnDate)}
           </p>
         </div>
         <Button variant="secondary" href={`/api/v1/departures/${id}/rooming-list?format=csv`} download>
-          Export CSV
+          {tx('Export CSV')}
         </Button>
       </header>
 
       <p className="text-sm text-primary-600">
-        {totals.travelers} {totals.travelers === 1 ? 'traveler' : 'travelers'} · {totals.double} double · {totals.twin}{' '}
-        twin · {totals.single} single. Confirmed bookings only; cancelled and unpaid bookings are not listed.
+        {tx('{{travelers}} {{value}} · {{double}} double · {{twin}} twin · {{single}} single. Confirmed bookings only; cancelled and unpaid bookings are not listed.', { travelers: totals.travelers, value: totals.travelers === 1 ? tx('traveler') : tx('travelers'), double: totals.double, twin: totals.twin, single: totals.single })}
       </p>
 
       {rooms.length ? (
         <Table
           columns={columns}
           rows={rooms.map((r) => ({ ...r, id: `${r.reference}-${r.roomNo ?? 0}` }))}
-          caption="Rooms"
+          caption={tx('Rooms')}
         />
       ) : (
-        <EmptyState title="No rooms yet">
-          Travelers and their rooms will appear here when bookings for this departure are confirmed.
+        <EmptyState title={tx('No rooms yet')}>
+          {tx('Travelers and their rooms will appear here when bookings for this departure are confirmed.')}
         </EmptyState>
       )}
 

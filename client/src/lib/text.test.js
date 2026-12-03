@@ -10,7 +10,7 @@ import { tx } from './text.js';
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 const files = readdirSync(src, { recursive: true })
   .map(String)
-  .filter((f) => /\.jsx?$/.test(f) && !/\.test\.js$/.test(f) && !/(^|[\\/])(text|arabicText)\.js$/.test(f));
+  .filter((f) => /\.jsx?$/.test(f) && !/\.test\.js$/.test(f) && !/(^|[\\/])(text|arabicText|arabicStaffText)\.js$/.test(f));
 
 // The first argument of tx( and mark( when it is written there ('...'); a variable is checked through its mark().
 const CALL = /\b(?:tx|mark)\(\s*'((?:[^'\\]|\\.)*)'/g;
