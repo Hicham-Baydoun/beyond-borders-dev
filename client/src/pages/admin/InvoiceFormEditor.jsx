@@ -10,7 +10,7 @@ import { Alert, Badge, Button, Input, Modal, Spinner, useToast } from '../../com
 import FieldPalette from './invoice/FieldPalette.jsx';
 import LayoutCanvas from './invoice/LayoutCanvas.jsx';
 import ElementProperties from './invoice/ElementProperties.jsx';
-import { PAGE, addColumn, copyLayout, entityOf, fieldElement, lineElement, newId, nextY, tableElement, textElement } from './invoice/layoutTools.js';
+import { PAGE, addColumn, copyLayout, entityOf, fieldElement, lineElement, logoElement, newId, nextY, tableElement, textElement } from './invoice/layoutTools.js';
 
 const problemOf = (err) => [err.message, ...Object.values(err.details ?? {}).flat().filter((m) => typeof m === 'string' && m !== err.message)].slice(0, 2).join(' ');
 const snapshot = (name, elements) => JSON.stringify({ name: name.trim(), elements });
@@ -78,6 +78,7 @@ export default function InvoiceFormEditor() {
     const spot = at ?? { x: 50, y: nextY(elements) };
     if (item.kind === 'text') return put(textElement(spot));
     if (item.kind === 'line') return put(lineElement(spot));
+    if (item.kind === 'logo') return put(logoElement(spot));
     const entity = entityOf(state.entities, item.entity);
     if (!entity) return;
     if (item.kind === 'table') return put(tableElement(entity, entity.fields.slice(0, 4).map((f) => f.key), spot));

@@ -2,7 +2,7 @@
 // move it, drag the bar on its right edge to change its width; with the keyboard, arrows move it by 1 point (Shift: 10)
 // and Delete removes it. Fields and lists dragged from the left panel are dropped where the pointer is.
 import { useRef } from 'react';
-import { INVOICE_LINE_HEIGHT, INVOICE_ROW_HEIGHT, INVOICE_SAMPLE_ROWS } from '@bb/shared';
+import { INVOICE_LINE_HEIGHT, INVOICE_LOGO_RATIO, INVOICE_ROW_HEIGHT, INVOICE_SAMPLE_ROWS } from '@bb/shared';
 import { cx } from '../../../components/ui';
 import { DRAG_TYPE, PAGE, SCALE, clamp, describe, entityOf, fieldOf, snap } from './layoutTools.js';
 
@@ -12,6 +12,8 @@ const px = (points) => points * SCALE;
 function Content({ el, entities }) {
   const font = { fontFamily: FONT, fontSize: px(el.size ?? 10), lineHeight: INVOICE_LINE_HEIGHT, fontWeight: el.bold ? 700 : 400, textAlign: el.align };
   if (el.type === 'line') return <div className="mt-[3px] border-t border-primary-900" />;
+  // The logo the PDF prints, at the height its width gives it.
+  if (el.type === 'logo') return <img src="/brand/beyond-borders-logo.png" alt="" draggable={false} className="block w-full" style={{ height: px(el.width * INVOICE_LOGO_RATIO) }} />;
   if (el.type === 'text') return <div style={font} className="whitespace-pre-wrap break-words text-black">{el.text}</div>;
   if (el.type === 'field') {
     const { entity, field } = fieldOf(entities, el.field);
