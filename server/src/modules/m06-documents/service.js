@@ -39,8 +39,10 @@ const { sniffFileType } = require('../../lib/fileType');
 
 // ---------- FR-PAY-05: invoice and itinerary ----------
 
+// DOC-03 (KAN-102): the agency logo heads both documents, with the agency name and contacts under it.
 function agencyHeader(pdf, title) {
-  pdf.text(agency.name, { size: 18, bold: true });
+  pdf.logo({ width: 110 }).space(6);
+  pdf.text(agency.name, { size: 11, bold: true });
   pdf.text(`${agency.address}  ·  ${agency.phone}  ·  ${agency.email}`, { size: 9, color: [0.35, 0.35, 0.35] });
   pdf.space(14).text(title, { size: 14, bold: true }).rule();
 }

@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { expect, test } from '@playwright/test';
-import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_TRIP } from './accounts.js';
+import { E2E_ADMIN, E2E_AGENT, E2E_BRANCH, E2E_BRANCH_ADMIN, E2E_CUSTOMER, E2E_FULL, E2E_TRIP, waitlistCustomer } from './accounts.js';
 
 const PUBLIC_PAGES = [
   { path: '/', heading: null }, // the home page heading animates; checked separately below
@@ -15,6 +15,8 @@ const PUBLIC_PAGES = [
   { path: '/reset-password', heading: 'Choose a new password' },
   { path: '/search', heading: 'Explore trips' },
   { path: '/credits', heading: /credits/i },
+  // ENH-08 (KAN-113): the alert email's stop link; an incomplete one says so without logging in.
+  { path: '/saved-trips/alerts-off?id=1&t=short', heading: 'Saved trip alerts' },
   { path: '/no-such-page', heading: 'This page went off the map' },
 ];
 
@@ -50,6 +52,38 @@ async function expectNoSidewaysScroll(page) {
     innerWidth: window.innerWidth,
   }));
   expect(scrollWidth, `page is ${scrollWidth}px wide in a ${innerWidth}px window`).toBeLessThanOrEqual(innerWidth);
+}
+
+// KAN-84 (UI-09): on the 360 px phone projects, every button, link and tick box row in `area` is at least 44 px high.
+const TAP_TARGETS = 'button:visible, a[href]:visible, summary:visible, label:has(input[type="checkbox"]):visible';
+async function expectTouchTargets(area, testInfo) {
+  if (!testInfo.project.name.startsWith('mobile-360')) return;
+  const small = await area.locator(TAP_TARGETS).evaluateAll((els) =>
+    els
+      .map((e) => ({ name: (e.textContent.trim() || e.getAttribute('aria-label') || e.tagName).slice(0, 40), h: e.getBoundingClientRect().height }))
+      .filter(({ h }) => h < 43.5) // 44 px, give or take sub-pixel rounding
+      .map(({ name, h }) => `${name} (${Math.round(h)} px)`),
+  );
+  expect(small, 'buttons and links lower than 44 px').toEqual([]);
+}
+
+// Screenshots for a PR (the template asks for 360 px ones): off unless E2E_SCREENSHOTS names a folder, for example
+//   E2E_SCREENSHOTS=../docs/test-results/ui-09 npx playwright test -g "new pages" --project=mobile-360
+async function snap(page, testInfo, name) {
+  if (process.env.E2E_SCREENSHOTS) await page.screenshot({ path: `${process.env.E2E_SCREENSHOTS}/${name}-${testInfo.project.name}.png`, fullPage: true });
+}
+
+// Logs in and lands where that account starts (customers on My bookings).
+async function logInCustomer(page, account) {
+  await logIn(page, account);
+  await expect(page).toHaveURL(/\/my-bookings$/);
+}
+
+// The trip page of the smoke trip, from search.
+async function openSmokeTrip(page) {
+  await page.goto(`/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`);
+  await page.getByRole('link', { name: new RegExp(E2E_TRIP.title) }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: E2E_TRIP.title })).toBeVisible();
 }
 
 async function logIn(page, account) {
@@ -224,7 +258,53 @@ test.describe('staff area', () => {
   });
 });
 
+test.describe('saved trips (ENH-08, KAN-113)', () => {
+  test('a customer saves a trip with the heart and finds it on Saved trips', async ({ page }, testInfo) => {
+    // One customer per browser project: they run at the same time, and one's click could unsave another's trip.
+    await logIn(page, waitlistCustomer(testInfo.project.name));
+    await expect(page).toHaveURL(/\/my-bookings$/);
+    await page.goto(`/search?destination=${encodeURIComponent(E2E_TRIP.destination)}`);
+    const heart = page.getByRole('button', { name: new RegExp(`^(Save|Remove) ${E2E_TRIP.title}`) }).first();
+    await expect(heart).toBeVisible();
+    // A trip saved by an earlier run is still saved: end up saved whatever the start was.
+    await expect(async () => {
+      if ((await heart.getAttribute('aria-pressed')) !== 'true') await heart.click();
+      await expect(heart).toHaveAttribute('aria-pressed', 'true', { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+    await expectNoSidewaysScroll(page);
+
+    await page.goto('/saved-trips');
+    await expect(page.getByRole('heading', { level: 1, name: 'Saved trips' })).toBeVisible();
+    await expect(page.getByRole('link', { name: E2E_TRIP.title }).first()).toBeVisible();
+    await expect(page.getByLabel('Email me about new dates and price drops').first()).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  });
+});
+
 test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
+  test('the boarding pass suggests destinations after two letters and searches the one picked', async ({ page }) => {
+    await page.goto('/');
+    const to = page.getByRole('combobox', { name: 'To' });
+    await to.fill(E2E_TRIP.destination.slice(0, 1));
+    await expect(page.getByRole('listbox')).toBeHidden(); // one letter: nothing yet
+    await to.fill(E2E_TRIP.destination.slice(0, 2));
+    const option = page.getByRole('option', { name: new RegExp(`^${E2E_TRIP.destination}`) });
+    await expect(option).toBeVisible();
+    await expect(option).toContainText(E2E_TRIP.country);
+
+    // Keyboard: arrow down then Enter picks the suggestion without submitting the form.
+    await to.press('ArrowDown');
+    await expect(to).toHaveAttribute('aria-activedescendant', /.+/);
+    await to.press('Enter');
+    await expect(to).toHaveValue(E2E_TRIP.destination);
+    await expect(page.getByRole('listbox')).toBeHidden();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.getByRole('button', { name: 'Find my trip' }).click();
+    await expect(page).toHaveURL(new RegExp(`/search\\?destination=${encodeURIComponent(E2E_TRIP.destination).replace(/%20/g, '\\+')}`));
+    await expect(page.getByRole('link', { name: new RegExp(E2E_TRIP.title) }).first()).toBeVisible();
+  });
+
   test('a visitor finds a trip, logs in to book it, enters a traveler and reaches the payment step', async ({
     page,
   }) => {
@@ -324,6 +404,20 @@ test.describe('booking flow (FR-SRC-01, FR-SRC-03, FR-BKG-01)', () => {
   });
 });
 
+test.describe('saved travelers (ENH-07, KAN-112)', () => {
+  test('a customer opens Saved travelers on the profile page and it fits the screen', async ({ page }) => {
+    await logIn(page, E2E_CUSTOMER);
+    await expect(page).toHaveURL(/\/my-bookings$/);
+    await page.goto('/profile#saved-travelers');
+    await expect(page.getByRole('heading', { level: 2, name: 'Saved travelers' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add a traveler' })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await page.getByRole('button', { name: 'Add a traveler' }).click();
+    await expect(page.getByRole('dialog').getByLabel('Passport number')).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  });
+});
+
 test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
   test('an agent books for a customer, records cash, and the customer sees it confirmed and can cancel it', async ({ page }, testInfo) => {
     test.slow();
@@ -361,6 +455,7 @@ test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
     await page.getByRole('link', { name: 'Rooming list for this departure' }).click();
     await expect(page.getByText(walkIn)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Export CSV' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Waiting list' })).toBeVisible(); // ENH-01, staff side (UI-09)
     await expectNoSidewaysScroll(page);
 
     // The customer finds it in My bookings, opens it and cancels: the refund is shown before confirming.
@@ -381,3 +476,122 @@ test.describe('front desk (FR-BKG-07, FR-PAY-04, FR-BKG-05, FR-BKG-06)', () => {
   });
 });
 
+// UI-09 (KAN-134): the pages added in the week of 2026-11-30, on every engine and at 360 px: heading or main
+// control visible, no JavaScript errors, no sideways scrolling, and 44 px touch targets on the phone projects.
+test.describe("this week's new pages (UI-09)", () => {
+  // Tests in one worker run one after the other, so one list per test is enough. WebKit also reports a request that
+  // a navigation cut off ("Fetch API cannot load … due to access control checks") even when the app catches it:
+  // these tests move between pages while the previous page's requests are still on their way, so that one is skipped.
+  let pageErrors = [];
+  test.beforeEach(({ page }) => {
+    pageErrors = [];
+    page.on('pageerror', (err) => {
+      if (!/due to access control checks/.test(err.message)) pageErrors.push(err.message);
+    });
+  });
+  test.afterEach(() => {
+    expect(pageErrors, 'JavaScript errors on the page').toEqual([]);
+  });
+
+  test('booking form: the rooms step (ENH-03)', async ({ page }, testInfo) => {
+    await logInCustomer(page, E2E_CUSTOMER);
+    await openSmokeTrip(page);
+    await page.getByRole('link', { name: 'Book now' }).first().click();
+    await page.getByLabel('Number of travelers').selectOption('2');
+    const rooms = page.getByRole('group', { name: 'Rooms' });
+    await expect(rooms.getByLabel('Room 1', { exact: true })).toBeVisible();
+    await rooms.getByRole('button', { name: 'Add a room' }).click();
+    await expect(rooms.getByLabel('Traveler 2 sleeps in')).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await snap(page, testInfo, 'rooms-step');
+    await expectTouchTargets(rooms, testInfo);
+  });
+
+  test('waiting list: join a full date, see it on My bookings, leave it (ENH-01)', async ({ page }, testInfo) => {
+    await logInCustomer(page, waitlistCustomer(testInfo.project.name));
+    // A retry starts on no list.
+    const { entries } = await (await page.request.get('/api/v1/waitlist')).json();
+    for (const e of entries) await page.request.delete(`/api/v1/waitlist/${e.id}`);
+
+    await openSmokeTrip(page);
+    await page.getByRole('button', { name: 'Join the waiting list' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Join the waiting list' });
+    await expect(dialog.getByLabel('Travelers')).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await snap(page, testInfo, 'join-waiting-list');
+    await expectTouchTargets(dialog, testInfo);
+    await dialog.getByRole('button', { name: 'Join the list' }).click();
+    await expect(page.getByText('You are on the waiting list')).toBeVisible();
+
+    await page.goto('/my-bookings');
+    const list = page.getByRole('region', { name: 'Waiting lists' });
+    await expect(list.getByText(/You are number \d+ on the list\./)).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await snap(page, testInfo, 'my-waiting-lists');
+    await expectTouchTargets(list, testInfo);
+    await list.getByRole('button', { name: 'Leave the list' }).click();
+    await expect(list).toHaveCount(0);
+  });
+
+  test('pay-by-link: the customer sees the booking and the card button (ENH-06)', async ({ page }, testInfo) => {
+    await page.goto(`/pay/${E2E_FULL.payToken}`);
+    await expect(page.getByRole('heading', { level: 1, name: E2E_TRIP.title })).toBeVisible();
+    await expect(page.getByText(`Booking ${E2E_FULL.reference}`)).toBeVisible();
+    const pay = page.getByRole('region', { name: 'Pay to confirm' });
+    await expect(pay.getByLabel('Card number')).toBeVisible(); // the card form (CARD_PAYMENTS=demo, the default)
+    await expectNoSidewaysScroll(page);
+    await snap(page, testInfo, 'pay-by-link');
+    await expectTouchTargets(pay, testInfo);
+
+    await page.goto('/pay/no-such-link-token-000000');
+    await expect(page.getByText("This link can't be used")).toBeVisible();
+    await expectNoSidewaysScroll(page);
+  });
+
+  test('profile: download my data and close my account (ENH-19)', async ({ page }, testInfo) => {
+    await logInCustomer(page, E2E_CUSTOMER);
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { level: 1, name: 'My profile' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Download JSON' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Download PDF' })).toBeVisible();
+    await page.getByRole('button', { name: 'Close my account' }).click();
+    await expect(page.getByLabel('Confirm your password')).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await snap(page, testInfo, 'profile');
+    await expectTouchTargets(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Download my data' }) }), testInfo);
+    await expectTouchTargets(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Close my account' }) }), testInfo);
+    await page.getByRole('button', { name: 'Keep account' }).click(); // nothing is closed
+    await expect(page.getByRole('button', { name: 'Close my account' })).toBeVisible();
+  });
+
+  test('customer record: staff notes and tags (ENH-14)', async ({ page }, testInfo) => {
+    await logIn(page, E2E_AGENT);
+    await expect(page).toHaveURL(/\/agent$/);
+    await page.goto('/agent/customers');
+    await page.getByLabel('Search').fill(E2E_CUSTOMER.email);
+    await page.getByRole('link', { name: E2E_CUSTOMER.name, exact: true }).click();
+    const notes = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Staff notes and tags' }) });
+    await expect(notes.getByLabel('Add note')).toBeEnabled(); // loaded
+    await expectNoSidewaysScroll(page);
+    await snap(page, testInfo, 'staff-notes');
+    await expectTouchTargets(notes, testInfo);
+  });
+
+  test('package editor: the departure series form (ENH-16)', async ({ page }, testInfo) => {
+    await logIn(page, E2E_ADMIN);
+    await expect(page).toHaveURL(/\/admin$/);
+    await openSmokeTrip(page);
+    const packageId = page.url().match(/\/packages\/(\d+)/)[1];
+    await page.goto(`/admin/catalog/packages/${packageId}`);
+    await page.getByRole('button', { name: 'Add series' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add departure series' });
+    // A preview only: nothing is saved.
+    const inAYear = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+    await dialog.getByLabel('First departure').fill(inAYear);
+    await dialog.getByRole('button', { name: 'Preview dates' }).click();
+    await expect(dialog.getByRole('list', { name: 'Departure preview' })).toBeVisible();
+    await expectNoSidewaysScroll(page);
+    await snap(page, testInfo, 'series-form');
+    await expectTouchTargets(dialog, testInfo);
+  });
+});

@@ -1,17 +1,24 @@
 // /admin/alerts (ALERT-01, KAN-101): card payments that arrived too late or with the wrong amount (refunded
 // automatically), and card refunds that failed. Open alerts first, oldest first; "Retry refund" sends a failed card
 // refund again; "Mark as handled" records who and when (in the audit log too).
+// Cash at a branch: "Cash to collect" alerts, one per customer waiting to pay cash at this branch. "Cash received"
+// gives the code to type on the customer's screen; the alert then closes by itself and the payment is on Payments.
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api.js';
 import { Alert, Badge, Button, Select, Table, formatPrice, useToast } from '../../components/ui';
+import TakeCashDialog from './TakeCashDialog.jsx';
 
 const KIND = {
   MAIL_BUDGET: { tone: 'warning', label: 'Daily email usage' },
   WRONG_AMOUNT: { label: 'Wrong amount', tone: 'warning' },
   PAID_LATE: { label: 'Paid late', tone: 'warning' },
   REFUND_FAILED: { label: 'Refund failed', tone: 'danger' },
+  CASH_WAITING: { label: 'Cash to collect', tone: 'accent' },
 };
+// The open list refreshes on its own, so a customer who just chose this branch appears without reloading.
+const REFRESH_MS = 15_000;
+const clockTime = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const STATUSES = [
   { value: 'open', label: 'Open' },
   { value: 'handled', label: 'Handled' },
@@ -48,13 +55,19 @@ export default function Alerts() {
   const [status, setStatus] = useState('open');
   const [state, setState] = useState({ loading: true, error: null, alerts: [] });
   const [busy, setBusy] = useState(null); // `${action}:${id}`
+  const [taking, setTaking] = useState(null); // the "Cash to collect" alert being served
 
   const load = useCallback(() => {
     api(`/admin/alerts?status=${status}`)
       .then((r) => setState({ loading: false, error: null, alerts: r.alerts }))
       .catch((err) => setState({ loading: false, error: err.message, alerts: [] }));
   }, [status]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    if (status !== 'open') return undefined;
+    const timer = setInterval(load, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load, status]);
 
   const act = async (key, call, failTitle) => {
     setBusy(key);
@@ -78,7 +91,7 @@ export default function Alerts() {
       key: 'message',
       header: 'What happened',
       render: (a) => (
-        <span className="block max-w-md">
+        <span className="block min-w-[16rem] max-w-md whitespace-normal">
           {a.message}
           {a.reference && <Link className="block font-mono text-xs text-primary-600 underline-offset-2 hover:underline" to={`/agent/bookings/${a.reference}`}>Open booking {a.reference}</Link>}
         </span>
@@ -91,7 +104,19 @@ export default function Alerts() {
       align: 'right',
       render: (a) =>
         a.handledAt ? (
-          <span className="text-xs text-primary-600">Handled by {a.handledBy}, {when.format(new Date(a.handledAt))}</span>
+          <span className="block max-w-[14rem] whitespace-normal text-right text-xs text-primary-600">Handled by {a.handledBy}, {when.format(new Date(a.handledAt))}</span>
+        ) : a.cash ? (
+          // Cash to collect: it closes by itself once the code is typed (or the customer stops waiting).
+          <span className="flex flex-col items-end gap-1">
+            <Button size="sm" variant={a.cash.codeReady ? 'secondary' : 'primary'} onClick={() => setTaking(a)}>
+              {a.cash.codeReady ? 'New code' : 'Cash received'}
+            </Button>
+            {a.cash.codeReady && (
+              <span className="max-w-[13rem] whitespace-normal text-right text-xs text-primary-600">
+                ◷ Code with {a.cash.codeIssuedBy ?? 'staff'} until {clockTime(a.cash.codeExpiresAt)}
+              </span>
+            )}
+          </span>
         ) : (
           <span className="flex justify-end gap-2">
             {a.canRetry && <Button size="sm" loading={busy === `retry:${a.id}`} onClick={() => retry(a)}>Retry refund</Button>}
@@ -107,7 +132,8 @@ export default function Alerts() {
         <p className="eyebrow text-accent-700">Administration</p>
         <h1 className="mt-2 text-4xl">Alerts</h1>
         <p className="mt-2 max-w-2xl text-primary-600">
-          Card payments that arrived too late or with the wrong amount (they are refunded automatically), and card refunds that failed. Retry a failed refund once the customer&apos;s card works, then mark the alert as handled.
+          Customers waiting to pay cash at your counter: take the cash, press <strong>Cash received</strong> and type the code on the customer&apos;s screen; the booking is confirmed there and the payment appears on the Payments page.
+          Also card payments that arrived too late or with the wrong amount (they are refunded automatically), and card refunds that failed: retry a failed refund once the customer&apos;s card works, then mark the alert as handled.
         </p>
       </header>
       <Select label="Show" className="w-48" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUSES} />
@@ -115,6 +141,16 @@ export default function Alerts() {
         <Alert tone="danger" title="We could not load the alerts">{state.error}</Alert>
       ) : (
         <Table columns={columns} rows={state.alerts} caption="Alerts" empty={state.loading ? 'Loading…' : status === 'open' ? 'Nothing needs your attention.' : 'No alerts.'} />
+      )}
+      {taking && (
+        <TakeCashDialog
+          alert={taking}
+          onClose={() => {
+            setTaking(null);
+            load();
+          }}
+          onIssued={() => toast.success('Code ready', 'Type it on the customer’s screen.')}
+        />
       )}
     </div>
   );

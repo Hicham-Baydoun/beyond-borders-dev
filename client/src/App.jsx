@@ -34,7 +34,7 @@ import Bookings from './pages/agent/Bookings.jsx';
 import NewBooking from './pages/agent/NewBooking.jsx';
 import StaffBooking from './pages/agent/StaffBooking.jsx';
 import Payments from './pages/agent/Payments.jsx';
-import CashPayments from './pages/agent/CashPayments.jsx';
+import PaymentsReceived from './pages/agent/PaymentsReceived.jsx';
 import AuditLog from './pages/admin/AuditLog.jsx';
 import EmailOutbox from './pages/admin/EmailOutbox.jsx';
 import CancellationPolicy from './pages/admin/CancellationPolicy.jsx';
@@ -48,6 +48,8 @@ import Settings from './pages/admin/Settings.jsx';
 import InvoiceForms from './pages/admin/InvoiceForms.jsx';
 import InvoiceFormEditor from './pages/admin/InvoiceFormEditor.jsx';
 import PayByLink, { PayByLinkDone } from './pages/booking/PayByLink.jsx';
+import SavedTrips, { StopAlerts } from './pages/trips/SavedTrips.jsx';
+import { SavedTripsProvider } from './lib/savedTrips.jsx';
 
 // Staff pages that exist. Every other menu entry shows ComingSoon with its Jira ticket.
 const builtPages = {
@@ -65,7 +67,7 @@ const builtPages = {
   '/agent/bookings': <Bookings />,
   '/agent/bookings/new': <NewBooking />,
   '/agent/payments': <Payments />,
-  '/agent/cash': <CashPayments />,
+  '/agent/payments/received': <PaymentsReceived />,
   '/admin/branches': <Branches />,
   '/admin/catalog': <Catalog />,
   '/admin/staff': <Staff />,
@@ -88,7 +90,8 @@ export default function App() {
   return (
     <Routes>
       {/* Public site: visitors and customers */}
-      <Route element={<Layout />}>
+      {/* ENH-08: the saved-trip hearts and the menu count share one list */}
+      <Route element={<SavedTripsProvider><Layout /></SavedTripsProvider>}>
         <Route index element={<Home />} />
         <Route path="search" element={<Search />} />
         <Route path="packages/:id" element={<PackageDetails />} />
@@ -103,12 +106,15 @@ export default function App() {
         {/* ENH-06 (KAN-111): pay-by-link, no login */}
         <Route path="pay/done" element={<PayByLinkDone />} />
         <Route path="pay/:token" element={<PayByLink />} />
+        {/* ENH-08 (KAN-113): the alert email's "Stop alerts" link, no login */}
+        <Route path="saved-trips/alerts-off" element={<StopAlerts />} />
         <Route element={<RequireRole roles={['CUSTOMER']} />}>
           <Route path="my-bookings" element={<MyBookings />} />
           <Route path="bookings/:ref" element={<BookingSummary />} />
           <Route path="payment/success" element={<PaymentResult outcome="success" />} />
           <Route path="payment/cancelled" element={<PaymentResult outcome="cancelled" />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="saved-trips" element={<SavedTrips />} />
         </Route>
 
         {/* Component gallery for reviewers, development builds only */}

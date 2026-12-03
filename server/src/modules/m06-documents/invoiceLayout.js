@@ -31,6 +31,7 @@ const valueOf = (values, ref) => {
 // The blocks one element prints, top to bottom: [{ h, draw(page, top), header? }].
 function blocksOf(el, values, pdf) {
   if (el.type === 'line') return [{ h: 1, draw: (page, top) => pdf.drawLine(page, { x: el.x, top, width: el.width }) }];
+  if (el.type === 'logo') return [{ h: designedHeight(el), draw: (page, top) => pdf.drawLogo(page, { x: el.x, top, width: el.width }) }];
   if (el.type === 'table') return tableBlocks(el, values, pdf);
   let text = el.text;
   if (el.type === 'field') {
