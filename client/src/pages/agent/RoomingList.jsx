@@ -5,12 +5,13 @@ import { useParams } from 'react-router-dom';
 import { PRICE_CATEGORY_LABEL } from '@bb/shared';
 import { api } from '../../lib/api.js';
 import { formatDay, formatRange } from '../../lib/format.js';
-import { Alert, Button, Spinner, Table } from '../../components/ui';
+import { Alert, Button, EmptyState, Spinner, Table } from '../../components/ui';
 import { DepartureWaitlist } from '../booking/Waitlist.jsx';
 
 export default function RoomingList() {
   const { id } = useParams();
   const [state, setState] = useState({ loading: true, error: null, list: null });
+  const [attempt, setAttempt] = useState(0);
 
   // A new departure shows "loading" at once, and an older request that finishes late is ignored, so the list on
   // screen and its CSV export are always the same departure.
@@ -23,7 +24,7 @@ export default function RoomingList() {
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   if (state.loading)
     return (
@@ -33,9 +34,24 @@ export default function RoomingList() {
     );
   if (state.error)
     return (
-      <Alert tone="danger" title="We could not show the rooming list">
+      <Alert
+        tone="danger"
+        title="We could not show the rooming list"
+        action={
+          <Button size="sm" variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
+        }
+      >
         {state.error}
       </Alert>
+    );
+
+  if (!state.list?.departure)
+    return (
+      <EmptyState title="No rooming list available">
+        Travelers and their rooms will appear here when bookings for this departure are confirmed.
+      </EmptyState>
     );
 
   const { departure: d, rooms, totals } = state.list;
@@ -87,12 +103,17 @@ export default function RoomingList() {
         twin · {totals.single} single. Confirmed bookings only; cancelled and unpaid bookings are not listed.
       </p>
 
-      <Table
-        columns={columns}
-        rows={rooms.map((r) => ({ ...r, id: `${r.reference}-${r.roomNo ?? 0}` }))}
-        caption="Rooms"
-        empty="No confirmed bookings on this departure yet."
-      />
+      {rooms.length ? (
+        <Table
+          columns={columns}
+          rows={rooms.map((r) => ({ ...r, id: `${r.reference}-${r.roomNo ?? 0}` }))}
+          caption="Rooms"
+        />
+      ) : (
+        <EmptyState title="No rooms yet">
+          Travelers and their rooms will appear here when bookings for this departure are confirmed.
+        </EmptyState>
+      )}
 
       <DepartureWaitlist departureId={id} />
     </div>
