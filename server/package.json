@@ -24,7 +24,7 @@
     "@bb/shared": "0.1.0",
     "@prisma/client": "5.22.0",
     "bcryptjs": "3.0.3",
-    "bidi-js": "1.0.3",
+    "bidi-js": "1.1.0",
     "connect-pg-simple": "10.0.0",
     "dotenv": "16.4.5",
     "express": "4.22.3",
